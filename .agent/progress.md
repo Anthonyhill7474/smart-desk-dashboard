@@ -919,3 +919,22 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `npm run build`
 - Passed: `npm test`
 - Passed: `npm run test:e2e`
+
+### 2026-12-29 — F034, Complete local development documentation
+
+- Confirmed F033 and all 32 other transitive dependencies are complete. Updated `README.md` with a two-terminal clean-checkout simulator walkthrough, disposable task storage, reset and backup procedures, exact build and test commands, and separate HTTP and WebSocket troubleshooting. Added `docs/ARCHITECTURE.md` for module and provider boundaries, startup configuration, REST and SignalR contracts, environment gates, and the scope of simulated and future physical verification.
+- Changed only `README.md`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`. Reused the existing Development profile and browser suite. The walkthrough isolates sample tasks so replaying it does not affect the default task store.
+- Exported tracked files with `git archive HEAD | tar -xf - -C "$checkout"` into a new temporary directory. In that copy, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From its `frontend/`, `npm ci`, `npm run build` and `npm test` passed, with 39 frontend tests and subtests. An inline Python check resolved local links and heading anchors in both documents. `git diff --check` passed.
+- Clean-copy live startup commands were `task_data=$(mktemp -d) && dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --Tasks:DataDirectory "$task_data"` and, from `frontend/`, `npm run dev`. The first loaded the launch profile and was interrupted after producing no listening message. The second failed with EPERM binding to 127.0.0.1:5173. `curl -i --max-time 5 http://127.0.0.1:5080/api/health` and `curl -i --max-time 5 http://127.0.0.1:5173/api/health` both failed to connect. The diagnostic command `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --Tasks:DataDirectory "$(mktemp -d)"` reached Kestrel, which was denied its loopback bind.
+- In the clean copy, `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` restored and compiled the tests with NU1900 for unreachable NuGet advisory data. VSTest aborted before execution because the sandbox denied its loopback bind. The clean-copy setup command `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m playwright install chromium` created the virtual environment and stopped when pip could not resolve the package index for `playwright==1.48.0`. Browser installation was not reached. From the working checkout's `frontend/`, `npm run test:e2e` used the provisioned virtual environment and reached Kestrel, where the sandbox denied the loopback bind before Vite or Chromium started.
+- Criterion 1 has a documented fresh-start walkthrough for all five buttons, encoder rotation and press, timer-driven and diagnostic RGB, and simulated reconnect. Clean-checkout restore and builds passed. Reproducing the walkthrough in a live browser remains pending loopback access. Criterion 2 passed documentation review for exact build and test commands, task storage and reset, and backend and real-time diagnostics. Criterion 3 passed document and source review for the boundaries, trusted configuration, contracts and gating. The architecture records the prior F033 simulated verification results separately from future physical checks.
+- Status is **ready**. Independent verification should run backend startup and health, VSTest, and the browser suite with loopback access and a provisioned local Playwright environment. Reproduce the README walkthrough in that environment. No physical hardware verification was required or performed.
+
+### Independent verification: F034
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp6r4vsz31`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`
+- Passed: `npm run test:e2e`

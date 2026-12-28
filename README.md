@@ -48,12 +48,10 @@ Inspired by Anthropic harness https://www.anthropic.com/research/effective-harne
 
 ## Architecture
 
-The application uses a modular monolith architecture with
-a dedicated hardware abstraction layer.
-
-The simulated and physical hardware providers share the
-same application contracts, allowing development and
-testing on macOS before deployment to the Raspberry Pi.
+The backend owns dashboard state, persistence and hardware access. The frontend
+renders dashboard modules and uses the same application actions for touch and
+simulated controls. See [Architecture](docs/ARCHITECTURE.md) for module
+boundaries, configuration and API contracts.
 
 ### Hardware contracts
 
@@ -258,24 +256,17 @@ WebSocket interruption when the API is reachable.
 
 ## Prerequisites
 
-- .NET SDK 10
-- Node.js 24
-- npm
-- Python 3.9+
-- Git
-- Codex CLI (for autonomous development only)
-- ChatGPT account with Codex access
+- Git, .NET 10 SDK, Node.js 24 with npm, curl, and a local web browser.
+- Python 3.9 or newer for the browser suite and the autonomous harness.
+- Package registry access or locally cached packages for first-time restore.
+  The browser suite also needs Playwright Chromium or installed Google Chrome.
 
-Physical Raspberry Pi hardware is not required for
-simulated development.
+The local simulator uses mock playback. Raspberry Pi hardware, a Spotify
+account, and Codex authentication are unnecessary for this workflow. See
+[Autonomous Development](#autonomous-development) for Codex setup.
 
-Verify installed tools:
-
-    dotnet --version
-    node --version
-    npm --version
-    python3 --version
-    git --version
+Run `dotnet --version`, `node --version`, `npm --version`, and, for browser
+tests, `python3 --version` to check your toolchain.
 
 ## Autonomous Development
 
@@ -373,41 +364,85 @@ After verifying the changes:
     git add .
     git commit -m "Describe implemented feature"
 
-The agent does not automatically commit or push changes.
+The coding agent leaves changes uncommitted for independent verification.
+The autonomous harness commits a feature after verification passes.
 
 ## Running the Application
 
-### Frontend
+### Clean-checkout simulator walkthrough
 
-With Node.js 24 and npm installed, run these commands from the repository root:
+Use two terminals, both starting at the repository root. In the first,
+start the backend with a disposable task directory:
 
 ```sh
+task_data=$(mktemp -d)
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --Tasks:DataDirectory "$task_data"
+```
+
+Wait for `Now listening on: http://127.0.0.1:5080`. The Development profile
+sets the environment and selects the simulated hardware provider. In the
+second terminal, check backend health, install the locked frontend
+dependencies and start Vite:
+
+```sh
+curl -i http://127.0.0.1:5080/api/health
 cd frontend
 npm ci
 npm run dev
 ```
 
-Start the backend in a separate terminal using the commands below. Open
-`http://127.0.0.1:5173/` and confirm the dashboard displays **Backend: healthy**.
-In the browser's Network panel, `GET /api/health` should return HTTP 200 from
-the Vite origin. Vite forwards `/api` requests to `http://127.0.0.1:5080`, so
-the browser can use a same-origin request without CORS configuration.
+Expect HTTP 200 and `{"status":"healthy"}`. Open
+`http://127.0.0.1:5173/`, confirm Home shows **Backend: healthy** and
+**Hardware: available**, then scroll below the dashboard preview to
+**Hardware simulator**.
 
-If the frontend port is in use, run `npm run dev -- --port 5174` and open
-`http://127.0.0.1:5174/`. If the backend port is in use, start it from the
-repository root on another loopback port:
+1. Press **Button 2** to open Spotify. **Button 5** changes the fixture from
+   **Window Signal** to **Paper Antenna**, and **Button 4** returns to
+   **Window Signal**. Rotate clockwise and counter-clockwise to go from
+   50% to 55% and back. Press the encoder twice to play and pause.
+2. Press **Button 2** to open Productivity. Set **Duration (seconds)** to
+   `30` and select **Set duration**. Press the encoder to start and check
+   that LED 3 turns blue. Press it again before the countdown ends and
+   check for amber. Press again to resume, then wait for green when the
+   session completes. Select **Reset** to turn LED 3 off.
+3. Use **Set LED** with a different colour on each LED and compare the
+   swatches and RGB values. Try **Turn all LEDs off**, then **Restore
+   application lighting** to clear the overrides. Press **Button 3** to
+   return to Spotify and **Button 1** to return to Home.
+4. Disconnect simulated hardware, use a Home shortcut to confirm touch
+   navigation still works, then reconnect and try a simulator button again.
+
+Press Ctrl+C in each server terminal to stop it. For a second run with the
+same tasks, reuse the first terminal's `$task_data`. To start with an empty
+task list, run the backend setup again to create a fresh directory. See
+[Local task API](#local-task-api) to reset or preserve an existing task store.
+
+### Diagnose local connections
+
+| Symptom | Check |
+| --- | --- |
+| Backend fails to start | Read the backend terminal output. For an occupied port, use the override below. |
+| Backend health or navigation is unavailable | Run `curl -i http://127.0.0.1:5080/api/health` and `curl -i http://127.0.0.1:5173/api/health`. If only the first works, check the Vite proxy target and restart Vite after changing it. Use the actual ports if overridden. |
+| The simulator panel is missing | Check `curl -i http://127.0.0.1:5173/api/simulator/buttons` for HTTP 204. A 404 points to the backend environment or provider. Verify the Development launch profile and restart with Vite's `npm run dev`. Reload after backend health is available because the capability probe runs when the page mounts. |
+| Dashboard updates are interrupted while HTTP works | In browser DevTools, check **Network → WS** for `/api/dashboard/updates` with HTTP 101 and incoming `DashboardState` messages. Verify the proxy forwards WebSocket upgrades to the same backend as REST. Check the backend logs for connection errors. Touch can still use REST, and the socket retries automatically. |
+| Simulator inputs return HTTP 503 | Check whether hardware was disconnected. Reconnect with the simulator control. If the provider's queue is temporarily full, wait for pending events to drain, then retry. |
+| RGB values appear stuck | Check hardware availability and the override labels. Reconnect if needed and select **Restore application lighting** to resume timer-driven output. |
+
+To change the backend port while retaining the disposable store, run this
+from the first terminal after stopping the backend:
 
 ```sh
-dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081 --Tasks:DataDirectory "$task_data"
 ```
 
-Point the Vite proxy to that URL from `frontend/`:
+Point Vite to the new backend from `frontend/`. This example also changes
+the frontend port to 5174. Drop `-- --port 5174` to keep 5173.
 
 ```sh
-BACKEND_URL=http://127.0.0.1:5081 npm run dev
+BACKEND_URL=http://127.0.0.1:5081 npm run dev -- --port 5174
 ```
 
-Press Ctrl+C in each terminal to stop its server.
+### Additional dashboard checks
 
 The development server centres a 1024 × 600 dashboard preview when the
 browser viewport is large enough. At exactly 1024 × 600, the dashboard fills
@@ -458,20 +493,6 @@ dashboard and reopen **Productivity** to see the saved list.
 At 1024 × 600, add enough tasks to fill the list, then scroll to the last one.
 Check that the sidebar and focus timer controls stay reachable while the list
 scrolls.
-
-From `frontend/`, create a production build:
-
-```sh
-npm run build
-```
-
-The build checks TypeScript before writing the static assets to `frontend/dist/`.
-When hosting those assets, serve `/api` on the same origin. The Vite proxy is
-configured for the development server.
-
-If the health check fails, the dashboard displays **Backend health unavailable.**
-Select **Retry** to request the health status again. Dashboard modules can use
-the shared loading, empty and error components in `frontend/src/DashboardStates.tsx`.
 
 ### Dashboard navigation
 
@@ -596,6 +617,13 @@ The backend creates the directory on the first save. Run one backend instance
 per task directory, and use a separate directory for test data. Task API
 integration tests use temporary directories that they remove after each test.
 
+To clear a task store, remove tasks in the UI, or stop the backend and move
+`tasks.json` out of the configured store to keep a backup. Restarting with
+that directory now shows an empty list. Stop the backend before restoring
+the backup. For a disposable walkthrough directory, stop the backend and
+remove its `tasks.json` when you no longer need the sample tasks. A backend
+restart resets navigation, mock playback, focus timer and LED overrides.
+
 ### Device Settings
 
 Open **Device Settings** to see the active hardware provider, connection
@@ -611,42 +639,6 @@ With the simulator running, use **Disconnect simulated hardware** and
 **Reconnect simulated hardware** while the page is open. The connection
 state updates live and the provider remains **Simulated**.
 
-### Frontend tests
-
-From `frontend/`, after `npm ci`, run:
-
-```sh
-npm test
-```
-
-Node's test runner runs `*.test.mjs` files once and exits with a nonzero status
-if a test fails. The component tests use React DOM with Domino and load app TSX
-through Vite in middleware mode. They need no running server or browser.
-Use the test context's `mock.method(globalThis, 'fetch', ...)` to return a
-controlled API response. The runner restores the mock after the test.
-
-### Backend
-
-Install the .NET 10 SDK and run these commands from the repository root:
-
-```sh
-dotnet build backend/SmartDeskDashboard.Api.csproj
-dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development
-```
-
-The development profile listens on `http://127.0.0.1:5080`. Startup is
-confirmed when the terminal prints `Now listening on: http://127.0.0.1:5080`.
-Send a liveness request from another terminal while the backend is running.
-
-```sh
-curl -i http://127.0.0.1:5080/api/health
-```
-
-`GET /api/health` returns HTTP 200 with `Content-Type: application/json` and
-body `{"status":"healthy"}`. It reports backend liveness in both Development
-and Production and works with unavailable hardware and without an external account.
-Press Ctrl+C to stop the host.
-
 ### API errors
 
 The backend uses `application/problem+json` for request binding failures,
@@ -656,125 +648,78 @@ an endpoint that accepts a JSON body returns HTTP 400. An unexpected exception
 returns HTTP 500 with a generic title in both Development and Production.
 Exception diagnostics are available in the server logs.
 
-### Backend tests
+## Build and test
 
-From the repository root with the .NET 10 SDK, run:
+From the repository root, build the backend and run its VSTest unit and
+in-process HTTP and SignalR integration tests:
 
 ```sh
+dotnet build backend/SmartDeskDashboard.Api.csproj
 dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj
 ```
 
-The first run restores the test packages from NuGet if they are not cached.
-The unit test checks the host's URL configuration without starting it. The
-integration tests start the real backend in the test process on OS-assigned
-loopback ports. They check the health response, HTTP 404 for `/` and Problem
-Details responses for malformed JSON, missing API routes and a controlled
-server exception. The tests register a JSON endpoint for the malformed request
-and a separate endpoint that throws the controlled exception. The test
-environment must allow local loopback sockets. No separately running server,
-fixed port, physical hardware or credentials are required.
+The backend tests need loopback socket access. They select their own ports
+and start their own hosts. The first restore may download packages from NuGet.
+
+Build the frontend and run its Node component tests from the repository root:
+
+```sh
+(cd frontend && npm ci && npm run build && npm test)
+```
+
+The build type-checks the frontend and writes static assets to
+`frontend/dist/`. Serve those assets with `/api` HTTP and WebSocket
+traffic on the same origin when checking a production build. Vite's default
+preview configuration has no API proxy. The automated browser command sets
+up its own production preview proxy.
 
 ### Browser end-to-end suite
 
-The browser suite needs Node.js 24, the .NET 10 SDK, Python 3.9 or newer with
-Playwright installed, and a local Chromium runtime. From the repository root,
-set up a test environment and install the browser:
+From the repository root, create the local Python environment and install
+the test requirements and browser:
 
 ```sh
 python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-python3 -m playwright install chromium
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
+(cd frontend && npm run test:e2e)
 ```
 
-If Playwright's Chromium is absent, the test tries installed Google Chrome.
-Set `E2E_CHROME_PATH` to use a specific Chrome or Chromium executable.
-The test environment must allow loopback sockets and headless Chromium.
-The browser command uses the repository's `.venv`. Activate it before running
-the independent verification harness.
+Run the frontend install above before the browser suite. The browser command
+uses `.venv` directly and requires headless browser and loopback socket access.
+If bundled Chromium is absent, the runner tries installed Google Chrome.
+Set `E2E_CHROME_PATH` to use a specific Chromium executable.
 
-```sh
-cd frontend
-npm ci
-npm run test:e2e
-```
-
-The command starts the Development backend with simulated hardware and Vite
-on temporary loopback ports. At 1024 × 600 it checks touch navigation, all five
-buttons, both encoder directions and the encoder click. It also checks focus
-timer completion, independent RGB colours, disconnect and recovery, and the
-size and placement of dashboard controls. It creates tasks in temporary
-storage and verifies their state and the Home summary after a backend
-restart. The final check serves a temporary production build against a
-Production backend and checks that simulator controls, injection routes, and
-developer diagnostics are unavailable. The runner closes the browser, stops
-the servers and removes temporary data on completion, failure or Ctrl+C.
-The suite uses simulated hardware and mock playback and requires no external
-credentials.
-
-## Python Environment and Browser Testing
-
-The autonomous development harness uses Python, and browser-based end-to-end tests use Playwright with Chromium.
-
-### First-time setup
-
-From the repository root:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install --upgrade pip
-python3 -m pip install -r requirements.txt
-python3 -m playwright install chromium
-```
-
-### Subsequent development sessions
-
-Activate the existing virtual environment before running the autonomous harness or browser tests:
-
-```bash
-source .venv/bin/activate
-```
-
-Dependencies do not need to be reinstalled unless `requirements.txt` changes.
-
-### Running browser tests
-
-```bash
-cd frontend
-npm run test:e2e
-cd ..
-```
+The suite starts temporary Development hosts at 1024 × 600 and verifies touch
+navigation, simulated inputs, focus completion, RGB, simulated disconnect
+and recovery, layout and persisted tasks after a backend restart. It then
+checks a production frontend build against a Production backend for simulator
+and diagnostics gating. It manages its own ports, task directories and cleanup.
+These checks exercise simulated hardware and mock playback. Raspberry Pi
+verification is tracked separately in [Architecture](docs/ARCHITECTURE.md#verification-scope).
 
 ### Independent feature verification
 
 From the repository root:
 
 ```bash
-python3 scripts/verification.py --feature F033
+.venv/bin/python scripts/verification.py --feature F034
 ```
 
 Independent verification runs without invoking Codex and does not consume AI tokens.
 
-### Deactivating the environment
-
-```bash
-deactivate
-```
-
-The Python virtual environment and Playwright are development dependencies and are not required to run the production dashboard on the Raspberry Pi.
-
 ### Browser checks for navigation and RGB diagnostics
 
-Use Playwright for Python with Chromium or an installed Chrome executable.
-Start a fresh Development backend and Vite server as above. For the
+Use the same Python setup as the end-to-end suite. Start a fresh
+Development backend and Vite server as above. For the
 Production check, build the frontend with `npm run build` and serve the
 output with `/api` proxied to a separate Production backend. This example
-starts a Production backend from the repository root and serves the built
-frontend from `frontend/` on a separate loopback port:
+starts a Production backend from the repository root with a disposable task
+directory and serves the built frontend from `frontend/` on a separate
+loopback port:
 
 ```sh
-dotnet run --project backend/SmartDeskDashboard.Api.csproj --no-launch-profile -- --environment Production --urls http://127.0.0.1:5081
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --no-launch-profile -- --environment Production --urls http://127.0.0.1:5081 --Tasks:DataDirectory "$(mktemp -d)"
 ```
 
 ```sh
@@ -785,7 +730,7 @@ node --input-type=module -e 'import { preview } from "vite"; await preview({prev
 Run the targeted regression checks from the repository root:
 
 ```sh
-python3 tests/browser/test_simulator_refinements.py http://127.0.0.1:5173 http://127.0.0.1:4173
+.venv/bin/python tests/browser/test_simulator_refinements.py http://127.0.0.1:5173 http://127.0.0.1:4173
 ```
 
 Use `--chrome /path/to/chrome` to use an installed browser instead of the
@@ -794,6 +739,7 @@ Playwright Chromium runtime.
 ## Documentation
 
 - [Project specification](docs/PROJECT_SPEC.md)
+- [Architecture and verification scope](docs/ARCHITECTURE.md)
 - [Engineering instructions](AGENTS.md)
 - [Initializer prompt](.agent/prompts/initializer.md)
 - [Coding prompt](.agent/prompts/coding.md)

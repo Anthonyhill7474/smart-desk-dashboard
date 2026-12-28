@@ -1,0 +1,98 @@
+# Smart Desk Dashboard architecture
+
+## Application boundaries
+
+The dashboard is a modular monolith with one ASP.NET Core host and a React
+frontend. The backend owns the active page, mock playback, focus timer,
+hardware availability and task persistence. The browser renders those values,
+handles touch input and supplies the locale and timezone for the Home clock.
+
+| Area | Responsibility |
+| --- | --- |
+| Home | Composes the clock, backend and hardware status, navigation shortcuts, and playback and task summaries from the existing APIs. |
+| Spotify | Uses the local `MockPlayback` service through the playback API. The fixtures need no account. |
+| Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
+| Device Settings | Displays a read-only provider and availability snapshot with the browser timezone. |
+| Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
+
+Touch invokes REST actions. Simulated input enters through
+`SimulatedHardwareProvider`, whose ordered event stream is read by
+`HardwareEventConsumer`. The dispatcher applies global mappings before
+contextual actions. Both input paths use the same backend navigation,
+playback and timer state. The UI reads fresh module snapshots after mapped
+controls arrive through the dashboard hub.
+
+`IHardwareProvider` is the dependency-injected boundary for lifecycle,
+availability, logical input events and LED writes. Application services use
+logical button, encoder and LED IDs. The host initializes the selected provider
+before starting consumers and stops consumers before disposing the provider.
+`LedOutput` sends module colours and simulator overrides through the same
+provider and tracks successfully applied colours. The repository implements
+a simulator and an unavailable fallback. A Raspberry Pi provider can use
+the same contract once the physical integration is approved.
+
+## Trusted configuration and environment gates
+
+Provider and storage choices are startup configuration controlled by the
+operator. Browser requests to Device Settings can only read the provider and
+availability summary. Use the Development launch profile on loopback for
+simulator work.
+
+| Setting or gate | Behavior |
+| --- | --- |
+| `ASPNETCORE_ENVIRONMENT` or `--environment` | The Development profile selects Development. Development enables diagnostic routes and retained hardware history. Production disables both. |
+| `Hardware__Provider=Simulated` | Selects simulated hardware only in Development. Any other selection, a missing value, or Production uses the unavailable fallback. |
+| `Hardware__EventHistoryCapacity` | Sets the Development history limit, default 100. Zero disables retention. |
+| `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
+| `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
+| Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
+
+Production assets require a host serving the frontend and forwarding the
+same-origin API requests and WebSocket upgrades. The browser suite supplies
+a temporary host for this check. Raspberry Pi packaging and kiosk startup
+are future deployment work.
+
+## REST and real-time contracts
+
+REST provides snapshots and accepts commands. Successful state changes
+return the updated snapshot or HTTP 204 where the command has no response
+body. Errors under `/api` use JSON Problem Details where a response body can
+be supplied.
+
+| REST surface | Contract |
+| --- | --- |
+| `GET /api/health`, `GET /api/settings` | Health reports host liveness. Settings separately reports `hardwareProvider` and `isHardwareAvailable`. |
+| `GET /api/navigation`, `PUT /api/navigation` | List pages and select a page by `pageId`. Returns the selected page and ordered page list. |
+| `GET /api/dashboard/state` | Reads the current dashboard snapshot, with the same shape as the dashboard hub. |
+| `/api/playback`, `/api/focus-timer`, `/api/tasks` | Read and change the module state. Request bodies and response fields are documented in the [README](../README.md#mock-playback-api). |
+| `/api/simulator/*`, `/api/diagnostics/control-mappings` | Inject logical inputs, set availability, inspect or override RGB, and read effective mappings with the gates above. See the [simulator API](../README.md#hardware-simulator-controls) and [RGB API](../README.md#rgb-output). |
+
+SignalR publishes JSON messages over same-origin WebSockets. The browser
+opens the WebSocket directly and sends the SignalR JSON handshake. It retries
+after an interruption. The hubs send current snapshots on connection, so a
+reconnect can recover the latest state even after a backend restart. Revisions
+are scoped to each backend run, and the browser filters stale snapshots
+within a connection.
+
+| Hub | Messages |
+| --- | --- |
+| `/api/dashboard/updates` | `DashboardState` carries `activePageId`, `isHardwareAvailable`, `revision` and `controlRevision`. A changed control revision tells the browser to refresh the active module's REST snapshot. |
+| `/api/diagnostics/hardware-events` | Development-only. Sends `DashboardState` on connection, `HardwareEvent` with the logical event and post-dispatch dashboard state, and `HardwareHistory` with a revision and retained events. |
+| `/api/simulator/leds/updates` | Development with the simulated provider. `LedOutput` carries `revision`, `leds` and `overriddenLeds`. The REST LED list returns the applied colours as an ordered array. |
+
+Touch navigation uses REST when a WebSocket is interrupted and HTTP is
+reachable. Use the [local connection checks](../README.md#diagnose-local-connections)
+to diagnose the two paths.
+
+## Verification scope
+
+F033 passed independent backend and frontend builds, backend and frontend
+automated tests, loopback backend startup and health, and the 1024 × 600
+browser suite. The browser run used simulated hardware and mock playback
+and checked production route and UI gating on local hosts. Session results
+are in the [progress log](../.agent/progress.md).
+
+Raspberry Pi verification remains future work. It covers touchscreen
+operation and display stability, button debouncing, rotary direction and
+presses, three physical RGB outputs and reconnection, kiosk and reboot
+startup, device resource usage, and network recovery.

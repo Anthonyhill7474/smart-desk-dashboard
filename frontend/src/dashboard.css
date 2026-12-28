@@ -264,9 +264,81 @@ body {
   flex-wrap: wrap;
 }
 
-.playback__controls button:disabled {
+:is(.playback__controls, .focus-timer__controls) :is(button, input):disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.focus-timer {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid #343d53;
+  border-radius: 0.875rem;
+  background: #1c2230;
+  text-align: center;
+}
+
+.focus-timer :is(h2, p) {
+  margin: 0;
+}
+
+.focus-timer__remaining {
+  font-size: clamp(2rem, 6.5vw, 4.5rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.focus-timer__status {
+  color: #d5dcec;
+}
+
+.focus-timer__status[data-status="Completed"] {
+  color: #a4e7c5;
+}
+
+.focus-timer__controls {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dashboard button.focus-timer__primary {
+  min-inline-size: 7rem;
+  background: #9eb9ff;
+  color: #10131b;
+}
+
+.focus-timer__duration {
+  display: grid;
+  gap: 0.5rem;
+  inline-size: 100%;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid #343d53;
+}
+
+.focus-timer__duration input {
+  inline-size: 9rem;
+  min-block-size: 48px;
+  padding: 0.5rem;
+  border: 1px solid #475777;
+  border-radius: 0.625rem;
+  background: #10131b;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.focus-timer__duration input:focus-visible {
+  outline: 2px solid #b8cbff;
+  outline-offset: 3px;
 }
 
 @media (max-width: 600px) {

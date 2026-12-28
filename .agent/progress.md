@@ -654,3 +654,22 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F025, Build the focus timer dashboard
+
+- Confirmed F015, F024 and their transitive dependencies are complete. Productivity now shows the backend countdown and persistent completion message. The duration editor accepts whole seconds and has one-minute touch steps. The page uses the existing API for duration, Start, Pause, Resume and Reset. It fetches on entry and schedules a read one second after each successful running snapshot while mounted. Retry reads the current state after a failed request. No packages or configuration changes were needed.
+- Changed `frontend/src/ProductivityPage.tsx`, `frontend/src/App.tsx`, `frontend/src/api.ts`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build && npm test` passed. All 26 frontend tests passed. The first frontend test run identified two Domino fixture assumptions and a navigation status expectation that needed the new timer status. The fixtures and expectation were corrected. From the root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the backend tests, reported NU1900 for the inaccessible NuGet advisory feed, and aborted before test execution because the sandbox denied the VSTest socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, where the sandbox denied the loopback bind. The live health smoke check awaits independent verification.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig /tmp/smart-desk-f024.QDaa1s/SmartDeskDashboard.Api.Tests.runtimeconfig.json --depsfile /tmp/smart-desk-f024.QDaa1s/SmartDeskDashboard.Api.Tests.deps.json /tmp/smart-desk-f024.QDaa1s/FocusTimerProbe.dll` passed. The existing F024 probe ran all four compiled timer unit tests and the compiled timer HTTP and health assertions through the ASP.NET request pipeline in both Development and Production without sockets.
+- Criterion 1 passed in the React component test. It exercised duration validation and configuration, each session action, and countdown updates. A separate test covered a failed action and recovery by reading the current state. Criterion 2 passed in a clock-controlled React test with mocked API responses. Navigating away stopped browser polling. Returning showed elapsed time for the running session, and returning after the deadline showed completion at `0:00`.
+- Criterion 3 was checked against the existing 1024 × 600 shell and the styles for the large countdown and 48-pixel minimum touch targets. A real-browser readability check remains blocked in this session. The browser access host was unavailable, computer use access to Chrome and Safari was denied, and `playwright install --list` found no browser cache. The repeatable browser suite is scheduled for F032. No physical hardware verification was required or performed.
+- Status is **ready** for independent verification. Run the backend suite and live HTTP smoke check with loopback access. Follow the README viewport procedure in a browser at 1024 × 600 to finish criterion 3.
+
+### Independent verification: F025
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpynxwx85p`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

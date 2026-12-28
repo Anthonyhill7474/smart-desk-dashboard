@@ -405,6 +405,17 @@ and the volume buttons adjust the level in five-point steps. **Paper Antenna**
 shows the artwork fallback. If playback is unavailable, **Retry** reloads the
 current state and the sidebar remains available.
 
+Open **Productivity** at 1024 × 600 and check that the countdown and all
+controls fit on screen. Adjust **Duration (seconds)** with the one-minute
+buttons or enter a positive whole number, then tap **Set duration**. Tap
+**Start**, **Pause**, **Resume**, and **Reset** to check that the countdown
+runs, holds, continues, and restores the configured duration. For a quick
+completion check, set a short duration, start it, and open another page.
+Return to Productivity after the deadline to see **Focus session complete**.
+The page reads the timer once per second while it is running on screen and
+refreshes its state when opened. If a request fails, **Retry** reads the
+current state.
+
 From `frontend/`, create a production build:
 
 ```sh

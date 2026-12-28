@@ -350,7 +350,7 @@
       "A test verifies that running time continues to elapse while another page is selected and completion is visible when the user returns.",
       "Timer controls and remaining time are readable in the 1024 × 600 viewport."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F026",

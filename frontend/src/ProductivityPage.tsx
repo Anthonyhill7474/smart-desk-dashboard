@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react';
+import {
+  getFocusTimer, isFocusDuration, maxFocusDurationSeconds, sendFocusTimerAction, setFocusTimerDuration,
+  type FocusTimerAction, type FocusTimerSnapshot,
+} from './api';
+import { ErrorState, LoadingState } from './DashboardStates';
+
+type TimerRequest = { action?: FocusTimerAction; durationSeconds?: number };
+
+const statusMessage = {
+  Idle: 'Ready',
+  Running: 'Focusing',
+  Paused: 'Paused',
+  Completed: 'Focus session complete',
+};
+
+const primaryControl = {
+  Idle: { action: 'start', label: 'Start' },
+  Running: { action: 'pause', label: 'Pause' },
+  Paused: { action: 'resume', label: 'Resume' },
+  Completed: { action: 'start', label: 'Start' },
+} as const;
+
+function formatRemaining(milliseconds: number) {
+  const seconds = Math.ceil(milliseconds / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const remainder = String(seconds % 60).padStart(2, '0');
+  if (minutes < 60) return `${minutes}:${remainder}`;
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
+}
+
+export function ProductivityPage() {
+  const [request, setRequest] = useState<TimerRequest>({});
+  const [snapshot, setSnapshot] = useState<FocusTimerSnapshot>();
+  const [duration, setDuration] = useState('');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    let refresh: ReturnType<typeof setTimeout> | undefined;
+
+    async function updateTimer(command: TimerRequest = {}) {
+      try {
+        const timer = command.action
+          ? await sendFocusTimerAction(command.action, signal)
+          : command.durationSeconds !== undefined
+            ? await setFocusTimerDuration(command.durationSeconds, signal)
+            : await getFocusTimer(signal);
+        if (signal.aborted) return;
+
+        setSnapshot(timer);
+        setDuration(String(timer.durationSeconds));
+        setStatus('ready');
+        // The backend owns elapsed time. Read again only while running on this page.
+        if (timer.status === 'Running') refresh = setTimeout(updateTimer, 1000);
+      } catch {
+        if (!signal.aborted) setStatus('unavailable');
+      }
+    }
+
+    void updateTimer(request);
+    return () => {
+      controller.abort();
+      clearTimeout(refresh);
+    };
+  }, [request]);
+
+  function requestTimer(command: TimerRequest) {
+    setStatus('loading');
+    setRequest(command);
+  }
+
+  const seconds = Number(duration);
+  const stepBase = isFocusDuration(seconds) ? seconds : snapshot?.durationSeconds ?? 1;
+  const controlsDisabled = status !== 'ready';
+  const durationDisabled = controlsDisabled || snapshot?.status === 'Running' || snapshot?.status === 'Paused';
+  const canApplyDuration = !durationDisabled && isFocusDuration(seconds) && seconds !== snapshot?.durationSeconds;
+
+  return (
+    <section aria-labelledby="productivity-title">
+      <h1 id="productivity-title">Productivity</h1>
+      {status === 'loading' && !snapshot && <LoadingState message="Loading focus timer…" />}
+      {status === 'unavailable' && (
+        <ErrorState message="Focus timer unavailable." onRetry={() => requestTimer({})} />
+      )}
+      {snapshot && (
+        <section className="focus-timer" aria-labelledby="focus-timer-title">
+          <h2 id="focus-timer-title">Focus timer</h2>
+          <p className="focus-timer__remaining" role="timer" aria-label="Time remaining">
+            {formatRemaining(snapshot.remainingMs)}
+          </p>
+          <p className="focus-timer__status" role="status" data-status={snapshot.status}>
+            {statusMessage[snapshot.status]}
+          </p>
+          <div className="focus-timer__controls" role="group" aria-label="Session controls">
+            <button className="focus-timer__primary" type="button" disabled={controlsDisabled}
+              onClick={() => requestTimer({ action: primaryControl[snapshot.status].action })}>
+              {primaryControl[snapshot.status].label}
+            </button>
+            <button type="button" disabled={controlsDisabled || snapshot.status === 'Idle'}
+              onClick={() => requestTimer({ action: 'reset' })}>Reset</button>
+          </div>
+          <form className="focus-timer__duration" onSubmit={event => {
+            event.preventDefault();
+            if (canApplyDuration) requestTimer({ durationSeconds: seconds });
+          }}>
+            <label htmlFor="focus-duration">Duration (seconds)</label>
+            <fieldset className="focus-timer__controls" aria-label="Duration controls"
+              disabled={durationDisabled}>
+              <button type="button" aria-label="Subtract one minute" disabled={stepBase <= 1}
+                onClick={() => setDuration(String(Math.max(1, stepBase - 60)))}>
+                −1 min
+              </button>
+              <input id="focus-duration" type="number" inputMode="numeric" required min={1}
+                max={maxFocusDurationSeconds} step={1} value={duration}
+                onInput={event => setDuration(event.currentTarget.value)} />
+              <button type="button" aria-label="Add one minute" disabled={stepBase >= maxFocusDurationSeconds}
+                onClick={() => setDuration(String(Math.min(maxFocusDurationSeconds, stepBase + 60)))}>
+                +1 min
+              </button>
+              <button type="submit" disabled={!canApplyDuration}>Set duration</button>
+            </fieldset>
+          </form>
+        </section>
+      )}
+    </section>
+  );
+}

@@ -137,3 +137,57 @@ export function setPlaybackVolume(volume: number, signal: AbortSignal): Promise<
     signal,
   });
 }
+
+export const maxFocusDurationSeconds = 2_147_483_647;
+const focusTimerPath = '/api/focus-timer';
+const focusTimerStatuses = ['Idle', 'Running', 'Paused', 'Completed'] as const;
+type FocusTimerStatus = typeof focusTimerStatuses[number];
+export type FocusTimerAction = 'start' | 'pause' | 'resume' | 'reset';
+export type FocusTimerSnapshot = {
+  sessionId: number;
+  status: FocusTimerStatus;
+  durationSeconds: number;
+  remainingMs: number;
+};
+
+export function isFocusDuration(value: unknown): value is number {
+  return isNonnegativeInteger(value) && value > 0 && value <= maxFocusDurationSeconds;
+}
+
+function isFocusTimerStatus(value: unknown): value is FocusTimerStatus {
+  return focusTimerStatuses.some(status => status === value);
+}
+
+async function requestFocusTimer(path: string, options: RequestInit): Promise<FocusTimerSnapshot> {
+  const body = await getJson(path, 'Focus timer', options);
+  if (typeof body !== 'object' || body === null
+    || !('sessionId' in body) || !isNonnegativeInteger(body.sessionId)
+    || !('status' in body) || !isFocusTimerStatus(body.status)
+    || !('durationSeconds' in body) || !isFocusDuration(body.durationSeconds)
+    || !('remainingMs' in body) || !isNonnegativeInteger(body.remainingMs)
+    || body.remainingMs > body.durationSeconds * 1000) {
+    throw new ApiError('invalid-response', 'The backend returned an invalid focus timer response.');
+  }
+
+  return {
+    sessionId: body.sessionId, status: body.status,
+    durationSeconds: body.durationSeconds, remainingMs: body.remainingMs,
+  };
+}
+
+export function getFocusTimer(signal: AbortSignal): Promise<FocusTimerSnapshot> {
+  return requestFocusTimer(focusTimerPath, { signal });
+}
+
+export function sendFocusTimerAction(action: FocusTimerAction, signal: AbortSignal): Promise<FocusTimerSnapshot> {
+  return requestFocusTimer(`${focusTimerPath}/${action}`, { method: 'POST', signal });
+}
+
+export function setFocusTimerDuration(durationSeconds: number, signal: AbortSignal): Promise<FocusTimerSnapshot> {
+  return requestFocusTimer(`${focusTimerPath}/duration`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ durationSeconds }),
+    signal,
+  });
+}

@@ -52,6 +52,8 @@ const trackWithoutArtwork = {
 const initialPlayback = {
   track: trackWithArtwork, progressMs: 0, isPlaying: false, volume: 50, device: 'Demo Desk Speaker',
 };
+const focusTimerPath = '/api/focus-timer';
+const initialTimer = { sessionId: 0, status: 'Idle', durationSeconds: 1500, remainingMs: 1_500_000 };
 
 const simulatorPath = '/api/simulator/buttons';
 const encoderPath = '/api/simulator/encoder';
@@ -111,6 +113,7 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') {
       return Response.json({ status: 'healthy' });
     }
@@ -167,6 +170,7 @@ test('Home shows live hardware availability and opens each module by touch while
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
     const pageId = options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home';
@@ -284,6 +288,7 @@ test('Spotify reports a failed action, supports retry, and keeps the other pages
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === '/api/health') return Response.json({ status: 'healthy' });
+    if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === playbackPath + '/play') return new Response(null, { status: 503 });
     if (url === playbackPath) {
       return Response.json(idle ? { ...initialPlayback, track: null, device: null } : initialPlayback);
@@ -318,10 +323,147 @@ test('Spotify reports a failed action, supports retry, and keeps the other pages
   assert.equal(main.querySelector('h1').textContent, 'Smart Desk Dashboard');
 });
 
+test('Productivity configures the duration and starts, pauses, resumes and resets the timer', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const configured = { ...initialTimer, durationSeconds: 1560, remainingMs: 1_560_000 };
+  const started = { ...configured, sessionId: 1, status: 'Running' };
+  const running = { ...started, remainingMs: 1_558_900 };
+  const expectedRequests = [
+    ['', undefined, initialTimer],
+    ['/duration', 'PUT', configured],
+    ['/start', 'POST', started],
+    ['', undefined, running],
+    ['/pause', 'POST', { ...running, status: 'Paused' }],
+    ['/resume', 'POST', running],
+    ['/reset', 'POST', { ...configured, sessionId: 1 }],
+  ];
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const [path, method, response] = expectedRequests.shift();
+    assert.equal(url, focusTimerPath + path);
+    assert.equal(options.method, method);
+    if (method === 'PUT') assert.deepEqual(JSON.parse(options.body), { durationSeconds: 1560 });
+    return Response.json(response);
+  });
+  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
+  const container = await render(t, ProductivityPage);
+  const duration = container.querySelector('#focus-duration');
+  const durationControls = container.querySelector('fieldset');
+  const button = label => Array.from(container.querySelectorAll('button'))
+    .find(node => (node.getAttribute('aria-label') ?? node.textContent) === label);
+  const tap = label => act(() => button(label).click());
+  const time = () => container.querySelector('[role="timer"]').textContent;
+  const submit = () => act(() => container.querySelector('form').dispatchEvent(
+    new window.Event('submit', { bubbles: true, cancelable: true })));
+
+  assert.equal(time(), '25:00');
+  assert.equal(duration.value, '1500');
+  await act(() => {
+    duration.value = '1.5';
+    duration.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  assert.ok(button('Set duration').disabled);
+  await submit();
+  assert.equal(fetch.mock.callCount(), 1);
+  await tap('Add one minute');
+  assert.equal(duration.value, '1560');
+  assert.equal(button('Set duration').disabled, false);
+  await submit();
+  assert.equal(time(), '26:00');
+  await tap('Start');
+  assert.ok(durationControls.disabled);
+  await act(() => t.mock.timers.tick(1_000));
+  assert.equal(time(), '25:59');
+  await tap('Pause');
+  assert.match(container.textContent, /Paused/);
+  await act(() => t.mock.timers.tick(5_000));
+  assert.equal(time(), '25:59');
+  assert.equal(fetch.mock.callCount(), 5);
+  await tap('Resume');
+  assert.match(container.textContent, /Focusing/);
+  await tap('Reset');
+  assert.equal(time(), '26:00');
+  assert.equal(durationControls.disabled, false);
+  assert.deepEqual(expectedRequests, []);
+});
+
+test('Productivity reloads elapsed time and persistent completion after navigating away', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000 });
+  const durationSeconds = 5;
+  let deadline;
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === '/api/navigation') {
+      return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity');
+    }
+    if (url === `${focusTimerPath}/start`) {
+      assert.equal(options.method, 'POST');
+      deadline = Date.now() + durationSeconds * 1000;
+    } else {
+      assert.equal(url, focusTimerPath);
+      assert.equal(options.method, undefined);
+      reads++;
+    }
+    const remainingMs = deadline === undefined ? durationSeconds * 1000 : Math.max(0, deadline - Date.now());
+    const status = deadline === undefined ? 'Idle' : remainingMs > 0 ? 'Running' : 'Completed';
+    return Response.json({ sessionId: deadline === undefined ? 0 : 1, durationSeconds, remainingMs, status });
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const tap = label => act(() => Array.from(container.querySelectorAll('button'))
+    .find(node => node.textContent === label).click());
+  const timer = () => container.querySelector('[role="timer"]');
+
+  await tap('Start');
+  assert.equal(timer().textContent, '0:05');
+  await tap('Device Settings');
+  assert.ok(!timer());
+  await act(() => t.mock.timers.tick(2_000));
+  assert.equal(reads, 1);
+  await tap('Productivity');
+  assert.equal(timer().textContent, '0:03');
+
+  await tap('Device Settings');
+  await act(() => t.mock.timers.tick(4_000));
+  assert.equal(reads, 2);
+  await tap('Productivity');
+  assert.equal(timer().textContent, '0:00');
+  assert.equal(container.querySelector('[role="status"][data-status="Completed"]').textContent, 'Focus session complete');
+  await act(() => t.mock.timers.tick(2_000));
+  assert.equal(reads, 3);
+});
+
+test('Productivity reloads timer state after a failed action', async (t) => {
+  const running = { ...initialTimer, sessionId: 1, status: 'Running', remainingMs: 1_499_000 };
+  let snapshot = initialTimer;
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${focusTimerPath}/start`) {
+      snapshot = running;
+      return new Response(null, { status: 503 });
+    }
+    assert.equal(url, focusTimerPath);
+    return Response.json(snapshot);
+  });
+  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
+  const container = await render(t, ProductivityPage);
+  const button = label => Array.from(container.querySelectorAll('button')).find(node => node.textContent === label);
+
+  await act(() => button('Start').click());
+  assert.match(container.textContent, /Focus timer unavailable/);
+  assert.ok(button('Start').disabled);
+  await act(() => button('Retry').click());
+  assert.equal(container.querySelector('[role="timer"]').textContent, '24:59');
+  assert.equal(button('Pause').disabled, false);
+  assert.equal(button('Retry'), undefined);
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url),
+    [focusTimerPath, `${focusTimerPath}/start`, focusTimerPath]);
+});
+
 test('App follows the backend snapshot before and after a selection request', async (t) => {
   const selection = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === focusTimerPath) return Response.json(initialTimer);
     return options.method === 'PUT' ? selection.promise : navigationResponse('device-settings');
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
@@ -365,6 +507,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
     return options.method === 'PUT' ? delayedTouch.promise : navigationResponse('home');
@@ -409,7 +552,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     second.receive({}, dashboardUpdate('productivity', false, 3));
   });
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
 
   await act(() => {
     first.receive(dashboardUpdate('spotify', true, 8));
@@ -417,7 +560,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     delayedTouch.resolve(navigationResponse('home'));
   });
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
   await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
   assert.equal(active(), 'Device Settings');
   assert.deepEqual(status(), ['Hardware: available']);
@@ -537,6 +680,7 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
     if (url === simulatorPath) return capability.promise;
     if (url === mappingsPath) return Response.json(mappings);
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === focusTimerPath) return Response.json(initialTimer);
     assert.equal(url, '/api/navigation');
     return navigationResponse('spotify');
   });

@@ -428,6 +428,35 @@ whose entries contain `id` and `label`. Page IDs are case-sensitive. An unknown
 ID returns HTTP 400 Problem Details and preserves the active page.
 The navigation buttons and page content reflect the returned snapshot.
 
+### Mock playback API
+
+The backend provides the same local mock playback in Development and
+Production. It starts paused on **Window Signal** at 50% volume. State is
+shared by clients and resets when the backend restarts. The fixtures use
+fictional metadata and bundled artwork and require no Spotify account or
+audio files.
+
+| Request | Effect |
+| --- | --- |
+| `GET /api/playback` | Read the current playback snapshot. |
+| `POST /api/playback/play` | Start or resume the current track. |
+| `POST /api/playback/pause` | Pause at the current position. |
+| `POST /api/playback/next` | Select the next fixture track. |
+| `POST /api/playback/previous` | Select the previous fixture track. |
+| `PUT /api/playback/volume` | Set the volume with a JSON body such as `{"volume":65}`. |
+
+Each successful request returns HTTP 200 with `track`, `progressMs`,
+`isPlaying`, `volume`, and `device`. A track contains `title`, `artist`,
+`album`, `artworkUrl`, and `durationMs`. The artwork URL is same-origin
+when present and null for a track with missing artwork. The idle fixture
+has null track and device values, zero progress, and `isPlaying: false`.
+
+Progress advances while playing and stops at the duration. Playing a
+finished track restarts it from zero. Next and previous wrap around the
+fixture list, reset progress to zero, and preserve the play/pause state.
+Volume is an integer from 0 through 100 inclusive. Invalid volume inputs
+and unknown action names return HTTP 400 Problem Details.
+
 ### Frontend tests
 
 From `frontend/`, after `npm ci`, run:

@@ -306,7 +306,7 @@
       "Integration tests exercise play, pause, next, previous and volume changes, and verify progress remains within the track duration and volume within the documented range.",
       "Test fixtures represent idle playback and missing artwork, and the module runs without contacting Spotify or fetching media."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F023",

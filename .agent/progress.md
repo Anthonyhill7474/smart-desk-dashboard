@@ -573,3 +573,32 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F022, Implement mock playback state
+
+- Confirmed F007 and its transitive dependencies are complete. Added a backend playback snapshot, play and pause actions, next and previous actions, and volume updates. The state is shared in memory across clients and starts paused on the first of two fictional tracks at 50% volume. Progress uses the backend's monotonic clock and stops at the track duration. Play restarts a finished track. Skipping wraps through the fixtures and resets progress while preserving the play or pause state. The first track serves bundled original PNG artwork. The second has a null artwork reference. An empty track list represents idle playback in tests. Development and Production both offer the local API without Spotify, credentials, audio files, new packages or new configuration.
+- Changed `backend/MockPlayback.cs`, `backend/PlaybackEndpoints.cs`, `backend/PlaybackArtwork/quiet-orbit.png`, `backend/Program.cs`, `backend/SmartDeskDashboard.Api.csproj`, `tests/SmartDeskDashboard.Api.Tests/MockPlaybackTests.cs`, `tests/SmartDeskDashboard.Api.Tests/PlaybackApiTests.cs`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed with all 21 tests. `file backend/PlaybackArtwork/quiet-orbit.png` identified a 320 × 320 RGB PNG. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled both projects and reported NU1900 for unreachable NuGet advisory data. VSTest aborted before executing tests because it could not bind its communication socket. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which the sandbox denied permission to bind. The live HTTP smoke test remains for independent verification.
+- A temporary runner passed all three compiled playback unit tests and ran the compiled integration assertions through the ASP.NET request pipeline in Development and Production without sockets. It also checked that both in-process health requests returned HTTP 200 with the healthy status. The runner used a temporary source file outside the repository. The first compile exposed an internal entry point access error, corrected by invoking the existing application factory through reflection.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f022.rrEHr2
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/PlaybackProbe.dll" "$probe_dir/PlaybackProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/PlaybackProbe.dll"
+  ```
+
+- Criterion 1 passed in process. The initial response contained the track, artist, album, artwork URL, progress, duration, play state, volume and device. Criterion 2 passed in process and in the controlled-clock unit tests. Every action returned bounded progress and volume, accepted volume values of 0 and 100, and rejected invalid input without changing state. The clock test also verified pause, resume, and stopping at the track duration. Criterion 3 passed with the idle unit fixture, the missing-artwork response on the second track, and the bundled PNG response from the local API. No physical hardware verification was needed or performed.
+- Status is **ready**. No implementation blockers remain. The harness should run the backend tests via VSTest, verify Development startup, and run the live HTTP health check. Browser end-to-end infrastructure is scheduled for F032.
+
+### Independent verification: F022
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpdu9tzh5w`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

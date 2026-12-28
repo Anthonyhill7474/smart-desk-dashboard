@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.SignalR;
+using SmartDeskDashboard.Api;
 using SmartDeskDashboard.Api.Hardware;
 
 await Program.BuildApplication(args).RunAsync();
@@ -20,6 +21,7 @@ internal partial class Program
         builder.Services.AddSingleton<GlobalNavigationControls>();
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
+        builder.Services.AddSingleton(_ => MockPlayback.CreateDefault(TimeProvider.System));
         builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
@@ -82,6 +84,7 @@ internal partial class Program
             return state.GetSnapshot();
         });
         app.MapHub<DashboardHub>("/api/dashboard/updates");
+        app.MapPlayback();
         if (isDevelopment)
         {
             app.MapGet("/api/diagnostics/control-mappings", (GlobalNavigationControls controls) => controls.Mappings);

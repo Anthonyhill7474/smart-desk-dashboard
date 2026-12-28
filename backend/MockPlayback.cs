@@ -1,0 +1,111 @@
+namespace SmartDeskDashboard.Api;
+
+internal sealed record MockTrack(string Title, string Artist, string Album, string? ArtworkUrl, long DurationMs);
+
+internal sealed record PlaybackSnapshot(MockTrack? Track, long ProgressMs, bool IsPlaying, int Volume, string? Device);
+
+internal sealed class MockPlayback(TimeProvider clock, params MockTrack[] tracks)
+{
+    private readonly object _gate = new();
+    private readonly MockTrack[] _tracks = tracks.ToArray();
+    private int _trackIndex;
+    private long _progressMs;
+    private long? _startedAt;
+    private int _volume = 50;
+
+    internal static MockPlayback CreateDefault(TimeProvider clock) => new(clock,
+        new MockTrack("Window Signal", "Copper Meridian", "Quiet Orbit", PlaybackEndpoints.ArtworkPath, 184_000),
+        new MockTrack("Paper Antenna", "Marble Current", "Late Reflections", null, 212_000));
+
+    internal PlaybackSnapshot GetSnapshot()
+    {
+        lock (_gate)
+            return SnapshotAt(clock.GetTimestamp());
+    }
+
+    internal PlaybackSnapshot Play()
+    {
+        lock (_gate)
+        {
+            var now = clock.GetTimestamp();
+            var progress = ProgressAt(now);
+            if (_tracks.Length > 0 && _startedAt is null)
+            {
+                _progressMs = progress == _tracks[_trackIndex].DurationMs ? 0 : progress;
+                _startedAt = now;
+            }
+
+            return SnapshotAt(now);
+        }
+    }
+
+    internal PlaybackSnapshot Pause()
+    {
+        lock (_gate)
+        {
+            var now = clock.GetTimestamp();
+            _progressMs = ProgressAt(now);
+            _startedAt = null;
+            return SnapshotAt(now);
+        }
+    }
+
+    internal PlaybackSnapshot Next() => Move(1);
+
+    internal PlaybackSnapshot Previous() => Move(-1);
+
+    internal PlaybackSnapshot? SetVolume(int? volume)
+    {
+        if (volume is not (>= 0 and <= 100))
+            return null;
+
+        lock (_gate)
+        {
+            _volume = volume.Value;
+            return SnapshotAt(clock.GetTimestamp());
+        }
+    }
+
+    private PlaybackSnapshot Move(int step)
+    {
+        lock (_gate)
+        {
+            var now = clock.GetTimestamp();
+            if (_tracks.Length > 0)
+            {
+                // Resolve a track that has ended before preserving its play/pause state.
+                ProgressAt(now);
+                _trackIndex = (_trackIndex + step + _tracks.Length) % _tracks.Length;
+                _progressMs = 0;
+                if (_startedAt is not null)
+                    _startedAt = now;
+            }
+
+            return SnapshotAt(now);
+        }
+    }
+
+    private PlaybackSnapshot SnapshotAt(long now)
+    {
+        var track = _tracks.Length > 0 ? _tracks[_trackIndex] : null;
+        return new PlaybackSnapshot(track, ProgressAt(now), _startedAt is not null, _volume,
+            track is null ? null : "Demo Desk Speaker");
+    }
+
+    private long ProgressAt(long now)
+    {
+        if (_startedAt is not long start)
+            return _progressMs;
+
+        var duration = _tracks[_trackIndex].DurationMs;
+        var elapsed = clock.GetElapsedTime(start, now).Ticks / TimeSpan.TicksPerMillisecond;
+        var progress = _progressMs + Math.Clamp(elapsed, 0, duration - _progressMs);
+        if (progress == duration)
+        {
+            _progressMs = duration;
+            _startedAt = null;
+        }
+
+        return progress;
+    }
+}

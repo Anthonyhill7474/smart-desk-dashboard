@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SmartDeskDashboard.Api.Tests" />
+    <EmbeddedResource Include="PlaybackArtwork/quiet-orbit.png" LogicalName="PlaybackArtwork.quiet-orbit.png" />
   </ItemGroup>
 </Project>

@@ -47,6 +47,40 @@ test('App reports unavailable backend health when fetch fails', async (t) => {
   assert.equal(container.querySelector('[role="status"]')?.textContent, 'Backend health unavailable.');
 });
 
+test('App displays loading during a health check and recovers after a retry', async (t) => {
+  const firstRequest = Promise.withResolvers();
+  const retryRequest = Promise.withResolvers();
+  const fetch = t.mock.method(globalThis, 'fetch', () => retryRequest.promise);
+  fetch.mock.mockImplementationOnce(() => firstRequest.promise);
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const message = () => container.querySelector('[role="status"]')?.textContent;
+
+  assert.equal(message(), 'Checking backend health…');
+  assert.equal(container.querySelectorAll('button').length, 0);
+
+  await act(() => firstRequest.reject(new TypeError('Network error')));
+  assert.equal(message(), 'Backend health unavailable.');
+  const retry = container.querySelector('button');
+  assert.equal(retry?.textContent, 'Retry');
+
+  await act(() => retry.click());
+  assert.equal(message(), 'Checking backend health…');
+  assert.equal(container.querySelectorAll('button').length, 0);
+
+  await act(() => retryRequest.resolve(Response.json({ status: 'healthy' })));
+  assert.equal(message(), 'Backend: healthy');
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url),
+    ['/api/health', '/api/health']);
+});
+
+test('EmptyState displays an empty result message', async (t) => {
+  const { EmptyState } = await vite.ssrLoadModule('/src/DashboardStates.tsx');
+  const container = await render(t, () => createElement(EmptyState, { message: 'No items available.' }));
+  assert.equal(container.querySelector('[role="status"]')?.textContent, 'No items available.');
+  assert.equal(container.querySelectorAll('button').length, 0);
+});
+
 const healthFailures = [
   ['a rejected fetch', 'network', async () => { throw new TypeError('Network error'); }],
   ['an HTTP failure', 'http', async () => new Response(null, { status: 503 })],

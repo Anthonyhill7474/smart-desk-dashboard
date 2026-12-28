@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Routing;
+
 await Program.BuildApplication(args).RunAsync();
 
 internal partial class Program
@@ -9,7 +12,22 @@ internal partial class Program
             Args = args,
             ApplicationName = typeof(Program).Assembly.GetName().Name
         });
+        builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+
         var app = builder.Build();
+        app.UseExceptionHandler(new ExceptionHandlerOptions
+        {
+            StatusCodeSelector = exception => exception is BadHttpRequestException badRequest
+                ? badRequest.StatusCode
+                : StatusCodes.Status500InternalServerError,
+            ExceptionHandler = context => Results.Problem(statusCode: context.Response.StatusCode)
+                .ExecuteAsync(context)
+        });
+        app.UseWhen(context => context.Request.Path.StartsWithSegments("/api"), api =>
+            api.UseStatusCodePages(context =>
+                Results.Problem(statusCode: context.HttpContext.Response.StatusCode)
+                    .ExecuteAsync(context.HttpContext)));
+
         app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }));
         return app;
     }

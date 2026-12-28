@@ -1,29 +1,40 @@
 import { useEffect, useState } from 'react';
 import { getHealth } from './api';
+import { ErrorState, LoadingState } from './DashboardStates';
+
+type HealthState = 'loading' | 'healthy' | 'unavailable';
 
 export function App() {
-  const [health, setHealth] = useState('Checking backend health…');
+  const [health, setHealth] = useState<HealthState>('loading');
 
   useEffect(() => {
+    if (health !== 'loading') {
+      return;
+    }
+
     const controller = new AbortController();
 
     getHealth(controller.signal).then(({ status }) => {
       if (!controller.signal.aborted) {
-        setHealth(`Backend: ${status}`);
+        setHealth(status);
       }
     }, () => {
       if (!controller.signal.aborted) {
-        setHealth('Backend health unavailable.');
+        setHealth('unavailable');
       }
     });
 
     return () => controller.abort();
-  }, []);
+  }, [health]);
 
   return (
     <main>
       <h1>Smart Desk Dashboard</h1>
-      <p role="status">{health}</p>
+      {health === 'loading' && <LoadingState message="Checking backend health…" />}
+      {health === 'unavailable' && (
+        <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />
+      )}
+      {health === 'healthy' && <p role="status">Backend: {health}</p>}
     </main>
   );
 }

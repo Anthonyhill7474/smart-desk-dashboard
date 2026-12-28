@@ -226,6 +226,10 @@ The build checks TypeScript before writing the static assets to `frontend/dist/`
 When hosting those assets, serve `/api` on the same origin. The Vite proxy is
 configured for the development server.
 
+If the health check fails, the dashboard displays **Backend health unavailable.**
+Select **Retry** to request the health status again. Dashboard modules can use
+the shared loading, empty and error components in `frontend/src/DashboardStates.tsx`.
+
 ### Frontend tests
 
 From `frontend/`, after `npm ci`, run:
@@ -262,6 +266,15 @@ body `{"status":"healthy"}`. It reports backend liveness in both Development
 and Production and requires no hardware provider or external account.
 Press Ctrl+C to stop the host.
 
+### API errors
+
+The backend uses `application/problem+json` for request binding failures,
+unhandled exceptions and otherwise empty error responses under `/api`.
+The response includes `type`, `title` and `status`. Malformed JSON sent to
+an endpoint that accepts a JSON body returns HTTP 400. An unexpected exception
+returns HTTP 500 with a generic title in both Development and Production.
+Exception diagnostics are available in the server logs.
+
 ### Backend tests
 
 From the repository root with the .NET 10 SDK, run:
@@ -273,7 +286,10 @@ dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.cspr
 The first run restores the test packages from NuGet if they are not cached.
 The unit test checks the host's URL configuration without starting it. The
 integration tests start the real backend in the test process on OS-assigned
-loopback ports and check the health response and HTTP 404 for `/`. The test
+loopback ports. They check the health response, HTTP 404 for `/` and Problem
+Details responses for malformed JSON, missing API routes and a controlled
+server exception. The tests register a JSON endpoint for the malformed request
+and a separate endpoint that throws the controlled exception. The test
 environment must allow local loopback sockets. No separately running server,
 fixed port, physical hardware or credentials are required.
 

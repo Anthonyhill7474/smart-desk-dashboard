@@ -191,3 +191,21 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F007, Standardise API and dashboard error states
+
+- Confirmed that F006 and its transitive dependencies F001–F005 are complete. Added ASP.NET Core Problem Details responses for request binding failures, unhandled exceptions and otherwise empty errors on API routes. Request binding failures preserve their HTTP status. Unexpected exceptions return generic HTTP 500 responses in Development and Production, with diagnostics in server logs. The integration tests register the routes for malformed JSON and a controlled exception.
+- Added reusable React loading, empty and error components. The health check uses the loading and error components and offers an explicit retry. The empty state has direct component coverage because a successful health response always contains a status.
+- Changed `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/ProblemResponseTests.cs`, `frontend/src/App.tsx`, `frontend/src/DashboardStates.tsx`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build` passed TypeScript checking and the Vite build. The first `npm test` run showed that Domino returns `undefined` for an absent element. After changing the new tests to assert the button count, `npm test` passed all nine tests.
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects and emitted NU1900 for unavailable NuGet advisory metadata. VSTest aborted before executing tests because the sandbox denied its communication socket bind. `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` reproduced the bind restriction. `git diff --check` passed.
+- Criterion 1 has compiled integration coverage for HTTP 400 and HTTP 500 with Problem Details in both environments. Live assertions await the harness. Criterion 2 passed for loading, empty, failure and successful retry. For criterion 3, the readable network failure fallback passed and tests that assert the absence of exception details compiled. Verification of the actual HTTP 500 body awaits the harness.
+- Status is **ready**. The harness should run the backend tests, startup and health smoke check in its loopback-capable environment. Browser automation is scheduled for F032. F007 requires no physical hardware verification and has no known implementation blockers.
+
+### Independent verification: F007
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpt6re77wa`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

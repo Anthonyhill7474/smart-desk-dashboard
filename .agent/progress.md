@@ -1157,3 +1157,76 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - The backend test restore reported NU1900 because NuGet vulnerability data was unavailable. The frontend build reported existing SignalR package annotation warnings; all verification commands succeeded.
 - Hardware results used simulated or fault-injected providers. Physical hardware verification and manual owner acceptance were not performed.
 - Files changed in this follow-up: `.agent/progress.md` only. No unresolved software verification failures remain for F039.
+
+### 2026-12-29 — Pre-hardware software roadmap proposal
+
+- Baseline: clean `autonomous-development` at `6af2e0e2749e5180c30d4326760cd52893987a90`; F001-F039 are complete, with F039's independent pass recorded above. F040-F075 are proposed, pending owner review. Only `.agent/feature_list.json` and `.agent/progress.md` are changed by this planning session.
+- The running application is a React/TypeScript/Vite frontend and ASP.NET Core modular monolith with backend-owned navigation, a mock-only playback service, local JSON tasks, an in-memory focus timer, official SignalR browser client, simulated hardware and Production unavailable hardware. `PageControls` and playback endpoints currently depend on `MockPlayback`; F040 makes that service-specific boundary usable by touch and simulated controls. Four navigation pages are currently hard-coded. There is no Calendar, Weather, Fitness or Investments module and no ASP.NET-hosted production frontend.
+- Keep independent service-specific models and adapters, mock defaults and explicit non-sensitive status. Extract common code only after actual reuse is demonstrated. Timeouts, cancellation, bounded retry and refresh, last-known-good state, and isolation from other modules are required where relevant. Do not copy tokens or private calendar, fitness or holdings data to logs, fixtures, feature definitions or frontend bundles. The selected OS-compatible token protection mechanism and OAuth trust boundary require owner approval; no credential storage approach is assumed to protect against another process running as the same user.
+- Maintain the current timer behavior: a session survives navigation but resets on backend restart. Focus-session history and any change to timer restart persistence are deferred pending an owner decision. Daily priorities (F055) are in the specification; more extensive task organization and session history are not automatically authorized. Optional portfolio entry/import (F066) and lyrics (F074) require separate owner approval.
+
+#### Proposed features, dependencies and verification
+
+Complexity is a planning estimate (S = small, M = medium, L = large); L items should be reconsidered or split before implementation if they cannot fit one coding session. Tests named below use fixtures unless expressly marked live.
+
+| ID | Milestone and feature | Dependencies | Size | Primary verification / gate |
+| --- | --- | --- | --- | --- |
+| F040 | A/B Playback provider boundary | F022, F026, F036 | M | Backend, simulated input and browser regressions. |
+| F041 | A Integration status | F030 | M | Backend allowlist and frontend status tests. |
+| F042 | B Spotify authorization | F040, F041 | L | Fake OAuth; owner approves flow and token protection. |
+| F043 | B Spotify state | F040, F042 | M | HTTP fixtures, bounded refresh and UI update tests. |
+| F044 | B Spotify actions/devices | F040, F042, F043 | M | HTTP fixtures and shared touch/simulator actions. |
+| F045 | B Live Spotify | F042, F043, F044 | M | Explicit owner authorization and real existing playback device; separate live evidence. |
+| F046 | C Mock calendar | F009, F032 | M | Event, recurrence and Melbourne DST tests. |
+| F047 | C Calendar views | F046, F031 | M | Component and browser tests with simulated input. |
+| F048 | C Google authorization | F041, F046 | L | Fake OAuth; owner approves project, scopes and token protection. |
+| F049 | C Google calendar adapter | F046, F048 | M | Read-only HTTP fixtures, selection and DST tests. |
+| F050 | C Live calendar | F047, F049 | M | Explicit owner authorization and privacy-safe live evidence. |
+| F051 | D Mock weather | F009, F041 | M | Forecast fixtures, caching and failure tests. |
+| F052 | D Weather views | F051, F031 | M | Component and browser tests. |
+| F053 | D Weather adapter | F051, F041 | M | Owner-approved provider and terms; HTTP fixtures. |
+| F054 | D Live weather | F052, F053 | S | Owner-authorized live and stale-data checks. |
+| F055 | E Daily priorities | F028, F029, F037 | M | Persistence, corruption, date and frontend tests. |
+| F056 | E/H Safe preferences | F030 | M | Validated persistence, corruption and privacy tests. |
+| F057 | E Priority/calendar summary | F047, F055 | M | Frontend and 1024 by 600 browser tests. |
+| F058 | F Mock fitness mapping | F009, F041 | M | Synthetic schema, date and calculation tests. |
+| F059 | F Fitness views | F058, F031 | M | Component and browser chart tests. |
+| F060 | F Sheets adapter | F041, F058 | M | Owner confirms schema/scopes; fake authorization and read-only HTTP fixtures. |
+| F061 | F Live Sheets | F059, F060 | M | Explicit owner authorization; no personal values in evidence. |
+| F062 | G Mock investment data | F009, F041 | M | Currency, delay, history and market status tests. |
+| F063 | G Investment views | F062, F031 | M | Component and browser chart tests. |
+| F064 | G Market-data adapter | F062, F041 | M | Owner-approved provider and terms; HTTP fixtures. |
+| F065 | G Live market data | F063, F064 | S | Owner-authorized live quotes, delay and attribution. |
+| F066 | G Optional manual holdings | F062, F063 | M | Owner chooses entry/import and valuation; synthetic data tests. |
+| F067 | H Page ordering | F056, F047, F052, F059, F063 | M | Backend persistence and cross-module browser tests. |
+| F068 | H Accessibility and states | F047, F052, F059, F063, F067 | M | Keyboard, labels, states and 1024 by 600 browser tests. |
+| F069 | H Controls and RGB | F047, F052, F059, F063, F067 | M | Simulated mappings, three LEDs and production gating. |
+| F070 | I Production frontend host | F032, F038, F039 | M | Production HTTP/SignalR/SPA integration and browser tests. |
+| F071 | I ARM64 artifact | F070 | M | Owner selects publish mode; artifact inspection, not device execution. |
+| F072 | I Release/rollback | F071, F056 | M | Manifest and temporary-directory dry-run tests. |
+| F073 | I Draft service/kiosk | F071, F072 | S | Static release-path checks; no installation or boot claim. |
+| F074 | B Optional lyrics | F043 | M | Owner approval and authorized rights; fixture tests only after approval. |
+| F075 | J Software checkpoint | F039, F044, F047, F049, F052, F053, F055, F057, F059, F060, F063, F064, F068, F069, F070-F073 | L | Independent full regression, artifact inspection, owner manual acceptance and separate available live evidence. |
+
+F045, F050, F054, F061 and F065 require actual authorized services and cannot pass on mocks. They are intentionally not F075 dependencies because the owner requested live checks where available; F075 must list any missing live checks as connected-release limitations, not claim full live integration. F066 and F074 are optional and do not gate F075. This does not imply the current scheduler can skip any pending item on the basis of those statements.
+
+#### Harness and verification limitation — owner action required
+
+- The existing six-field schema has no machine-readable approval, credential, service-availability or manual gate. The scheduler selects the first pending feature whose dependencies are complete; it does not inspect the `OWNER GATE` text, so gated features may be assigned even when approval is absent. A feature marked `blocked` stops the current run. The coding prompt tells the agent to stop on missing prerequisites, but that is not an enforced trust boundary. All new features are pending as requested; do **not** run this backlog unattended or assume textual gates are enforced.
+- Before unattended use, obtain owner approval for a separate harness design that represents each gate and its trusted authority, skips ineligible items without consuming an iteration, records revision-bound manual/live acceptance, and resumes verification without rerunning implementation. The prior same-user approval-registry boundary remains unresolved: snapshots can detect persistent edits but cannot authenticate the owner against a coding agent with the same OS identity. No solution requiring changed OS permissions is authorized here.
+- `scripts/verification.py --feature Fxxx` accepts IDs beyond F039 and runs the existing broad backend build, discovered VSTest projects, health smoke, frontend build/tests and Playwright suite because F001-F005 and F032 are complete. New fixture tests are automatically included only when added to those existing runners. It does not independently require live service checks, select feature-specific criteria, generate ARM64 releases, verify production hosting beyond tests added to existing suites, authenticate approval, or enforce manual acceptance. Add approved feature-specific verification and an external/manual evidence mechanism before relying on unattended completion; never weaken the broad regression gate.
+- Run one supervised coding session per feature, with a clean committed checkpoint and explicit gate review. Independent eligible mock tracks may be chosen by the owner, but the current harness cannot select a later pending feature by ID or skip a gated pending feature automatically. Review each milestone's automated fixture results; run live checks only with explicit owner authorization and keep them separate. F075's 1024 by 600 owner observation is manual, not an automated result.
+
+#### External-service research and decisions
+
+- **Spotify:** [official app guidance](https://developer.spotify.com/personal/documentation/web-api/concepts/apps) states Personal apps are non-commercial, allow up to five allowlisted users and require Premium for Web API use. [Scopes](https://developer.spotify.com/personal/documentation/web-api/concepts/scopes) identify `user-read-playback-state` and `user-modify-playback-state`; request only what the selected endpoints require. [Playback start](https://developer.spotify.com/personal/documentation/web-api/reference/start-a-users-playback) requires Premium; [devices](https://developer.spotify.com/personal/documentation/web-api/reference/get-a-users-available-devices) can be restricted or lack volume support. This controls a separate existing playback device; it is not an audio-streaming device. [Authorization guidance](https://developer.spotify.com/personal/documentation/web-api/concepts/authorization) describes expiry, refresh and reauthorization. Owner must confirm account eligibility, app registration, callback and OAuth/token protection. [Rate-limit guidance](https://developer.spotify.com/personal/documentation/web-api/concepts/rate-limits-personal) distinguishes 429 rate and quota responses. Terms and account restrictions may change.
+- **Google:** owner must configure a Google Cloud project, enable APIs and authorize the approved desktop OAuth flow. [Calendar scopes](https://developers.google.com/workspace/calendar/api/auth) include `calendar.calendarlist.readonly` and `calendar.events.readonly`; select the least access consistent with the final design. [Sheets scopes](https://developers.google.com/workspace/sheets/api/scopes) list `spreadsheets.readonly`, which can read all authorized spreadsheets, not just one worksheet; evaluate privacy and any narrower per-file option before approval. [Google desktop OAuth](https://developers.google.com/identity/protocols/oauth2/native-app) treats installed applications as public clients. Confirm current consent, account, verification and billing conditions; [Calendar quota guidance](https://developers.google.com/workspace/calendar/api/guides/quotas) describes future tier and billing changes. Spreadsheet names, columns, date formats and metrics are unknown and must be owner-supplied privately.
+- **Weather comparison, not a selection:** [Open-Meteo](https://open-meteo.com/en/docs) documents current, hourly and daily forecasts using globally available models including BOM sources. Its [non-commercial terms](https://open-meteo.com/en/terms) list under 10,000 calls/day, 5,000/hour and 600/minute, no uptime guarantee, and CC BY attribution; its [licence](https://open-meteo.com/en/licence) requires attribution. [WeatherAPI](https://www.weatherapi.com/pricing) advertises a free key with 100,000 calls/month and a three-day forecast; its published Free uptime figure is 95.5%, not a guarantee of suitability. [OpenWeather](https://openweathermap.org/price) advertises an automatic pay-as-you-go subscription with 1,000 free One Call requests/day then charges, API key and attribution. Compare actual Melbourne coverage, eligible usage, attribution, reliability and cache permissions at implementation time; caching permissions were not verified and no provider or paid plan is approved.
+- **Markets:** [Alpha Vantage](https://www.alphavantage.co/support/#api-key) documents a free key and 25 requests/day for most data, while real-time or 15-minute delayed US data may require premium access and entitlement. Confirm selected ETFs, markets, historical coverage, delay, licensing, costs and caching before selecting any provider. Stake portfolio API availability is unverified; do not request brokerage credentials or use scraping. Manual holdings are optional and require a separate decision.
+- Owner decisions blocking early gated work: approval and trust boundary for OAuth/token storage; Spotify account and approved app; Google scopes and private schema mapping; weather and market provider/terms/cost; optional holdings and lyrics; ARM64 publish mode; and final manual acceptance. Significant interface changes need separate approval.
+
+#### Release preparation and future hardware
+
+- Future implementation should update `README.md` for setup, service configuration and release/rollback; `docs/ARCHITECTURE.md` for actual provider and hosting contracts; and `docs/PROJECT_SPEC.md` only for approved product decisions. Update `AGENTS.md` only if the owner approves changes to permanent instructions. No documentation or application files were changed during planning.
+- Physical Pi provider implementation, wiring and GPIO/I2C, debouncing, electrical safety, touchscreen and RGB checks, systemd/kiosk installation, boot recovery, actual ARM64 execution and 2 GB resource or network-reliability measurements remain future device work. F071-F075 are software preparation only and cannot establish physical compatibility.
+- Planning validation: a standard-library Python check imported `scripts/autonomous_agent.py` with `PYTHONDONTWRITEBYTECODE=1` and ran `validate_features`, compared F001-F039 against `git show HEAD:.agent/feature_list.json`, checked sequential IDs, six-field schema, pending new statuses, dependency ordering and gate labels; all passed. `git diff --check` passed. No builds, application tests, live integrations or device checks were run during this planning session.

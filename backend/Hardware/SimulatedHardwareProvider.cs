@@ -21,14 +21,32 @@ internal sealed class SimulatedHardwareProvider : IHardwareProvider
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (!isAvailable)
-            {
-                isAvailable = true;
-                events.Writer.TryWrite(new HardwareAvailabilityChanged(true));
-            }
+            if (!SetAvailability(true))
+                throw new InvalidOperationException("The simulator event queue is full.");
         }
 
         return ValueTask.CompletedTask;
+    }
+
+    public bool TrySetAvailability(bool available)
+    {
+        lock (gate)
+        {
+            return !disposed && SetAvailability(available);
+        }
+    }
+
+    private bool SetAvailability(bool available)
+    {
+        if (isAvailable == available)
+            return true;
+
+        // Reconnection must leave room for a subsequent disconnect.
+        if (available && events.Reader.Count >= PendingEventLimit)
+            return false;
+
+        isAvailable = available;
+        return events.Writer.TryWrite(new HardwareAvailabilityChanged(available));
     }
 
     public bool TryPublishInput(HardwareEvent input)
@@ -96,11 +114,7 @@ internal sealed class SimulatedHardwareProvider : IHardwareProvider
             if (!disposed)
             {
                 disposed = true;
-                if (isAvailable)
-                {
-                    isAvailable = false;
-                    events.Writer.TryWrite(new HardwareAvailabilityChanged(false));
-                }
+                SetAvailability(false);
                 events.Writer.Complete();
             }
         }

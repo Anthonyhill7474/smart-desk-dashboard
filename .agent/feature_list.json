@@ -278,7 +278,7 @@
       "A development-only availability control emits disconnection and reconnection events through the provider. Tests verify unavailable input is not dispatched and inputs work after reconnection.",
       "When the simulator reports hardware unavailable, the dashboard remains operable by touch. Production rejects availability injection."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F021",

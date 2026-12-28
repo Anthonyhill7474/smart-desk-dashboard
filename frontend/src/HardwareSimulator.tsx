@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SimulatorDiagnostics } from './SimulatorDiagnostics';
 import { SimulatorLeds } from './SimulatorLeds';
 
 const buttonPath = '/api/simulator/buttons';
@@ -10,10 +11,15 @@ const encoderControls = [
   { action: 'Click', label: 'Press encoder' },
 ];
 
-export function HardwareSimulator() {
+type Props = {
+  activePage?: string;
+  isHardwareAvailable?: boolean;
+};
+
+export function HardwareSimulator({ activePage, isHardwareAvailable }: Props) {
   const [enabled, setEnabled] = useState(false);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState<'button' | 'encoder'>();
+  const [failed, setFailed] = useState<'button' | 'encoder' | 'availability'>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -27,13 +33,13 @@ export function HardwareSimulator() {
     return () => controller.abort();
   }, []);
 
-  async function sendInput(path: string, inputs: object[], kind: 'button' | 'encoder') {
+  async function sendInput(path: string, inputs: object[], kind: 'button' | 'encoder' | 'availability') {
     setSending(true);
     setFailed(undefined);
     try {
       for (const input of inputs) {
         const response = await fetch(path, {
-          method: 'POST',
+          method: kind === 'availability' ? 'PUT' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
         });
@@ -77,8 +83,21 @@ export function HardwareSimulator() {
           </button>
         ))}
       </div>
-      {failed && <p role="status">Could not send simulated {failed} input. Try again.</p>}
+      <div className="simulator__buttons">
+        <button
+          type="button"
+          disabled={sending || isHardwareAvailable === undefined}
+          onClick={() => void sendInput('/api/simulator/availability', [{ isAvailable: !isHardwareAvailable }], 'availability')}
+        >
+          {isHardwareAvailable === undefined ? 'Waiting for hardware status'
+            : isHardwareAvailable ? 'Disconnect simulated hardware' : 'Reconnect simulated hardware'}
+        </button>
+      </div>
+      {failed && <p role="status">{failed === 'availability'
+        ? 'Could not change simulated hardware availability. Try again.'
+        : `Could not send simulated ${failed} input. Try again.`}</p>}
       <SimulatorLeds />
+      <SimulatorDiagnostics activePage={activePage} />
     </section>
   );
 }

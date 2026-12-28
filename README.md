@@ -105,6 +105,25 @@ containing one case-sensitive action, for example `{"action":"Clockwise"}`.
 queues the press and release together in that order. The route uses the
 same HTTP 204, 400, 503, and 404 responses as the button injection route.
 
+The panel shows the active dashboard page, its effective control mappings,
+and the recent logical events with the newest first. The current global
+mappings apply to every page. The event list uses the backend's configured
+history limit and refreshes from the backend when the connection recovers.
+
+Use **Disconnect simulated hardware** and **Reconnect simulated hardware**
+to test recovery. The same controls are available over
+`PUT /api/simulator/availability` with `{"isAvailable":false}` or
+`{"isAvailable":true}`. A successful request returns HTTP 204 and a state
+change queues an availability event through the same provider as the inputs.
+Reapplying the current state returns HTTP 204 without a duplicate event.
+Invalid payloads return HTTP 400. A transition the provider cannot queue
+returns HTTP 503 and can be retried. The route returns HTTP 404 unless the
+backend runs in Development with the simulated provider.
+
+While hardware is disconnected, simulator button and encoder requests
+return HTTP 503. The dashboard shows the hardware status and touch
+navigation remains available. Reconnecting restores simulator input.
+
 ### RGB output
 
 Dashboard modules use the shared backend `LedOutput` service to send
@@ -143,8 +162,7 @@ In Development, the dispatcher keeps the latest 100 events in memory by
 default, including availability changes. Set `Hardware__EventHistoryCapacity`
 to a non-negative integer at startup to change the limit. Zero disables
 retention. The oldest entry is dropped when the history fills, and snapshots
-are ordered oldest to newest. History is available internally in Development
-and is disabled in Production.
+are ordered oldest to newest. History is disabled in Production.
 
 ### Global navigation controls
 
@@ -178,8 +196,13 @@ part of the ASP.NET Core shared framework.
 - In Development, connect to `/api/diagnostics/hardware-events`. This hub sends
   a `DashboardState` snapshot on connection, then ordered `HardwareEvent`
   messages with two fields, `hardwareEvent` and `dashboard`. The `dashboard`
-  field is the state captured after processing that event. The route and its
-  negotiation endpoint return HTTP 404 outside Development.
+  field is the state captured after processing that event. It also sends a
+  `HardwareHistory` message on each connection and when retained history
+  changes. This message contains a `revision` and an `events` array with
+  the same event shape as `hardwareEvent`. Revisions track retained history
+  updates within a backend run. With history disabled, the snapshot is
+  empty. The route and its negotiation endpoint return HTTP 404 outside
+  Development.
 
 The dashboard browser uses the hub's JSON protocol over a same-origin
 WebSocket. It signals interruptions and retries automatically. On reconnect,

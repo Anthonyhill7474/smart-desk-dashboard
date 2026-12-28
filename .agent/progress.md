@@ -527,3 +527,33 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F020, Add simulator diagnostics and availability controls
+
+- Confirmed F013, F017, F019 and all their transitive dependencies are complete. The simulator shows the dashboard's current page, the effective global button mappings from the backend, and recent logical events with newest first. The existing diagnostics hub sends a revisioned snapshot of the dispatcher's bounded history on connection and after retained events. This reuses the existing history limit and restores the list after a connection interruption. The existing dashboard connection continues to provide the active page and hardware status.
+- The simulator sends `PUT /api/simulator/availability` to disconnect or reconnect. The backend accepts this route only in Development with the simulated provider. The provider queues availability transitions in input order, makes repeat requests idempotent, and preserves queue capacity for disconnect. The existing touch API remains available while the provider rejects button and encoder inputs. No packages or configuration settings were added.
+- Changed `backend/DashboardState.cs`, `backend/DashboardUpdates.cs`, `backend/Hardware/SimulatedHardwareProvider.cs`, `backend/HardwareEventDispatcher.cs`, `backend/Program.cs`, `frontend/src/App.tsx`, `frontend/src/HardwareSimulator.tsx`, `frontend/src/SimulatorDiagnostics.tsx`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `tests/SmartDeskDashboard.Api.Tests/SimulatedHardwareProviderTests.cs`, `tests/SmartDeskDashboard.Api.Tests/SimulatorInputTests.cs`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed. After adjusting the new test's asynchronous React fixture, a final `npm test` passed all 19 tests without act warnings. The production bundle check `if rg -n 'simulator/availability|HardwareHistory|Effective control mappings' frontend/dist/assets -g '*.js' -l; then exit 1; else test "$?" -eq 1; fi` and `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the application and test projects. It reported NU1900 for unavailable NuGet advisory data and aborted before running tests when VSTest's communication socket was denied permission to bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which was denied permission to bind.
+- A temporary in-process probe exercised the real request pipeline, provider lifecycle, consumer and SignalR JSON messages through long polling without sockets. A separate runner called all five compiled simulated provider unit tests. Both passed. The successful commands used temporary sources outside the repository.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f020.qrD7pw
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.dll" -reference:Api="$probe_dir/SmartDeskDashboard.Api.dll" -out:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" "$probe_dir/F020Probe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.deps.json" "$probe_dir/SmartDeskDashboard.Api.Tests.dll"
+  dotnet "$compiler" -nologo -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/unit/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/unit/RunProviderTests.dll" "$probe_dir/unit/RunProviderTests.cs"
+  dotnet exec --runtimeconfig "$probe_dir/unit/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/unit/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/unit/RunProviderTests.dll"
+  ```
+
+- Criterion 1 passed in the React component test and in-process probe. The component showed the active page, mappings and newest-first events. With a two-event limit, the backend sent only the latest events and restored them on reconnect. Criterion 2 passed in the provider unit tests and in-process probe. Disconnect and reconnect each dispatched one event, unavailable button and encoder input left history intact, and both inputs worked after reconnect. Criterion 3 passed in the React test and in-process probe. Touch navigation changed the page while hardware was unavailable, and Production and Development without simulation returned HTTP 404 for availability injection. The corresponding socket-based integration tests compiled and await execution.
+- Status is **ready**. No implementation blockers remain. The harness should run VSTest, verify Development startup and smoke-test `GET /api/health` with loopback access. Browser end-to-end infrastructure is scheduled for F032. Verification used simulated hardware.
+
+### Independent verification: F020
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpoxj06gow`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

@@ -97,6 +97,7 @@ internal partial class Program
             });
             app.MapPost("/api/simulator/buttons", InjectButton);
             app.MapPost("/api/simulator/encoder", InjectEncoder);
+            app.MapPut("/api/simulator/availability", SetSimulatorAvailability);
             app.MapGet("/api/simulator/leds", (LedOutput output, HttpContext context) =>
             {
                 context.Response.Headers.CacheControl = "no-store";
@@ -147,6 +148,17 @@ internal partial class Program
             ? Results.NoContent()
             : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Simulator could not accept input");
 
+    private static IResult SetSimulatorAvailability(AvailabilityInput input, IHardwareProvider hardware)
+    {
+        if (input.IsAvailable is not bool available)
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Hardware availability is required");
+
+        var simulator = (SimulatedHardwareProvider)hardware;
+        return simulator.TrySetAvailability(available)
+            ? Results.NoContent()
+            : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Simulator could not change availability");
+    }
+
     private static async Task<IResult> SetSimulatorLed(
         int led, LedColorInput input, LedOutput output, CancellationToken cancellationToken)
     {
@@ -169,6 +181,9 @@ internal partial class Program
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record EncoderInput(string? Action);
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record AvailabilityInput(bool? IsAvailable);
 
     private sealed record ButtonInput(
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] int? Button,

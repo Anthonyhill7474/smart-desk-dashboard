@@ -8,6 +8,8 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
     private bool isHardwareAvailable;
     private long revision;
 
+    public HardwareEventHistory GetHardwareHistory() => dispatcher.GetHistory();
+
     public DashboardSnapshot GetSnapshot()
     {
         lock (gate)

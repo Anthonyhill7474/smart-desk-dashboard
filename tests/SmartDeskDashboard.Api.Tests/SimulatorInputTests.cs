@@ -12,6 +12,57 @@ public class SimulatorInputTests
 {
     private const string ButtonPath = "/api/simulator/buttons";
     private const string EncoderPath = "/api/simulator/encoder";
+    private const string AvailabilityPath = "/api/simulator/availability";
+
+    [Fact]
+    public async Task AvailabilityRejectsOfflineInputAndPreservesTouchNavigation()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        var dispatched = Channel.CreateUnbounded<HardwareEvent>();
+        app.Services.GetRequiredService<HardwareEventDispatcher>().EventDispatched += input => dispatched.Writer.TryWrite(input);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(app);
+        Assert.Equal(new HardwareAvailabilityChanged(true), await dispatched.Reader.ReadAsync(token));
+
+        foreach (var invalid in new object[] { new { }, new { isAvailable = "false" }, new { isAvailable = false, extra = true } })
+        {
+            using var response = await client.PutAsJsonAsync(AvailabilityPath, invalid, token);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        using var disconnect = await client.PutAsJsonAsync(AvailabilityPath, new { isAvailable = false }, token);
+        Assert.Equal(HttpStatusCode.NoContent, disconnect.StatusCode);
+        Assert.Equal(new HardwareAvailabilityChanged(false), await dispatched.Reader.ReadAsync(token));
+        using var duplicate = await client.PutAsJsonAsync(AvailabilityPath, new { isAvailable = false }, token);
+        Assert.Equal(HttpStatusCode.NoContent, duplicate.StatusCode);
+
+        using var offlineButton = await client.PostAsJsonAsync(ButtonPath, new { button = 3, edge = "Pressed" }, token);
+        using var offlineEncoder = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, offlineButton.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, offlineEncoder.StatusCode);
+        using var touch = await client.PutAsJsonAsync("/api/navigation", new { pageId = "productivity" }, token);
+        Assert.Equal(HttpStatusCode.OK, touch.StatusCode);
+        Assert.Equal(new DashboardSnapshot("productivity", false, 3),
+            await client.GetFromJsonAsync<DashboardSnapshot>("/api/dashboard/state", token));
+
+        using var reconnect = await client.PutAsJsonAsync(AvailabilityPath, new { isAvailable = true }, token);
+        Assert.Equal(HttpStatusCode.NoContent, reconnect.StatusCode);
+        Assert.Equal(new HardwareAvailabilityChanged(true), await dispatched.Reader.ReadAsync(token));
+        using var onlineButton = await client.PostAsJsonAsync(ButtonPath, new { button = 3, edge = "Pressed" }, token);
+        using var onlineEncoder = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
+        Assert.Equal(HttpStatusCode.NoContent, onlineButton.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, onlineEncoder.StatusCode);
+        Assert.Equal(new ButtonEvent(ButtonId.Button3, InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new EncoderButtonEvent(InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new EncoderButtonEvent(InputEdge.Released), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new DashboardSnapshot("device-settings", true, 5),
+            await client.GetFromJsonAsync<DashboardSnapshot>("/api/dashboard/state", token));
+        Assert.False(dispatched.Reader.TryRead(out _));
+        await app.StopAsync(token);
+    }
 
     [Fact]
     public async Task OnlyValidButtonEdgesReachTheDispatcherThroughTheSimulatedProvider()
@@ -139,6 +190,8 @@ public class SimulatorInputTests
         Assert.Equal(HttpStatusCode.NotFound, injection.StatusCode);
         using var encoder = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
         Assert.Equal(HttpStatusCode.NotFound, encoder.StatusCode);
+        using var availability = await client.PutAsJsonAsync(AvailabilityPath, new { isAvailable = false }, token);
+        Assert.Equal(HttpStatusCode.NotFound, availability.StatusCode);
         await app.StopAsync(token);
     }
 

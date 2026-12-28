@@ -81,7 +81,12 @@ export function App() {
           <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
         )}
       </DashboardShell>
-      {import.meta.env.DEV && <HardwareSimulator />}
+      {import.meta.env.DEV && (
+        <HardwareSimulator
+          activePage={activePage?.label}
+          isHardwareAvailable={dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined}
+        />
+      )}
     </>
   );
 }

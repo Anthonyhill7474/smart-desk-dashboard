@@ -6,6 +6,55 @@ namespace SmartDeskDashboard.Api.Tests;
 public class SimulatedHardwareProviderTests
 {
     [Fact]
+    public async Task ReconnectionWaitsForCapacityWithoutLosingTransitionsOrAcceptingOfflineInput()
+    {
+        await using var provider = new SimulatedHardwareProvider();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var token = timeout.Token;
+        await provider.InitializeAsync(token);
+        var button = new ButtonEvent(ButtonId.Button4, InputEdge.Pressed);
+        for (var index = 0; index < 127; index++)
+            Assert.True(provider.TryPublishInput(button));
+
+        Assert.True(provider.TrySetAvailability(false));
+        Assert.True(provider.TrySetAvailability(false));
+        Assert.False(provider.TrySetAvailability(true));
+        Assert.False(provider.IsAvailable);
+        Assert.False(provider.TryPublishInput(button));
+        Assert.False(provider.TryPublishEncoderClick());
+
+        await using var events = provider.ReadEventsAsync(token).GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(new HardwareAvailabilityChanged(true), events.Current);
+        Assert.False(provider.TrySetAvailability(true));
+        for (var index = 0; index < 127; index++)
+        {
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal(button, events.Current);
+        }
+
+        Assert.True(provider.TrySetAvailability(true));
+        Assert.True(provider.TrySetAvailability(true));
+        Assert.True(provider.IsAvailable);
+        Assert.True(provider.TryPublishEncoderClick());
+        await provider.DisposeAsync();
+        Assert.False(provider.TrySetAvailability(true));
+
+        HardwareEvent[] expected =
+        [
+            new HardwareAvailabilityChanged(false), new HardwareAvailabilityChanged(true),
+            new EncoderButtonEvent(InputEdge.Pressed), new EncoderButtonEvent(InputEdge.Released),
+            new HardwareAvailabilityChanged(false)
+        ];
+        foreach (var hardwareEvent in expected)
+        {
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal(hardwareEvent, events.Current);
+        }
+        Assert.False(await events.MoveNextAsync());
+    }
+
+    [Fact]
     public async Task CancellingAnIdleReadLeavesProviderAvailable()
     {
         await using var provider = new SimulatedHardwareProvider();

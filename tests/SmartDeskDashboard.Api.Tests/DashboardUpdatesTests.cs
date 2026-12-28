@@ -16,6 +16,46 @@ public class DashboardUpdatesTests
     private const string LedHubPath = "/api/simulator/leds/updates";
 
     [Fact]
+    public async Task HardwareHistoryStreamsBoundedSnapshotsAndResynchronisesOnReconnect()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--Hardware:EventHistoryCapacity", "2",
+                "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(Assert.Single(app.Urls));
+        var simulator = Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
+
+        using (var diagnostics = new SignalRConnection())
+        {
+            await diagnostics.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token);
+            await AssertHistory(diagnostics, 1, "availability");
+            Assert.True(simulator.TryPublishEncoderClick());
+            await AssertHistory(diagnostics, 3, "encoderButton", "encoderButton");
+            Assert.True(simulator.TrySetAvailability(false));
+            await AssertHistory(diagnostics, 4, "encoderButton", "availability");
+        }
+
+        Assert.True(simulator.TrySetAvailability(true));
+        using var reconnected = new SignalRConnection();
+        await reconnected.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token);
+        var events = await AssertHistory(reconnected, 5, "availability", "availability");
+        Assert.False(events[0].GetProperty("isAvailable").GetBoolean());
+        Assert.True(events[1].GetProperty("isAvailable").GetBoolean());
+
+        async Task<JsonElement[]> AssertHistory(SignalRConnection socket, long revision, params string[] kinds)
+        {
+            var update = await socket.ReadUpdateAsync("HardwareHistory", token,
+                snapshot => snapshot.GetProperty("revision").GetInt64() >= revision);
+            Assert.Equal(revision, update.GetProperty("revision").GetInt64());
+            var events = update.GetProperty("events").EnumerateArray().ToArray();
+            Assert.Equal(kinds, events.Select(entry => entry.GetProperty("kind").GetString()));
+            return events;
+        }
+    }
+
+    [Fact]
     public void StateRevisionsTrackChangesToPageAndAvailability()
     {
         var navigation = new DashboardNavigation();

@@ -42,6 +42,8 @@ function navigationResponse(activePageId) {
 
 const simulatorPath = '/api/simulator/buttons';
 const encoderPath = '/api/simulator/encoder';
+const mappingsPath = '/api/diagnostics/control-mappings';
+const mappings = ['Home', 'Previous', 'Next'].map((action, index) => ({ button: index + 1, action }));
 
 class DashboardSocket {
   static instances = [];
@@ -255,6 +257,7 @@ test('App shows five simulator buttons outside the preview and sends ordered edg
   let rejectInput = false;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '/api/navigation') return navigationResponse('spotify');
+    if (url === mappingsPath) return Response.json(mappings);
     assert.equal(url, simulatorPath);
     if (options.method !== 'POST') return capability.promise;
     assert.equal(options.headers['Content-Type'], 'application/json');
@@ -298,6 +301,7 @@ test('App sends one encoder request per step or click and recovers after rejecti
   let rejectInput = false;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '/api/navigation') return navigationResponse('spotify');
+    if (url === mappingsPath) return Response.json(mappings);
     if (url === simulatorPath && options.method !== 'POST') return capability.promise;
     assert.equal(url, encoderPath);
     assert.equal(options.method, 'POST');
@@ -333,6 +337,7 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   const capability = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return capability.promise;
+    if (url === mappingsPath) return Response.json(mappings);
     assert.equal(url, '/api/navigation');
     return navigationResponse('spotify');
   });
@@ -389,6 +394,84 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   assert.deepEqual(swatches(), [rgb[2], '', rgb[0]]);
   assert.ok(!panel.querySelector('[role="status"]'));
   assert.equal(fetch.mock.callCount(), fetchCount);
+});
+
+test('Simulator shows current mappings and recent events while touch works through hardware disconnection', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const capability = Promise.withResolvers();
+  const requests = [];
+  let rejectAvailability = true;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return capability.promise;
+    if (url === mappingsPath) return Response.json(mappings);
+    if (url === '/api/navigation' && options.method !== 'PUT') return navigationResponse('spotify');
+    assert.equal(options.method, 'PUT');
+    const body = JSON.parse(options.body);
+    requests.push([url, body]);
+    if (url === '/api/navigation') return navigationResponse(body.pageId);
+    assert.equal(url, '/api/simulator/availability');
+    return new Response(null, { status: rejectAvailability ? 503 : 204 });
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  await act(async () => { capability.resolve(new Response(null, { status: 204 })); });
+  const panel = container.querySelector('.simulator');
+  const socket = path => DashboardSocket.instances.findLast(entry => entry.url.endsWith(path));
+  const dashboard = socket('/api/dashboard/updates');
+  const diagnosticsPath = '/api/diagnostics/hardware-events';
+  const diagnostics = socket(diagnosticsPath);
+  const history = (revision, ...events) => ({ type: 1, target: 'HardwareHistory', arguments: [{ revision, events }] });
+  const connect = { kind: 'availability', isAvailable: true };
+  const disconnect = { kind: 'availability', isAvailable: false };
+  const rotate = { kind: 'encoderRotation', direction: 'CounterClockwise' };
+  const descriptions = label => Array.from(panel.querySelectorAll(`[aria-label="${label}"] li`), node => node.textContent);
+  const availability = () => Array.from(panel.querySelectorAll('button')).find(button => /simulated hardware|hardware status/.test(button.textContent));
+
+  assert.equal(availability().disabled, true);
+  await act(() => {
+    dashboard.receive({}, dashboardUpdate('spotify', true, 1));
+    diagnostics.receive({}, history(2, connect, rotate));
+  });
+  assert.match(panel.textContent, /Active page · Spotify/);
+  assert.deepEqual(descriptions('Effective control mappings'), ['Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next']);
+  assert.deepEqual(descriptions('Recent hardware events'), ['Encoder · Counter-clockwise', 'Hardware connected']);
+  assert.equal(availability().textContent, 'Disconnect simulated hardware');
+  await act(async () => { availability().click(); });
+  assert.match(panel.textContent, /Could not change simulated hardware availability/);
+
+  rejectAvailability = false;
+  await act(async () => { availability().click(); });
+  await act(() => {
+    dashboard.receive(dashboardUpdate('spotify', false, 2));
+    diagnostics.receive(history(3, rotate, disconnect));
+  });
+  assert.equal(availability().textContent, 'Reconnect simulated hardware');
+  assert.deepEqual(descriptions('Recent hardware events'), ['Hardware disconnected', 'Encoder · Counter-clockwise']);
+  assert.match(container.querySelector('main').textContent, /Hardware: unavailable/);
+
+  const productivity = Array.from(container.querySelectorAll('nav button')).find(button => button.textContent === 'Productivity');
+  assert.equal(productivity.disabled, false);
+  await act(async () => { productivity.click(); });
+  await act(() => dashboard.receive(dashboardUpdate('productivity', false, 3)));
+  assert.equal(container.querySelector('main h1').textContent, 'Productivity');
+  assert.match(panel.textContent, /Active page · Productivity/);
+  assert.deepEqual(descriptions('Effective control mappings'), ['Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next']);
+
+  await act(() => diagnostics.onclose());
+  assert.match(panel.textContent, /Hardware event updates interrupted/);
+  await act(async () => { availability().click(); });
+  await act(() => dashboard.receive(dashboardUpdate('productivity', true, 4)));
+  await act(() => t.mock.timers.tick(2_000));
+  await act(() => socket(diagnosticsPath).receive({}, history(4, disconnect, connect), history(3, rotate, disconnect)));
+  assert.deepEqual(descriptions('Recent hardware events'), ['Hardware connected', 'Hardware disconnected']);
+  assert.doesNotMatch(panel.textContent, /Hardware event updates interrupted/);
+  assert.match(container.querySelector('main').textContent, /Hardware: available/);
+  assert.deepEqual(requests, [
+    ['/api/simulator/availability', { isAvailable: false }],
+    ['/api/simulator/availability', { isAvailable: false }],
+    ['/api/navigation', { pageId: 'productivity' }],
+    ['/api/simulator/availability', { isAvailable: true }],
+  ]);
 });
 
 test('App omits the simulator panel when the Production host returns 404', async (t) => {

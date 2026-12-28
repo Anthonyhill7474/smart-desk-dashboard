@@ -199,6 +199,21 @@ The initial host has no routes, so an HTTP request to `/` returns `404`.
 Press Ctrl+C to stop the host. No connected hardware or external service
 credentials are required.
 
+### Backend tests
+
+From the repository root with the .NET 10 SDK, run:
+
+```sh
+dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj
+```
+
+The first run restores the test packages from NuGet if they are not cached.
+The unit test checks the host's URL configuration without starting it. The
+integration test starts the real backend in the test process on an OS-assigned
+loopback port and checks that an unmapped request returns HTTP 404. The test
+environment must allow local loopback sockets. No separately running server,
+fixed port, physical hardware or credentials are required.
+
 ## Documentation
 
 - [Project specification](docs/PROJECT_SPEC.md)

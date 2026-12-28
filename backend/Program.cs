@@ -1,4 +1,14 @@
-var builder = WebApplication.CreateBuilder(args);
-var app = builder.Build();
+await Program.BuildApplication(args).RunAsync();
 
-app.Run();
+internal partial class Program
+{
+    internal static WebApplication BuildApplication(string[] args)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ApplicationName = typeof(Program).Assembly.GetName().Name
+        });
+        return builder.Build();
+    }
+}

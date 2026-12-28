@@ -22,7 +22,7 @@
       "A documented dotnet test command runs a passing unit test and an in-process test of a host response without a separately running server.",
       "Tests run without physical hardware, credentials, or a fixed development port."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F003",

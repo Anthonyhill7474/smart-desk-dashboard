@@ -491,5 +491,101 @@
       "Architecture documentation describes module and provider boundaries, trusted configuration, REST and real-time contracts and production gating. Verification results distinguish the simulated run from future Raspberry Pi checks."
     ],
     "status": "complete"
+  },
+  {
+    "id": "F035",
+    "name": "Keep the dashboard available through hardware failures",
+    "description": "Contain hardware provider initialization, event-stream, reconnect and LED-write failures so the dashboard host and touch-driven modules remain available.",
+    "dependencies": [
+      "F010",
+      "F012",
+      "F018",
+      "F030"
+    ],
+    "acceptanceCriteria": [
+      "A fake provider that fails initialization leaves the host running: GET /api/health returns HTTP 200, GET /api/settings reports hardware unavailable, and playback, focus timer and task APIs remain usable.",
+      "Fake event-stream and LED-write failures transition the reported hardware state to unavailable without terminating the host or unrelated hosted services; REST touch actions continue to work.",
+      "When a transiently failing fake provider recovers, bounded retry or reconnect restores availability and subsequent input and LED writes are processed once without duplicate consumers.",
+      "Host shutdown cancels active provider reads and retry work and disposes the provider exactly once; automated tests verify cancellation and disposal.",
+      "Backend unit and in-process integration tests cover initialization, stream, write and recovery failures while retaining the existing simulated and unavailable providers; no physical hardware is required."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F036",
+    "name": "Define bounded hardware event overload behavior",
+    "description": "Keep hardware event processing bounded and ordered under input bursts and isolate it from slow real-time clients.",
+    "dependencies": [
+      "F011",
+      "F012",
+      "F014",
+      "F020",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "The event buffer has a documented finite capacity and deterministic saturation policy; tests assert the maximum queued events and explicit rejection or backpressure instead of silent loss.",
+      "Accepted button press and release events are dispatched once in arrival order and are not coalesced; saturated simulated input returns the documented error and rejected events are not dispatched.",
+      "Rapid encoder input is tested at and beyond capacity; every accepted detent is applied once in order, and excess input follows the documented bounded overload policy.",
+      "A slow or disconnected real-time client cannot indefinitely block hardware dispatch or touch REST actions; frontend delivery may coalesce dashboard snapshots without reordering accepted input events.",
+      "Burst and recovery tests verify the diagnostic event history stays within its configured capacity and a reconnect receives the current snapshot without replaying duplicate actions."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F037",
+    "name": "Recover safely from corrupted task storage",
+    "description": "Detect unreadable local task JSON, return actionable errors and document recovery without discarding user data.",
+    "dependencies": [
+      "F028",
+      "F029"
+    ],
+    "acceptanceCriteria": [
+      "Malformed JSON and an invalid task-list root are distinguished from a missing task file; task operations do not interpret corrupted storage as an empty list.",
+      "Task API operations on corrupted storage return a consistent documented HTTP 503 application/problem+json response and leave the original tasks.json bytes unchanged.",
+      "The Productivity task panel shows a specific storage error with retry and recovery guidance, while unrelated dashboard APIs and playback, timer and navigation remain usable.",
+      "The documented recovery procedure requires stopping the backend, preserving a byte-for-byte backup, then repairing the file or restoring a valid backup; an automated recovery test verifies restored tasks are readable and the preserved copy remains intact.",
+      "Backend unit and API tests cover corruption and recovery, and frontend component or browser regression tests cover the error state and continued operation of unrelated modules."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F038",
+    "name": "Review and standardize the SignalR browser client",
+    "description": "Compare the existing JSON-over-WebSocket client with the official SignalR JavaScript client and implement the owner-approved option.",
+    "dependencies": [
+      "F014",
+      "F015",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Before changing the client or adding a dependency, the implementation records the existing handshake, framing, keepalive, timeout, retry, snapshot and state-resynchronization behavior and compares it with the official SignalR client.",
+      "The owner explicitly approves the selected client approach before any new package is installed or the client architecture is changed; an unapproved migration remains blocked rather than being assumed.",
+      "The selected implementation is covered by tests for initial connection, extended outage retry, reconnection, backend restart revision reset, fresh state snapshots, no duplicate actions or listeners, and cleanup on unmount.",
+      "The production build records the before-and-after JavaScript bundle-size impact and confirms the client introduces no native or separate runtime service; the measured impact is reviewed against an owner-approved budget.",
+      "Frontend unit and Playwright regression tests confirm existing hardware-driven dashboard updates, REST touch actions during transport interruption, and state resynchronization continue to work."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F039",
+    "name": "Verify stabilization and restart recovery",
+    "description": "Add milestone-level regression coverage for hardware failure recovery, live connection recovery and persisted dashboard data.",
+    "dependencies": [
+      "F032",
+      "F033",
+      "F034",
+      "F035",
+      "F036",
+      "F037",
+      "F038"
+    ],
+    "acceptanceCriteria": [
+      "A Playwright scenario keeps the frontend open while the backend stops and restarts, observes the interrupted and reconnected states, and verifies fresh navigation and module snapshots without duplicate actions.",
+      "Automated tests cover temporary backend or real-time transport loss, provider startup and runtime failures, and state resynchronization after recovery.",
+      "A restart regression verifies tasks persist and the focus timer returns to its documented reset state; existing simulator workflows and Production simulator and diagnostics gating remain covered.",
+      "The independent command .venv/bin/python scripts/verification.py --feature F039 passes its backend build, backend tests, backend startup and health check, frontend build and tests, and Playwright suite.",
+      "The progress handoff distinguishes automated simulated-hardware results from manual acceptance and future physical-device verification; no simulator result is described as physical reliability evidence."
+    ],
+    "status": "pending"
   }
 ]

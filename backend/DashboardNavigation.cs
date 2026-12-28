@@ -31,8 +31,7 @@ internal sealed class DashboardNavigation
             {
                 if (Pages[index].Id == pageId)
                 {
-                    activeIndex = index;
-                    return Snapshot();
+                    return SelectIndex(index);
                 }
             }
 
@@ -44,8 +43,7 @@ internal sealed class DashboardNavigation
     {
         lock (gate)
         {
-            activeIndex = 0;
-            return Snapshot();
+            return SelectIndex(0);
         }
     }
 
@@ -57,9 +55,14 @@ internal sealed class DashboardNavigation
     {
         lock (gate)
         {
-            activeIndex = (activeIndex + offset + Pages.Count) % Pages.Count;
-            return Snapshot();
+            return SelectIndex((activeIndex + offset + Pages.Count) % Pages.Count);
         }
+    }
+
+    private NavigationSnapshot SelectIndex(int index)
+    {
+        activeIndex = index;
+        return Snapshot();
     }
 
     private NavigationSnapshot Snapshot() => new(Pages[activeIndex].Id, Pages);

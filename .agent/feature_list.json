@@ -174,7 +174,7 @@
       "A matching release does not repeat a navigation action.",
       "Global mappings apply across all four registered pages and can be queried by the diagnostics view."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F014",

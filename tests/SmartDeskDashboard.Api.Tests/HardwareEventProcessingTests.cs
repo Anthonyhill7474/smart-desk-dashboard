@@ -11,7 +11,7 @@ public class HardwareEventProcessingTests
     [Fact]
     public void HistoryDropsOldestEntriesAndReturnsAnIndependentSnapshot()
     {
-        var dispatcher = new HardwareEventDispatcher(2);
+        var dispatcher = new HardwareEventDispatcher(2, new GlobalNavigationControls(new DashboardNavigation()));
         var connected = new HardwareAvailabilityChanged(true);
         var pressed = new ButtonEvent(ButtonId.Button1, InputEdge.Pressed);
         var released = new ButtonEvent(ButtonId.Button1, InputEdge.Released);
@@ -46,8 +46,8 @@ public class HardwareEventProcessingTests
     {
         var input = new EncoderButtonEvent(InputEdge.Pressed);
         var provider = new FakeHardwareProvider(input);
-        var dispatcher = new HardwareEventDispatcher(0);
         var navigation = new DashboardNavigation();
+        var dispatcher = new HardwareEventDispatcher(0, new GlobalNavigationControls(navigation));
         navigation.SelectPage("spotify");
         var action = new TaskCompletionSource<NavigationSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
         dispatcher.EventDispatched += hardwareEvent =>

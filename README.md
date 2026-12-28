@@ -86,8 +86,8 @@ currently exercised in process by the backend tests.
 
 The backend starts the event consumer after initialising the provider and
 stops it before disposing the provider. The consumer forwards each event
-unchanged and in provider order to the application dispatcher. Application
-handlers subscribe to that dispatcher to receive logical hardware events.
+unchanged and in provider order to the application dispatcher. The dispatcher
+applies global navigation before notifying event subscribers.
 
 In Development, the dispatcher keeps the latest 100 events in memory by
 default, including availability changes. Set `Hardware__EventHistoryCapacity`
@@ -95,6 +95,18 @@ to a non-negative integer at startup to change the limit. Zero disables
 retention. The oldest entry is dropped when the history fills, and snapshots
 are ordered oldest to newest. History is available internally in Development
 and is disabled in Production.
+
+### Global navigation controls
+
+Button 1 opens Home, button 2 selects the previous page, and button 3 selects
+the next page. These mappings apply on every dashboard page and use the same
+backend navigation state as touch. Previous and Next wrap at the ends of the
+page list. Button releases leave the active page unchanged.
+
+In Development, `GET /api/diagnostics/control-mappings` returns the global
+mappings as a JSON array. Each entry has a numeric `button` (1–3) and a string
+`action` (`Home`, `Previous`, or `Next`). The route returns HTTP 404 in
+Production.
 
 ## Repository Structure
 

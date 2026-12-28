@@ -15,10 +15,12 @@ internal partial class Program
         });
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddSingleton<DashboardNavigation>();
+        builder.Services.AddSingleton<GlobalNavigationControls>();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
         ArgumentOutOfRangeException.ThrowIfNegative(historyCapacity);
-        builder.Services.AddSingleton(new HardwareEventDispatcher(historyCapacity));
+        builder.Services.AddSingleton(services =>
+            new HardwareEventDispatcher(historyCapacity, services.GetRequiredService<GlobalNavigationControls>()));
         var useSimulator = isDevelopment &&
             string.Equals(builder.Configuration["Hardware:Provider"], "Simulated", StringComparison.OrdinalIgnoreCase);
         builder.Services.AddSingleton<IHardwareProvider>(_ => useSimulator
@@ -52,6 +54,11 @@ internal partial class Program
             navigation.SelectPage(selection.PageId) is { } snapshot
                 ? Results.Ok(snapshot)
                 : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown page ID"));
+        if (isDevelopment)
+        {
+            app.MapGet("/api/diagnostics/control-mappings", (GlobalNavigationControls controls) => controls.Mappings);
+        }
+
         return app;
     }
 

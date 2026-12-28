@@ -325,3 +325,33 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F013, Map global physical navigation controls
+
+- Confirmed F012 and its transitive dependencies are complete. The application dispatcher maps presses on buttons 1, 2 and 3 to Home, Previous and Next before it notifies event subscribers. These actions use the same backend navigation state as touch. Previous and Next inherit the existing wraparound behavior. Releases still reach event subscribers and leave the active page unchanged.
+- Development exposes the same mapping table at `GET /api/diagnostics/control-mappings`, with numeric button IDs and action names. The API is documented in the README. The mappings work independently of the selected provider and require no new configuration or packages.
+- Changed `backend/GlobalNavigationControls.cs`, `backend/DashboardNavigation.cs`, `backend/HardwareEventDispatcher.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/GlobalNavigationControlsTests.cs`, `tests/SmartDeskDashboard.Api.Tests/HardwareEventProcessingTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects, then VSTest aborted before running tests because its communication socket could not bind. The initial test build reported a nullable tuple warning, which was corrected. `dotnet build tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` then passed with only NU1900 for unavailable NuGet advisory data.
+- `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` reproduced the sandbox restriction. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which failed to bind with permission denied. The HTTP smoke check awaits the harness.
+- From `frontend/`, `npm run build` and `npm test` passed, including all 13 frontend tests. `git diff --check` passed. Browser and physical hardware testing were outside F013.
+- A temporary runner invoked the four compiled F013 mapping cases directly, plus the three F012 event processing cases. All seven passed. The runner used these commands from the repository root:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f013.QQZnmO
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  runtime_dir=/usr/local/share/dotnet/shared/Microsoft.NETCore.App/10.0.13
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -reference:"$runtime_dir/System.Private.CoreLib.dll" -reference:"$runtime_dir/System.Runtime.dll" -reference:"$runtime_dir/System.Console.dll" -reference:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/F013Check.dll" "$probe_dir/F013Check.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/F013Check.dll"
+  ```
+
+- Criterion 1 has compiled HTTP integration coverage that starts on Productivity through the touch API, sends all three simulated presses and checks their effect through the navigation API. It awaits loopback access. Criterion 2 passed direct release checks, including releases after restoring the starting page to make a repeated Home action observable. The compiled integration test also covers matching releases. Criterion 3 passed direct checks for the three mappings on all four pages. The compiled diagnostics tests check the response contract in Development and HTTP 404 in Production. Those HTTP assertions await loopback access.
+- Status is **ready**. No implementation blocker remains. The harness should run backend startup, the HTTP health smoke check and the full VSTest suite with loopback access.
+
+### Independent verification: F013
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpcj8z5mjf`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

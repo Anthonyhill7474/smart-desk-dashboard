@@ -1,6 +1,6 @@
 using SmartDeskDashboard.Api.Hardware;
 
-internal sealed class HardwareEventDispatcher(int historyCapacity)
+internal sealed class HardwareEventDispatcher(int historyCapacity, GlobalNavigationControls navigationControls)
 {
     private readonly Lock historyLock = new();
     private readonly Queue<HardwareEvent> history = new();
@@ -9,6 +9,8 @@ internal sealed class HardwareEventDispatcher(int historyCapacity)
 
     public void Dispatch(HardwareEvent hardwareEvent)
     {
+        navigationControls.Handle(hardwareEvent);
+
         if (historyCapacity > 0)
         {
             lock (historyLock)

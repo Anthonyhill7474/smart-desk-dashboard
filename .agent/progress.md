@@ -295,3 +295,33 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F012, Process hardware events in the application
+
+- Confirmed F009, F011 and their transitive dependencies are complete. Connected the provider's single ordered event stream to an internal application dispatcher. The hosted consumer starts after provider initialisation, stops before provider disposal and treats host cancellation as normal shutdown.
+- Development retains the latest 100 dispatched events by default, including availability changes. `Hardware__EventHistoryCapacity` can override the limit at startup. Zero disables history. Production dispatches events without retaining history. Snapshots are independent copies in oldest-to-newest order.
+- Changed `backend/Program.cs`, `backend/HardwareEventConsumer.cs`, `backend/HardwareEventDispatcher.cs`, `tests/SmartDeskDashboard.Api.Tests/HardwareProviderHostTests.cs`, `tests/SmartDeskDashboard.Api.Tests/HardwareEventProcessingTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects, with NU1900 for unavailable NuGet advisory data. VSTest aborted before executing tests because it could not bind its local communication socket.
+- `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` failed with an operation-not-permitted error. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile, then Kestrel failed to bind with permission denied. The HTTP health check awaits a running server.
+- From `frontend/`, `npm run build` and `npm test` passed, including all 13 frontend tests. `git diff --check` passed. This backend feature did not require physical hardware or browser testing.
+- Supplemental verification directly invoked three compiled xUnit cases for bounded history and independent snapshots, Production dispatch without history, and the fake provider driving a navigation action and shutting down its reader cleanly with the host. All three passed. The temporary runner used the following commands from the repository root:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f012.KocFUM
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  runtime_dir=/usr/local/share/dotnet/shared/Microsoft.NETCore.App/10.0.13
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -reference:"$runtime_dir/System.Private.CoreLib.dll" -reference:"$runtime_dir/System.Runtime.dll" -reference:"$runtime_dir/System.Console.dll" -reference:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/F012Check.dll" "$probe_dir/F012Check.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/F012Check.dll"
+  ```
+
+- Acceptance criterion 1 has compiled Development host integration coverage for FIFO dispatch with the original button IDs, edges and rotation directions. Its execution awaits loopback access. Criterion 2 passed the direct eviction test, and the compiled integration test also checks eviction using the configured limit. Criterion 3 passed with the fake provider on the generic host, including confirmation that the consumer completed successfully before provider disposal.
+- Status is **ready**. No implementation blockers remain. The harness should run the full VSTest suite, backend startup and HTTP health smoke check in its loopback-capable environment.
+
+### Independent verification: F012
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmprxmtuo99`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

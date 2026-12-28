@@ -15,12 +15,18 @@ internal partial class Program
         });
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddSingleton<DashboardNavigation>();
-        var useSimulator = builder.Environment.IsDevelopment() &&
+        var isDevelopment = builder.Environment.IsDevelopment();
+        var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
+        ArgumentOutOfRangeException.ThrowIfNegative(historyCapacity);
+        builder.Services.AddSingleton(new HardwareEventDispatcher(historyCapacity));
+        var useSimulator = isDevelopment &&
             string.Equals(builder.Configuration["Hardware:Provider"], "Simulated", StringComparison.OrdinalIgnoreCase);
         builder.Services.AddSingleton<IHardwareProvider>(_ => useSimulator
             ? new SimulatedHardwareProvider()
             : new UnavailableHardwareProvider());
         builder.Services.AddHostedService<HardwareProviderLifecycle>();
+        // Hosted services stop in reverse order, so the reader stops before provider disposal.
+        builder.Services.AddHostedService<HardwareEventConsumer>();
 
         var app = builder.Build();
         app.UseExceptionHandler(new ExceptionHandlerOptions

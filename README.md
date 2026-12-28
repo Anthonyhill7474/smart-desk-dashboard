@@ -82,6 +82,20 @@ publishes input and availability events in order. If its queue fills,
 it rejects new input until the consumer catches up. Simulation input is
 currently exercised in process by the backend tests.
 
+### Hardware event processing
+
+The backend starts the event consumer after initialising the provider and
+stops it before disposing the provider. The consumer forwards each event
+unchanged and in provider order to the application dispatcher. Application
+handlers subscribe to that dispatcher to receive logical hardware events.
+
+In Development, the dispatcher keeps the latest 100 events in memory by
+default, including availability changes. Set `Hardware__EventHistoryCapacity`
+to a non-negative integer at startup to change the limit. Zero disables
+retention. The oldest entry is dropped when the history fills, and snapshots
+are ordered oldest to newest. History is available internally in Development
+and is disabled in Production.
+
 ## Repository Structure
 
     smart-desk-dashboard/

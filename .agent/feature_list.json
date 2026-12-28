@@ -160,7 +160,7 @@
       "An automated test fills the configured history capacity and verifies that the oldest entries are dropped.",
       "The event consumer shuts down with the host and application actions can be tested using a fake provider."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F013",

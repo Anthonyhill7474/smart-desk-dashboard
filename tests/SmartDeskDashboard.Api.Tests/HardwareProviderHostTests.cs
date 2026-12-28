@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using SmartDeskDashboard.Api.Hardware;
 using Xunit;
@@ -7,16 +8,19 @@ namespace SmartDeskDashboard.Api.Tests;
 public class HardwareProviderHostTests
 {
     [Fact]
-    public async Task DevelopmentHostStartsSimulatorAndDeliversEventsInOrder()
+    public async Task DevelopmentHostStartsSimulatorAndDispatchesEventsInOrder()
     {
         await using var app = Program.BuildApplication(
-            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+            ["--environment", "Development", "--Hardware:Provider", "Simulated",
+                "--Hardware:EventHistoryCapacity", "3", "--urls", "http://127.0.0.1:0"]);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var token = timeout.Token;
         var provider = app.Services.GetRequiredService<IHardwareProvider>();
         var simulator = Assert.IsType<SimulatedHardwareProvider>(provider);
         Assert.False(provider.IsAvailable);
-        await using var events = provider.ReadEventsAsync(token).GetAsyncEnumerator();
+        var dispatcher = app.Services.GetRequiredService<HardwareEventDispatcher>();
+        var dispatched = Channel.CreateUnbounded<HardwareEvent>();
+        dispatcher.EventDispatched += hardwareEvent => dispatched.Writer.TryWrite(hardwareEvent);
 
         await app.StartAsync(token);
         try
@@ -35,9 +39,11 @@ public class HardwareProviderHostTests
             foreach (var input in inputs)
                 Assert.True(simulator.TryPublishInput(input));
 
-            await AssertNext(new HardwareAvailabilityChanged(true));
+            Assert.Equal(new HardwareAvailabilityChanged(true), await dispatched.Reader.ReadAsync(token));
             foreach (var input in inputs)
-                await AssertNext(input);
+                Assert.Same(input, await dispatched.Reader.ReadAsync(token));
+
+            Assert.Equal(inputs[^3..], dispatcher.GetRecentEvents());
         }
         finally
         {
@@ -45,14 +51,10 @@ public class HardwareProviderHostTests
         }
 
         Assert.False(provider.IsAvailable);
-        await AssertNext(new HardwareAvailabilityChanged(false));
+        await using var events = provider.ReadEventsAsync(token).GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(new HardwareAvailabilityChanged(false), events.Current);
         Assert.False(await events.MoveNextAsync());
-
-        async Task AssertNext(HardwareEvent expected)
-        {
-            Assert.True(await events.MoveNextAsync());
-            Assert.Equal(expected, events.Current);
-        }
     }
 
     [Fact]

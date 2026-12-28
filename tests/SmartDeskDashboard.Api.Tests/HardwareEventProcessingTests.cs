@@ -1,0 +1,122 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using SmartDeskDashboard.Api.Hardware;
+using Xunit;
+
+namespace SmartDeskDashboard.Api.Tests;
+
+public class HardwareEventProcessingTests
+{
+    [Fact]
+    public void HistoryDropsOldestEntriesAndReturnsAnIndependentSnapshot()
+    {
+        var dispatcher = new HardwareEventDispatcher(2);
+        var connected = new HardwareAvailabilityChanged(true);
+        var pressed = new ButtonEvent(ButtonId.Button1, InputEdge.Pressed);
+        var released = new ButtonEvent(ButtonId.Button1, InputEdge.Released);
+
+        dispatcher.Dispatch(connected);
+        dispatcher.Dispatch(pressed);
+        var fullHistory = dispatcher.GetRecentEvents();
+        dispatcher.Dispatch(released);
+
+        Assert.Equal(new HardwareEvent[] { connected, pressed }, fullHistory);
+        Assert.Equal(new HardwareEvent[] { pressed, released }, dispatcher.GetRecentEvents());
+    }
+
+    [Fact]
+    public async Task ProductionDispatcherDeliversEventsWithoutRetainingHistory()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Production", "--Hardware:EventHistoryCapacity", "3"]);
+        var dispatcher = app.Services.GetRequiredService<HardwareEventDispatcher>();
+        var received = new List<HardwareEvent>();
+        dispatcher.EventDispatched += received.Add;
+        var input = new EncoderRotationEvent(EncoderDirection.Clockwise);
+
+        dispatcher.Dispatch(input);
+
+        Assert.Same(input, Assert.Single(received));
+        Assert.Empty(dispatcher.GetRecentEvents());
+    }
+
+    [Fact]
+    public async Task FakeProviderCanDriveAnApplicationActionAndTheHostStopsItsReader()
+    {
+        var input = new EncoderButtonEvent(InputEdge.Pressed);
+        var provider = new FakeHardwareProvider(input);
+        var dispatcher = new HardwareEventDispatcher(0);
+        var navigation = new DashboardNavigation();
+        navigation.SelectPage("spotify");
+        var action = new TaskCompletionSource<NavigationSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dispatcher.EventDispatched += hardwareEvent =>
+        {
+            if (ReferenceEquals(input, hardwareEvent))
+                action.TrySetResult(navigation.GoHome());
+        };
+
+        using var host = new HostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddSingleton<IHardwareProvider>(provider);
+                services.AddSingleton(dispatcher);
+                services.AddHostedService<HardwareProviderLifecycle>();
+                services.AddHostedService<HardwareEventConsumer>();
+            })
+            .Build();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await host.StartAsync(timeout.Token);
+        try
+        {
+            Assert.Equal("home", (await action.Task.WaitAsync(timeout.Token)).ActivePageId);
+            Assert.False(provider.ReadStopped);
+        }
+        finally
+        {
+            await host.StopAsync(timeout.Token);
+        }
+
+        var consumer = Assert.Single(host.Services.GetServices<IHostedService>().OfType<HardwareEventConsumer>());
+        Assert.Equal(TaskStatus.RanToCompletion, consumer.ExecuteTask?.Status);
+        Assert.True(provider.ReadStopped);
+        Assert.False(provider.IsAvailable);
+    }
+
+    private sealed class FakeHardwareProvider(HardwareEvent input) : IHardwareProvider
+    {
+        public bool IsAvailable { get; private set; }
+        public bool ReadStopped { get; private set; }
+
+        public ValueTask InitializeAsync(CancellationToken cancellationToken)
+        {
+            IsAvailable = true;
+            return ValueTask.CompletedTask;
+        }
+
+        public async IAsyncEnumerable<HardwareEvent> ReadEventsAsync(
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Assert.True(IsAvailable);
+            try
+            {
+                yield return input;
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            finally
+            {
+                ReadStopped = true;
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Assert.True(ReadStopped);
+            IsAvailable = false;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask SetLedAsync(LedCommand command, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+}

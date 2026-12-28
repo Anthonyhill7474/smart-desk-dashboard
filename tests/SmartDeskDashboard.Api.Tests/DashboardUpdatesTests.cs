@@ -34,7 +34,7 @@ public class DashboardUpdatesTests
         var dispatchPaused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var dispatched = Channel.CreateUnbounded<(HardwareEvent Input, int Volume)>();
         var marker = new ButtonEvent(ButtonId.Button1, InputEdge.Released);
-        var playback = app.Services.GetRequiredService<MockPlayback>();
+        var playback = Assert.IsType<MockPlayback>(app.Services.GetRequiredService<IPlaybackProvider>());
         var dispatcher = app.Services.GetRequiredService<HardwareEventDispatcher>();
         dispatcher.EventDispatched += input =>
         {
@@ -235,7 +235,7 @@ public class DashboardUpdatesTests
     }
 
     [Fact]
-    public void StateRevisionsTrackChangesToPageAndAvailability()
+    public async Task StateRevisionsTrackChangesToPageAndAvailability()
     {
         var navigation = new DashboardNavigation();
         var state = new DashboardState(navigation,
@@ -245,10 +245,10 @@ public class DashboardUpdatesTests
         Assert.Null(state.SelectPage("unknown").Navigation);
         Assert.Null(state.SelectPage("home").Update);
         Assert.Equal(new DashboardSnapshot("spotify", false, 1), state.SelectPage("spotify").Update);
-        Assert.Equal((new DashboardSnapshot("spotify", true, 2), true), state.Dispatch(new HardwareAvailabilityChanged(true)));
-        Assert.Equal((new DashboardSnapshot("home", true, 3), true), state.Dispatch(new ButtonEvent(ButtonId.Button1, InputEdge.Pressed)));
-        Assert.Equal((new DashboardSnapshot("home", true, 3), false), state.Dispatch(new ButtonEvent(ButtonId.Button1, InputEdge.Released)));
-        Assert.Equal((new DashboardSnapshot("home", true, 3), false), state.Dispatch(new HardwareAvailabilityChanged(true)));
+        Assert.Equal((new DashboardSnapshot("spotify", true, 2), true), await state.DispatchAsync(new HardwareAvailabilityChanged(true)));
+        Assert.Equal((new DashboardSnapshot("home", true, 3), true), await state.DispatchAsync(new ButtonEvent(ButtonId.Button1, InputEdge.Pressed)));
+        Assert.Equal((new DashboardSnapshot("home", true, 3), false), await state.DispatchAsync(new ButtonEvent(ButtonId.Button1, InputEdge.Released)));
+        Assert.Equal((new DashboardSnapshot("home", true, 3), false), await state.DispatchAsync(new HardwareAvailabilityChanged(true)));
         Assert.Equal(new DashboardSnapshot("home", true, 3), state.GetSnapshot());
     }
 

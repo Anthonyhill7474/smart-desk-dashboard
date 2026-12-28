@@ -9,17 +9,17 @@ namespace SmartDeskDashboard.Api.Tests;
 public class HardwareEventProcessingTests
 {
     [Fact]
-    public void HistoryDropsOldestEntriesAndReturnsAnIndependentSnapshot()
+    public async Task HistoryDropsOldestEntriesAndReturnsAnIndependentSnapshot()
     {
         var dispatcher = new HardwareEventDispatcher(2, new GlobalNavigationControls(new DashboardNavigation()));
         var connected = new HardwareAvailabilityChanged(true);
         var pressed = new ButtonEvent(ButtonId.Button1, InputEdge.Pressed);
         var released = new ButtonEvent(ButtonId.Button1, InputEdge.Released);
 
-        dispatcher.Dispatch(connected);
-        dispatcher.Dispatch(pressed);
+        await dispatcher.DispatchAsync(connected);
+        await dispatcher.DispatchAsync(pressed);
         var fullHistory = dispatcher.GetRecentEvents();
-        dispatcher.Dispatch(released);
+        await dispatcher.DispatchAsync(released);
 
         Assert.Equal(new HardwareEvent[] { connected, pressed }, fullHistory);
         Assert.Equal(new HardwareEvent[] { pressed, released }, dispatcher.GetRecentEvents());
@@ -35,7 +35,7 @@ public class HardwareEventProcessingTests
         dispatcher.EventDispatched += received.Add;
         var input = new EncoderRotationEvent(EncoderDirection.Clockwise);
 
-        dispatcher.Dispatch(input);
+        await dispatcher.DispatchAsync(input);
 
         Assert.Same(input, Assert.Single(received));
         Assert.Empty(dispatcher.GetRecentEvents());

@@ -43,19 +43,19 @@ public class FocusTimerTests
 
             timer.Apply(FocusTimerAction.Start);
             await AssertNextColor(running);
-            ChangeAvailability(false);
+            await ChangeAvailability(false);
             var lastApplied = output.GetUpdate();
             clock.Advance(2_000);
             Assert.Equal(FocusTimerStatus.Completed, timer.GetSnapshot().Status);
             Assert.Equal(lastApplied.Revision, output.GetUpdate().Revision);
             Assert.Equal(running, hardware.GetLedColor(LedId.Led3));
-            ChangeAvailability(true);
+            await ChangeAvailability(true);
             await AssertNextColor(complete);
 
-            ChangeAvailability(false);
+            await ChangeAvailability(false);
             timer.Apply(FocusTimerAction.Reset);
             Assert.Equal(complete, output.GetSnapshot()[2].Color);
-            ChangeAvailability(true);
+            await ChangeAvailability(true);
             await AssertNextColor(RgbColor.Off);
         }
         finally
@@ -63,10 +63,10 @@ public class FocusTimerTests
             await lighting.StopAsync(CancellationToken.None);
         }
 
-        void ChangeAvailability(bool available)
+        async Task ChangeAvailability(bool available)
         {
             Assert.True(hardware.TrySetAvailability(available));
-            dispatcher.Dispatch(new HardwareAvailabilityChanged(available));
+            await dispatcher.DispatchAsync(new HardwareAvailabilityChanged(available));
         }
 
         async Task AssertNextColor(RgbColor expected)

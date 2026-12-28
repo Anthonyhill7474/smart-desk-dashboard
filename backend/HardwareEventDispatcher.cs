@@ -12,10 +12,10 @@ internal sealed class HardwareEventDispatcher(
 
     public event Action<HardwareEvent>? EventDispatched;
 
-    public bool Dispatch(HardwareEvent hardwareEvent)
+    public async ValueTask<bool> DispatchAsync(HardwareEvent hardwareEvent, CancellationToken token = default)
     {
         navigationControls.Handle(hardwareEvent);
-        var handledByPage = pageControls?.Handle(hardwareEvent) ?? false;
+        var handledByPage = pageControls is not null && await pageControls.HandleAsync(hardwareEvent, token);
 
         if (historyCapacity > 0)
         {

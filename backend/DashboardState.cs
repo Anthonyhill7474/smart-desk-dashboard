@@ -32,25 +32,47 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
         }
     }
 
-    public (DashboardSnapshot Snapshot, bool Changed) Dispatch(HardwareEvent input)
+    public ValueTask<(DashboardSnapshot Snapshot, bool Changed)> DispatchAsync(
+        HardwareEvent input, CancellationToken token = default)
     {
+        ValueTask<bool> dispatch;
         lock (gate)
         {
             var previous = Snapshot(navigation.GetSnapshot().ActivePageId);
-            var handledByPage = dispatcher.Dispatch(input);
-            if (handledByPage)
-                controlRevision++;
-            if (input is HardwareAvailabilityChanged availability)
-                isHardwareAvailable = availability.IsAvailable;
-
-            var activePageId = navigation.GetSnapshot().ActivePageId;
-            var changed = handledByPage || activePageId != previous.ActivePageId ||
-                isHardwareAvailable != previous.IsHardwareAvailable;
-            if (changed)
-                revision++;
-
-            return (Snapshot(activePageId), changed);
+            dispatch = dispatcher.DispatchAsync(input, token);
+            if (dispatch.IsCompletedSuccessfully)
+                return ValueTask.FromResult(CompleteDispatch(input, previous, dispatch.Result));
         }
+
+        return CompletePendingDispatchAsync(input, dispatch);
+    }
+
+    private async ValueTask<(DashboardSnapshot Snapshot, bool Changed)> CompletePendingDispatchAsync(
+        HardwareEvent input, ValueTask<bool> dispatch)
+    {
+        var handledByPage = await dispatch;
+        lock (gate)
+        {
+            // Touch navigation can change the active page while a playback command is in flight.
+            return CompleteDispatch(input, Snapshot(navigation.GetSnapshot().ActivePageId), handledByPage);
+        }
+    }
+
+    private (DashboardSnapshot Snapshot, bool Changed) CompleteDispatch(
+        HardwareEvent input, DashboardSnapshot previous, bool handledByPage)
+    {
+        if (handledByPage)
+            controlRevision++;
+        if (input is HardwareAvailabilityChanged availability)
+            isHardwareAvailable = availability.IsAvailable;
+
+        var activePageId = navigation.GetSnapshot().ActivePageId;
+        var changed = handledByPage || activePageId != previous.ActivePageId ||
+            isHardwareAvailable != previous.IsHardwareAvailable;
+        if (changed)
+            revision++;
+
+        return (Snapshot(activePageId), changed);
     }
 
     private DashboardSnapshot Snapshot(string activePageId) =>

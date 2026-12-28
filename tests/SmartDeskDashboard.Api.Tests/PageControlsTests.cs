@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SmartDeskDashboard.Api.Hardware;
 using Xunit;
 
@@ -11,29 +12,29 @@ namespace SmartDeskDashboard.Api.Tests;
 public class PageControlsTests
 {
     [Fact]
-    public void SpotifyButtonsUseOppositeTrackDirectionsAndRotationClampsVolume()
+    public async Task SpotifyButtonsUseOppositeTrackDirectionsAndRotationClampsVolume()
     {
         var navigation = new DashboardNavigation();
         navigation.SelectPage("spotify");
         var playback = new MockPlayback(TimeProvider.System,
-            new MockTrack("First", "", "", null, 1000),
-            new MockTrack("Second", "", "", null, 1000),
-            new MockTrack("Third", "", "", null, 1000));
+            new PlaybackTrack("First", "", "", null, 1000),
+            new PlaybackTrack("Second", "", "", null, 1000),
+            new PlaybackTrack("Third", "", "", null, 1000));
         using var timer = new FocusTimer(TimeProvider.System);
-        var controls = new PageControls(navigation, new GlobalNavigationControls(navigation), playback, timer);
+        var controls = new PageControls(navigation, new GlobalNavigationControls(navigation), new Playback(playback, NullLogger<Playback>.Instance), timer);
 
-        Assert.True(controls.Handle(new ButtonEvent(ButtonId.Button4, InputEdge.Pressed)));
+        Assert.True(await controls.HandleAsync(new ButtonEvent(ButtonId.Button4, InputEdge.Pressed), CancellationToken.None));
         Assert.Equal("Third", playback.GetSnapshot().Track?.Title);
-        Assert.False(controls.Handle(new ButtonEvent(ButtonId.Button4, InputEdge.Released)));
+        Assert.False(await controls.HandleAsync(new ButtonEvent(ButtonId.Button4, InputEdge.Released), CancellationToken.None));
         Assert.Equal("Third", playback.GetSnapshot().Track?.Title);
-        Assert.True(controls.Handle(new ButtonEvent(ButtonId.Button5, InputEdge.Pressed)));
+        Assert.True(await controls.HandleAsync(new ButtonEvent(ButtonId.Button5, InputEdge.Pressed), CancellationToken.None));
         Assert.Equal("First", playback.GetSnapshot().Track?.Title);
 
         playback.SetVolume(98);
-        Assert.True(controls.Handle(new EncoderRotationEvent(EncoderDirection.Clockwise)));
+        Assert.True(await controls.HandleAsync(new EncoderRotationEvent(EncoderDirection.Clockwise), CancellationToken.None));
         Assert.Equal(100, playback.GetSnapshot().Volume);
         playback.SetVolume(2);
-        Assert.True(controls.Handle(new EncoderRotationEvent(EncoderDirection.CounterClockwise)));
+        Assert.True(await controls.HandleAsync(new EncoderRotationEvent(EncoderDirection.CounterClockwise), CancellationToken.None));
         Assert.Equal(0, playback.GetSnapshot().Volume);
     }
 

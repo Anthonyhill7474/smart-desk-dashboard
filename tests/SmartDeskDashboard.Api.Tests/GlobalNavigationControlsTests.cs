@@ -17,30 +17,30 @@ public class GlobalNavigationControlsTests
     [InlineData("spotify", "home", "productivity")]
     [InlineData("productivity", "spotify", "device-settings")]
     [InlineData("device-settings", "productivity", "home")]
-    public void GlobalMappingsWorkOnEveryPage(string start, string previous, string next)
+    public async Task GlobalMappingsWorkOnEveryPage(string start, string previous, string next)
     {
         var navigation = new DashboardNavigation();
         var dispatcher = new HardwareEventDispatcher(0, new GlobalNavigationControls(navigation));
 
-        AssertMapping(ButtonId.Button1, "home");
-        AssertMapping(ButtonId.Button2, next);
-        AssertMapping(ButtonId.Button3, previous);
+        await AssertMapping(ButtonId.Button1, "home");
+        await AssertMapping(ButtonId.Button2, next);
+        await AssertMapping(ButtonId.Button3, previous);
 
         navigation.SelectPage(start);
-        dispatcher.Dispatch(new ButtonEvent(ButtonId.Button4, InputEdge.Pressed));
-        dispatcher.Dispatch(new ButtonEvent(ButtonId.Button5, InputEdge.Pressed));
-        dispatcher.Dispatch(new EncoderButtonEvent(InputEdge.Pressed));
+        await dispatcher.DispatchAsync(new ButtonEvent(ButtonId.Button4, InputEdge.Pressed));
+        await dispatcher.DispatchAsync(new ButtonEvent(ButtonId.Button5, InputEdge.Pressed));
+        await dispatcher.DispatchAsync(new EncoderButtonEvent(InputEdge.Pressed));
         Assert.Equal(start, navigation.GetSnapshot().ActivePageId);
 
-        void AssertMapping(ButtonId button, string destination)
+        async Task AssertMapping(ButtonId button, string destination)
         {
             navigation.SelectPage(start);
-            dispatcher.Dispatch(new ButtonEvent(button, InputEdge.Pressed));
+            await dispatcher.DispatchAsync(new ButtonEvent(button, InputEdge.Pressed));
             Assert.Equal(destination, navigation.GetSnapshot().ActivePageId);
 
             // Return to the start so even an erroneous repeat of Home is observable.
             navigation.SelectPage(start);
-            dispatcher.Dispatch(new ButtonEvent(button, InputEdge.Released));
+            await dispatcher.DispatchAsync(new ButtonEvent(button, InputEdge.Released));
             Assert.Equal(start, navigation.GetSnapshot().ActivePageId);
         }
     }

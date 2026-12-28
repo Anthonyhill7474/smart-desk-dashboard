@@ -592,19 +592,25 @@
     "id": "F040",
     "name": "Separate playback actions from the mock provider",
     "description": "Introduce a playback-specific application boundary with the current mock as the default provider for REST and simulated hardware.",
-    "dependencies": ["F022", "F026", "F036"],
+    "dependencies": [
+      "F022",
+      "F026",
+      "F036"
+    ],
     "acceptanceCriteria": [
       "Backend tests verify touch API and simulated button and encoder actions use the same provider and preserve existing playback responses and ordering.",
       "Development and Production start without external configuration using mock playback; mock selection and unavailable provider behavior are documented.",
       "An asynchronous fake provider failure is reported without stopping hardware dispatch or unrelated modules; existing browser playback regressions pass."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F041",
     "name": "Expose non-sensitive integration status",
     "description": "Add a read-only status surface for individually configured integrations without introducing a generic integration framework.",
-    "dependencies": ["F030"],
+    "dependencies": [
+      "F030"
+    ],
     "acceptanceCriteria": [
       "Backend and frontend tests cover configured, disconnected, loading, available, stale and error states without exposing credentials, tokens, private URLs or response bodies.",
       "Missing configuration or a failed fake integration does not prevent health, navigation, tasks or the simulator from functioning.",
@@ -616,7 +622,10 @@
     "id": "F042",
     "name": "Authorize Spotify playback access",
     "description": "OWNER GATE: approve the Spotify application, OAuth approach and macOS/Linux token protection before implementing a backend-managed authorization lifecycle.",
-    "dependencies": ["F040", "F041"],
+    "dependencies": [
+      "F040",
+      "F041"
+    ],
     "acceptanceCriteria": [
       "Document the owner-approved authorization flow, redirect URI, minimum playback scopes, token storage and reauthorization procedure without recording credentials.",
       "Fake OAuth endpoint tests cover callback validation, token exchange, expiry, refresh, revocation and reauthorization; credentials and tokens never appear in frontend responses, bundles or logs.",
@@ -628,7 +637,10 @@
     "id": "F043",
     "name": "Read Spotify playback state",
     "description": "Add an authorized Spotify playback-read adapter and bounded refresh while preserving mock playback.",
-    "dependencies": ["F040", "F042"],
+    "dependencies": [
+      "F040",
+      "F042"
+    ],
     "acceptanceCriteria": [
       "HTTP fixture tests map track, artist, album, permitted artwork, playback position and device information into the existing application model, including no playback and missing artwork.",
       "A documented bounded refresh cadence publishes changed playback snapshots to the browser and Home; cancellation, timeouts, rate-limit and quota responses produce stale or unavailable states without blocking other modules.",
@@ -640,7 +652,11 @@
     "id": "F044",
     "name": "Control Spotify playback and devices",
     "description": "Add authorized playback actions and device selection through the shared playback boundary.",
-    "dependencies": ["F040", "F042", "F043"],
+    "dependencies": [
+      "F040",
+      "F042",
+      "F043"
+    ],
     "acceptanceCriteria": [
       "HTTP fixture tests cover play, pause, previous, next, permitted volume changes and available-device selection, including unavailable or unsupported devices.",
       "Touch and simulated controls call the same backend actions, and failed or timed-out non-idempotent actions are not automatically repeated.",
@@ -652,7 +668,11 @@
     "id": "F045",
     "name": "Verify authorized Spotify integration",
     "description": "OWNER AND LIVE-ACCESS GATE: verify the approved Spotify integration against the owner's authorized account and an existing playback device.",
-    "dependencies": ["F042", "F043", "F044"],
+    "dependencies": [
+      "F042",
+      "F043",
+      "F044"
+    ],
     "acceptanceCriteria": [
       "With explicit owner authorization and an eligible account, record a live check of authorization, refresh, metadata and playback actions on an existing authorized device without recording credentials or private content.",
       "Record device-unavailable and disconnect or reauthorization outcomes separately from mock test results; unavailable access leaves this feature incomplete.",
@@ -664,7 +684,10 @@
     "id": "F046",
     "name": "Model calendar data with a mock provider",
     "description": "Introduce a calendar-specific read-only model and mock source with local-time handling.",
-    "dependencies": ["F009", "F032"],
+    "dependencies": [
+      "F009",
+      "F032"
+    ],
     "acceptanceCriteria": [
       "Backend tests cover today and upcoming events, all-day boundaries and expanded recurring occurrences using fixture data.",
       "Tests exercise Australia/Melbourne daylight saving transitions and distinguish event time zones from display time zones.",
@@ -676,7 +699,10 @@
     "id": "F047",
     "name": "Display the calendar and upcoming summary",
     "description": "Add accessible day and week calendar views, Home summary and contextual simulated controls backed by the calendar model.",
-    "dependencies": ["F046", "F031"],
+    "dependencies": [
+      "F046",
+      "F031"
+    ],
     "acceptanceCriteria": [
       "Frontend and browser tests cover day and week views, all-day and recurring fixture events, upcoming summary and empty or stale states at 1024 by 600.",
       "Encoder scrolling and page navigation use shared backend actions and preserve global buttons 1 through 3.",
@@ -688,7 +714,10 @@
     "id": "F048",
     "name": "Authorize read-only Google calendar access",
     "description": "OWNER GATE: approve Google project configuration, OAuth flow and secure token storage before adding read-only calendar authorization.",
-    "dependencies": ["F041", "F046"],
+    "dependencies": [
+      "F041",
+      "F046"
+    ],
     "acceptanceCriteria": [
       "Document approved Google client setup, calendar list and event read-only scopes, callback and protected token storage without storing credentials in source control.",
       "Fake OAuth tests cover callback validation, refresh, revoked authorization and scope denial without external accounts.",
@@ -700,7 +729,10 @@
     "id": "F049",
     "name": "Read selected Google calendar events",
     "description": "Add a read-only Google Calendar adapter with selected-calendar configuration and bounded cached refresh.",
-    "dependencies": ["F046", "F048"],
+    "dependencies": [
+      "F046",
+      "F048"
+    ],
     "acceptanceCriteria": [
       "Fixture tests cover calendar selection, pagination, recurring instances, all-day events, cancellations and Melbourne daylight saving transitions.",
       "Requests use cancellation and timeouts, bounded retries and refresh intervals, and distinguish disconnected, stale and unavailable data.",
@@ -712,7 +744,10 @@
     "id": "F050",
     "name": "Verify authorized Google Calendar access",
     "description": "OWNER AND LIVE-ACCESS GATE: verify the selected calendar against an authorized account.",
-    "dependencies": ["F047", "F049"],
+    "dependencies": [
+      "F047",
+      "F049"
+    ],
     "acceptanceCriteria": [
       "With explicit owner authorization, manually verify selected-calendar access and today, upcoming, all-day and recurring event rendering without copying private event details into evidence.",
       "Record live authorization, refresh and disconnected behavior separately from mock results; lack of access leaves this feature incomplete.",
@@ -724,7 +759,10 @@
     "id": "F051",
     "name": "Model weather forecasts with a mock provider",
     "description": "Add a weather-specific mock source and configurable location model without selecting a live service.",
-    "dependencies": ["F009", "F041"],
+    "dependencies": [
+      "F009",
+      "F041"
+    ],
     "acceptanceCriteria": [
       "Backend fixture tests cover location validation, current conditions, hourly precipitation and daily high, low and forecast values.",
       "A bounded refresh policy exposes timestamps and last-known-good stale or unavailable state; failure leaves other modules operational.",
@@ -736,7 +774,10 @@
     "id": "F052",
     "name": "Display weather forecasts and summary",
     "description": "Add weather views and a Home summary using the weather model.",
-    "dependencies": ["F051", "F031"],
+    "dependencies": [
+      "F051",
+      "F031"
+    ],
     "acceptanceCriteria": [
       "Component and browser tests verify current, hourly and multi-day mock forecasts, high and low, precipitation, location, attribution and stale timestamps.",
       "At 1024 by 600, touch and contextual simulated controls can navigate forecast sections without changing global navigation mappings.",
@@ -748,7 +789,10 @@
     "id": "F053",
     "name": "Connect an approved weather provider",
     "description": "OWNER GATE: select an authorized weather provider after reviewing its cost, location coverage, attribution and caching terms.",
-    "dependencies": ["F051", "F041"],
+    "dependencies": [
+      "F051",
+      "F041"
+    ],
     "acceptanceCriteria": [
       "Record the owner's provider and plan approval and verified Melbourne coverage, rate limits, authentication, attribution and permitted caching before using the service.",
       "HTTP fixture tests cover current, hourly and daily forecasts, cancellation, timeout, rate limiting, stale data and bounded retries without real credentials.",
@@ -760,7 +804,10 @@
     "id": "F054",
     "name": "Verify authorized live weather",
     "description": "OWNER AND LIVE-ACCESS GATE: check the approved provider against an owner-configured location.",
-    "dependencies": ["F052", "F053"],
+    "dependencies": [
+      "F052",
+      "F053"
+    ],
     "acceptanceCriteria": [
       "Record an owner-authorized live check of current, hourly and daily data, location, timestamp and required attribution without exposing API keys.",
       "Record offline or stale recovery separately from fixture results; unavailable provider access leaves this feature incomplete.",
@@ -772,7 +819,11 @@
     "id": "F055",
     "name": "Add persistent daily priorities",
     "description": "Extend local productivity with a small daily-priority list while retaining existing JSON task storage.",
-    "dependencies": ["F028", "F029", "F037"],
+    "dependencies": [
+      "F028",
+      "F029",
+      "F037"
+    ],
     "acceptanceCriteria": [
       "Touch can assign and remove tasks as today's priorities and show their completion status; existing tasks remain readable after restart.",
       "Backend tests cover date rollover, missing or completed tasks and corrupted storage without overwriting user data.",
@@ -784,7 +835,9 @@
     "id": "F056",
     "name": "Persist safe dashboard preferences",
     "description": "Store non-secret location, timezone and supported module preferences locally with explicit validation.",
-    "dependencies": ["F030"],
+    "dependencies": [
+      "F030"
+    ],
     "acceptanceCriteria": [
       "Backend tests verify valid preferences survive restart, invalid values are rejected and missing data uses documented defaults.",
       "A corrupt preferences file is preserved and produces an actionable error without preventing tasks, health or navigation.",
@@ -796,7 +849,10 @@
     "id": "F057",
     "name": "Show priority and calendar productivity summaries",
     "description": "Add compact priority and upcoming-event summaries without altering timer persistence.",
-    "dependencies": ["F047", "F055"],
+    "dependencies": [
+      "F047",
+      "F055"
+    ],
     "acceptanceCriteria": [
       "Frontend tests verify today priority counts and the next mock event, including empty and unavailable states.",
       "Navigation away from a running timer preserves the session; backend restart retains the documented timer reset behavior.",
@@ -808,7 +864,10 @@
     "id": "F058",
     "name": "Map mock fitness records",
     "description": "Create a read-only fitness model and configurable schema mapping using synthetic spreadsheet fixtures.",
-    "dependencies": ["F009", "F041"],
+    "dependencies": [
+      "F009",
+      "F041"
+    ],
     "acceptanceCriteria": [
       "Tests map explicitly configured worksheet and column names and date formats; missing or invalid fields produce row-level errors without silently inventing values.",
       "Tests calculate bodyweight trends, weekly averages, nutrition totals and training summaries from deterministic synthetic data.",
@@ -820,7 +879,10 @@
     "id": "F059",
     "name": "Display mock fitness trends",
     "description": "Add compact read-only fitness views and a Home summary backed by the fitness model.",
-    "dependencies": ["F058", "F031"],
+    "dependencies": [
+      "F058",
+      "F031"
+    ],
     "acceptanceCriteria": [
       "Frontend tests cover bodyweight, weekly averages, calories, macros, training and empty or invalid fixture states.",
       "Browser tests verify readable compact historical charts and Home summaries at 1024 by 600 with touch and simulated navigation.",
@@ -832,7 +894,10 @@
     "id": "F060",
     "name": "Read approved Google Sheets fitness data",
     "description": "OWNER GATE: confirm spreadsheet schema, approved read-only scopes and protected storage before adding a Sheets adapter.",
-    "dependencies": ["F041", "F058"],
+    "dependencies": [
+      "F041",
+      "F058"
+    ],
     "acceptanceCriteria": [
       "The owner supplies and approves worksheet names, columns, date formats and metrics outside the repository; no real personal data or credentials are recorded in tests or logs.",
       "Fake authorization and HTTP fixture tests verify read-only scope, token refresh, selected spreadsheet and worksheet reads, scope denial, range limits, timeout and stale cached data.",
@@ -844,7 +909,10 @@
     "id": "F061",
     "name": "Verify authorized Google Sheets access",
     "description": "OWNER AND LIVE-ACCESS GATE: verify fitness mapping against owner-authorized spreadsheet data.",
-    "dependencies": ["F059", "F060"],
+    "dependencies": [
+      "F059",
+      "F060"
+    ],
     "acceptanceCriteria": [
       "With explicit owner authorization, manually verify selected worksheet mapping and representative calculated summaries without copying personal data into evidence.",
       "Record access, refresh, invalid mapping and disconnected outcomes separately from synthetic fixture tests; unavailable access leaves this feature incomplete.",
@@ -856,7 +924,10 @@
     "id": "F062",
     "name": "Model a mock investment watchlist",
     "description": "Add an informational market-data model and configurable watchlist using synthetic quotes.",
-    "dependencies": ["F009", "F041"],
+    "dependencies": [
+      "F009",
+      "F041"
+    ],
     "acceptanceCriteria": [
       "Backend tests cover symbol validation, ETF and equity fixtures, quote timestamps, currency, delayed status and daily changes.",
       "Synthetic historical prices and market-opening states are modeled without implying current market accuracy.",
@@ -868,7 +939,10 @@
     "id": "F063",
     "name": "Display investment watchlists and charts",
     "description": "Add a read-only investment dashboard and Home summary backed by mock market data.",
-    "dependencies": ["F062", "F031"],
+    "dependencies": [
+      "F062",
+      "F031"
+    ],
     "acceptanceCriteria": [
       "Frontend tests cover watchlist, currency, timestamp, delayed-data label, daily changes, empty and stale states.",
       "Browser tests verify historical charts and contextual navigation at 1024 by 600.",
@@ -880,7 +954,10 @@
     "id": "F064",
     "name": "Connect an approved market data provider",
     "description": "OWNER GATE: approve an authorized market-data source, coverage, delay, usage terms and cost before implementation.",
-    "dependencies": ["F062", "F041"],
+    "dependencies": [
+      "F062",
+      "F041"
+    ],
     "acceptanceCriteria": [
       "Record provider and plan approval with documented ETF and equity coverage, permitted caching, currency, attribution, delay and rate limits.",
       "HTTP fixture tests verify quotes and history mapping, market status, cancellation, bounded refresh and stale behavior without live credentials.",
@@ -892,7 +969,10 @@
     "id": "F065",
     "name": "Verify authorized live market data",
     "description": "OWNER AND LIVE-ACCESS GATE: verify approved market data using owner-selected public instruments.",
-    "dependencies": ["F063", "F064"],
+    "dependencies": [
+      "F063",
+      "F064"
+    ],
     "acceptanceCriteria": [
       "With explicit owner authorization, record a live check of approved ETF and equity symbols, currency, timestamps, delay and permitted attribution.",
       "Record rate-limit and unavailable handling separately from fixture tests; unavailable access leaves this feature incomplete.",
@@ -904,7 +984,10 @@
     "id": "F066",
     "name": "Add optional manual holdings",
     "description": "OWNER GATE: choose manual entry or import and approve the privacy and valuation model before adding optional read-only portfolio summaries.",
-    "dependencies": ["F062", "F063"],
+    "dependencies": [
+      "F062",
+      "F063"
+    ],
     "acceptanceCriteria": [
       "The owner-approved method accepts only validated manually supplied holdings or imports, preserves previous data on invalid input and survives restart.",
       "Tests verify currency-aware calculations and clearly label missing prices, timestamps and estimates without inventing conversion rates.",
@@ -916,7 +999,13 @@
     "id": "F067",
     "name": "Configure dashboard page ordering",
     "description": "Extend existing navigation with persistent module ordering while keeping global controls unchanged.",
-    "dependencies": ["F056", "F047", "F052", "F059", "F063"],
+    "dependencies": [
+      "F056",
+      "F047",
+      "F052",
+      "F059",
+      "F063"
+    ],
     "acceptanceCriteria": [
       "Backend tests cover validated page ordering, unknown or duplicate IDs and restart persistence with safe defaults for missing modules.",
       "Home remains button 1 and buttons 2 and 3 traverse the configured order with documented wraparound; touch selects the same backend page.",
@@ -928,7 +1017,13 @@
     "id": "F068",
     "name": "Standardize multi-module dashboard states",
     "description": "Improve accessibility and consistent loading, offline, empty and stale states without redesigning the dashboard.",
-    "dependencies": ["F047", "F052", "F059", "F063", "F067"],
+    "dependencies": [
+      "F047",
+      "F052",
+      "F059",
+      "F063",
+      "F067"
+    ],
     "acceptanceCriteria": [
       "Frontend and browser tests verify labels, keyboard access, focus order, status announcements and usable touch targets across all module states at 1024 by 600.",
       "Data timestamps and stale or unavailable states remain distinguishable without obscuring navigation or unrelated modules.",
@@ -940,7 +1035,13 @@
     "id": "F069",
     "name": "Document contextual controls and RGB conventions",
     "description": "Align simulator diagnostics and documented contextual controls across available modules without changing global mappings.",
-    "dependencies": ["F047", "F052", "F059", "F063", "F067"],
+    "dependencies": [
+      "F047",
+      "F052",
+      "F059",
+      "F063",
+      "F067"
+    ],
     "acceptanceCriteria": [
       "Backend and browser tests verify each module's documented button 4 and 5 and encoder actions or explicit unassigned state through shared application actions.",
       "All three simulated LEDs remain independently controllable and the documented timer lighting convention and unavailable-hardware precedence remain intact.",
@@ -952,7 +1053,11 @@
     "id": "F070",
     "name": "Serve the production frontend from ASP.NET Core",
     "description": "Host built frontend assets with same-origin API, SignalR and SPA fallback without Node.js at runtime.",
-    "dependencies": ["F032", "F038", "F039"],
+    "dependencies": [
+      "F032",
+      "F038",
+      "F039"
+    ],
     "acceptanceCriteria": [
       "Production-host integration and Playwright tests load the built app and a client route and exercise same-origin REST and SignalR without Vite or Node serving requests.",
       "Unknown API routes remain API errors rather than SPA HTML; simulator UI, diagnostic endpoints and injection routes remain unavailable in Production.",
@@ -964,7 +1069,9 @@
     "id": "F071",
     "name": "Prepare Linux ARM64 release artifacts",
     "description": "OWNER GATE: choose framework-dependent or self-contained publishing and inspect runtime dependencies before packaging.",
-    "dependencies": ["F070"],
+    "dependencies": [
+      "F070"
+    ],
     "acceptanceCriteria": [
       "The approved publish mode generates a versioned linux-arm64 artifact containing backend and frontend assets without requiring a production Node runtime.",
       "Automated artifact inspection verifies architecture metadata, expected assets and absence of simulator source, credentials and development-only configuration.",
@@ -976,7 +1083,10 @@
     "id": "F072",
     "name": "Document release update and rollback",
     "description": "Prepare portable release packaging, backup and rollback procedures without deploying or changing host configuration.",
-    "dependencies": ["F071", "F056"],
+    "dependencies": [
+      "F071",
+      "F056"
+    ],
     "acceptanceCriteria": [
       "A versioned release manifest identifies build revision, files and configuration expectations, and automated checks validate the artifact layout.",
       "Document update, rollback and backup or restore of tasks and preferences; credential protection and any platform-specific token migration remain explicitly owner-approved.",
@@ -988,7 +1098,10 @@
     "id": "F073",
     "name": "Draft service and kiosk startup configuration",
     "description": "Document draft systemd and Chromium kiosk startup and recovery without installing or enabling services.",
-    "dependencies": ["F071", "F072"],
+    "dependencies": [
+      "F071",
+      "F072"
+    ],
     "acceptanceCriteria": [
       "Draft configuration specifies an unprivileged service, persistent data location, loopback health check, logging and browser startup order.",
       "Documentation explains operator review, failure diagnostics and rollback without including secrets or running privileged commands.",
@@ -1000,7 +1113,9 @@
     "id": "F074",
     "name": "Research optional authorized lyrics",
     "description": "OPTIONAL OWNER GATE: assess authorized synchronized lyrics access separately from playback.",
-    "dependencies": ["F043"],
+    "dependencies": [
+      "F043"
+    ],
     "acceptanceCriteria": [
       "Document the owner's decision and any authorized provider's availability, cost, data rights and display terms before implementation.",
       "If approved and access exists, fixture tests cover synchronized display and an unavailable fallback without unauthorized scraping or copied protected lyrics.",
@@ -1012,7 +1127,26 @@
     "id": "F075",
     "name": "Verify the pre-hardware software release",
     "description": "OWNER MANUAL-ACCEPTANCE GATE: establish a reproducible software checkpoint, distinguishing unavailable live and physical checks.",
-    "dependencies": ["F039", "F044", "F047", "F049", "F052", "F053", "F055", "F057", "F059", "F060", "F063", "F064", "F068", "F069", "F070", "F071", "F072", "F073"],
+    "dependencies": [
+      "F039",
+      "F044",
+      "F047",
+      "F049",
+      "F052",
+      "F053",
+      "F055",
+      "F057",
+      "F059",
+      "F060",
+      "F063",
+      "F064",
+      "F068",
+      "F069",
+      "F070",
+      "F071",
+      "F072",
+      "F073"
+    ],
     "acceptanceCriteria": [
       "The independent verifier passes backend and frontend builds and tests, HTTP health, and the complete Playwright suite including simulated controls, RGB, reconnect, task and settings persistence, offline fixtures and Production gates.",
       "Record separate results for authorized live checks F045, F050, F054, F061 and F065 when available; identify any missing live access as a connected-release limitation rather than passing it using mocks.",

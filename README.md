@@ -523,8 +523,9 @@ The navigation buttons and page content reflect the returned snapshot.
 
 ### Mock playback API
 
-The backend provides the same local mock playback in Development and
-Production. It starts paused on **Window Signal** at 50% volume. State is
+Development and Production both default to the local mock provider. Set
+`Playback__Provider=Mock` or pass `--Playback:Provider Mock` to select it
+explicitly. It starts paused on **Window Signal** at 50% volume. State is
 shared by clients and resets when the backend restarts. The fixtures use
 fictional metadata and bundled artwork and require no Spotify account or
 audio files.
@@ -549,6 +550,14 @@ finished track restarts it from zero. Next and previous wrap around the
 fixture list, reset progress to zero, and preserve the play/pause state.
 Volume is an integer from 0 through 100 inclusive. Invalid volume inputs
 and unknown action names return HTTP 400 Problem Details.
+
+Use `Playback__Provider=Unavailable` to exercise the unavailable state.
+An unrecognized selection also uses the unavailable provider. Playback reads
+and valid actions return HTTP 503 Problem Details when the provider is
+unavailable or a provider call fails. A simulator input returning HTTP 204
+was accepted into the hardware queue. A failed playback action is processed
+once, and the consumer continues with subsequent input. Health, navigation,
+the timer and tasks remain available.
 
 ### Focus timer API
 

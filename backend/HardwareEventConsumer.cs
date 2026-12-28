@@ -33,7 +33,7 @@ internal sealed class HardwareEventConsumer(
                     {
                         using var read = CancellationTokenSource.CreateLinkedTokenSource(current.Token, stoppingToken);
                         if (IsAvailable)
-                            PublishAvailability(true);
+                            await PublishAvailabilityAsync(true, stoppingToken);
 
                         await ReadEventsAsync(read.Token);
                     }
@@ -46,7 +46,7 @@ internal sealed class HardwareEventConsumer(
                         await CloseConnectionAsync(current);
                     }
 
-                    PublishAvailability(false);
+                    await PublishAvailabilityAsync(false, stoppingToken);
                 }
 
                 await Task.Delay(RetryDelay, stoppingToken);
@@ -121,9 +121,9 @@ internal sealed class HardwareEventConsumer(
                 readingProvider = false;
                 cancellationToken.ThrowIfCancellationRequested();
                 if (hardwareEvent is HardwareAvailabilityChanged availability)
-                    PublishAvailability(availability.IsAvailable);
+                    await PublishAvailabilityAsync(availability.IsAvailable, cancellationToken);
                 else
-                    PublishEvent(hardwareEvent);
+                    await PublishEventAsync(hardwareEvent, cancellationToken);
                 readingProvider = true;
             }
 
@@ -137,15 +137,15 @@ internal sealed class HardwareEventConsumer(
         }
     }
 
-    private void PublishAvailability(bool available)
+    private async ValueTask PublishAvailabilityAsync(bool available, CancellationToken token)
     {
         if (state.GetSnapshot().IsHardwareAvailable != available)
-            PublishEvent(new HardwareAvailabilityChanged(available));
+            await PublishEventAsync(new HardwareAvailabilityChanged(available), token);
     }
 
-    private void PublishEvent(HardwareEvent hardwareEvent)
+    private async ValueTask PublishEventAsync(HardwareEvent hardwareEvent, CancellationToken token)
     {
-        var (snapshot, changed) = state.Dispatch(hardwareEvent);
+        var (snapshot, changed) = await state.DispatchAsync(hardwareEvent, token);
         if (changed)
             updates.QueueState();
         updates.QueueHardwareEvent(hardwareEvent, snapshot);

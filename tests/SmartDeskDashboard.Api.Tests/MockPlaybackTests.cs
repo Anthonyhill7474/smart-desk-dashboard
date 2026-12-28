@@ -24,7 +24,7 @@ public class MockPlaybackTests
         clock.Advance(600_000);
         var ended = playback.GetSnapshot();
         Assert.False(ended.IsPlaying);
-        Assert.Equal(Assert.IsType<MockTrack>(ended.Track).DurationMs, ended.ProgressMs);
+        Assert.Equal(Assert.IsType<PlaybackTrack>(ended.Track).DurationMs, ended.ProgressMs);
         Assert.Equal(ended, playback.GetSnapshot());
         Assert.Equal(0, playback.Play().ProgressMs);
         Assert.True(playback.GetSnapshot().IsPlaying);
@@ -41,7 +41,7 @@ public class MockPlaybackTests
         var next = playback.Next();
         Assert.True(next.IsPlaying);
         Assert.Equal(0, next.ProgressMs);
-        Assert.Null(Assert.IsType<MockTrack>(next.Track).ArtworkUrl);
+        Assert.Null(Assert.IsType<PlaybackTrack>(next.Track).ArtworkUrl);
         clock.Advance(500);
         Assert.Equal(500, playback.GetSnapshot().ProgressMs);
 

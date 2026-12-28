@@ -1,21 +1,33 @@
 namespace SmartDeskDashboard.Api;
 
-internal sealed record MockTrack(string Title, string Artist, string Album, string? ArtworkUrl, long DurationMs);
-
-internal sealed record PlaybackSnapshot(MockTrack? Track, long ProgressMs, bool IsPlaying, int Volume, string? Device);
-
-internal sealed class MockPlayback(TimeProvider clock, params MockTrack[] tracks)
+internal sealed class MockPlayback(TimeProvider clock, params PlaybackTrack[] tracks) : IPlaybackProvider
 {
     private readonly object _gate = new();
-    private readonly MockTrack[] _tracks = tracks.ToArray();
+    private readonly PlaybackTrack[] _tracks = tracks.ToArray();
     private int _trackIndex;
     private long _progressMs;
     private long? _startedAt;
     private int _volume = 50;
 
     internal static MockPlayback CreateDefault(TimeProvider clock) => new(clock,
-        new MockTrack("Window Signal", "Copper Meridian", "Quiet Orbit", PlaybackEndpoints.ArtworkPath, 184_000),
-        new MockTrack("Paper Antenna", "Marble Current", "Late Reflections", null, 212_000));
+        new PlaybackTrack("Window Signal", "Copper Meridian", "Quiet Orbit", PlaybackEndpoints.ArtworkPath, 184_000),
+        new PlaybackTrack("Paper Antenna", "Marble Current", "Late Reflections", null, 212_000));
+
+    public ValueTask<PlaybackSnapshot?> GetSnapshotAsync(CancellationToken token) =>
+        ValueTask.FromResult<PlaybackSnapshot?>(GetSnapshot());
+
+    public ValueTask<PlaybackSnapshot?> ExecuteAsync(PlaybackCommand command, CancellationToken token) =>
+        ValueTask.FromResult(command.Action switch
+        {
+            PlaybackAction.Play => Play(),
+            PlaybackAction.Pause => Pause(),
+            PlaybackAction.Next => Next(),
+            PlaybackAction.Previous => Previous(),
+            PlaybackAction.SetVolume => SetVolume(command.Volume),
+            PlaybackAction.AdjustVolume => AdjustVolume(command.Volume),
+            PlaybackAction.Toggle => Toggle(),
+            _ => throw new ArgumentOutOfRangeException(nameof(command))
+        });
 
     internal PlaybackSnapshot GetSnapshot()
     {

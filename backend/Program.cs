@@ -23,7 +23,12 @@ internal partial class Program
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
         builder.Services.AddHostedService(services => services.GetRequiredService<DashboardUpdates>());
-        builder.Services.AddSingleton(_ => MockPlayback.CreateDefault(TimeProvider.System));
+        var playbackProvider = builder.Configuration["Playback:Provider"] ?? "Mock";
+        builder.Services.AddSingleton<IPlaybackProvider>(_ =>
+            string.Equals(playbackProvider, "Mock", StringComparison.OrdinalIgnoreCase)
+                ? MockPlayback.CreateDefault(TimeProvider.System)
+                : new UnavailablePlaybackProvider());
+        builder.Services.AddSingleton<Playback>();
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
         var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");

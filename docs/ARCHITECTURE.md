@@ -10,7 +10,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 | Area | Responsibility |
 | --- | --- |
 | Home | Composes the clock, backend and hardware status, navigation shortcuts, and playback and task summaries from the existing APIs. |
-| Spotify | Uses the local `MockPlayback` service through the playback API. The fixtures need no account. |
+| Spotify | The playback API and page controls use the same injected `IPlaybackProvider`. The default `MockPlayback` fixtures need no account. |
 | Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
 | Device Settings | Displays a read-only provider and availability snapshot with the browser timezone. |
 | Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
@@ -21,6 +21,16 @@ Touch invokes REST actions. Simulated input enters through
 contextual actions. Both input paths use the same backend navigation,
 playback and timer state. The UI reads fresh module snapshots after mapped
 controls arrive through the dashboard hub.
+
+`IPlaybackProvider` accepts async reads and commands, including relative volume
+and play/pause toggle for the encoder. The default mock preserves its atomic
+state changes. The hardware consumer awaits each mapped action before reading
+the next event, preserving the existing bounded queue and input order. An
+asynchronous provider call releases the dashboard state lock while it is
+pending, so touch navigation can continue. Providers should honor cancellation,
+bound their I/O and handle concurrent calls from REST and hardware. The shared
+playback service logs failures without provider exception details. REST reports
+HTTP 503, and hardware dispatch continues without retrying the failed command.
 
 `IHardwareProvider` is the dependency-injected boundary for lifecycle,
 availability, logical input events and LED writes. Application services use
@@ -61,6 +71,7 @@ simulator work.
 | `ASPNETCORE_ENVIRONMENT` or `--environment` | The Development profile selects Development. Development enables diagnostic routes and retained hardware history. Production disables both. |
 | `Hardware__Provider=Simulated` | Selects simulated hardware only in Development. Any other selection, a missing value, or Production uses the unavailable fallback. |
 | `Hardware__EventHistoryCapacity` | Sets the Development history limit, default 100. Zero disables retention. |
+| `Playback__Provider` or `--Playback:Provider` | Omit or select `Mock` for local playback in both environments. `Unavailable` and unrecognized values select the fallback that returns HTTP 503 for playback operations. |
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |

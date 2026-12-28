@@ -184,6 +184,29 @@ The agent does not automatically commit or push changes.
 
 ## Running the Application
 
+### Frontend
+
+With Node.js 24 and npm installed, run these commands from the repository root:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:5173/` to see the **Smart Desk Dashboard** heading.
+The entry page runs independently of the backend. If the port is in use,
+run `npm run dev -- --port 5174` and open `http://127.0.0.1:5174/` instead.
+Press Ctrl+C to stop the development server.
+
+From `frontend/`, create a production build:
+
+```sh
+npm run build
+```
+
+The build checks TypeScript before writing the static assets to `frontend/dist/`.
+
 ### Backend
 
 Install the .NET 10 SDK and run these commands from the repository root:
@@ -245,7 +268,7 @@ The initializer will also generate:
 
 ## Project Status
 
-Early development. The initial backend host is available for local development.
+Early development. The backend host and React entry page are available for local development.
 Hardware procurement is complete and physical assembly is pending.
 
 This is a personal engineering and learning project.

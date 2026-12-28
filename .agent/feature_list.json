@@ -46,7 +46,7 @@
       "The Vite development server renders a React entry page and npm run build succeeds with TypeScript checking.",
       "The README records the Node prerequisite and working install, development and build commands."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F005",

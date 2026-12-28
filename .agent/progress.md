@@ -125,3 +125,26 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
 - Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp5_s9ek1w`
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
+
+### 2026-12-28 — F004, Initialise frontend application
+
+- F004 has no feature dependencies. Added a React entry page and a locked npm dependency tree under `frontend/`. The Vite development server uses `127.0.0.1:5173` with an explicit port override. The production build runs strict TypeScript checking before bundling.
+- Changed `frontend/package.json`, `frontend/package-lock.json`, `frontend/index.html`, `frontend/src/App.tsx`, `frontend/src/main.tsx`, `frontend/tsconfig.json`, `frontend/vite.config.ts`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- `node -v` and `npm -v` reported Node 24.24.0 and npm 11.21.3. From `frontend/`, `npm install --offline --no-audit --no-fund` could not use the default cache, and `curl --noproxy '*' --head --silent --show-error --max-time 8 https://registry.npmjs.org/react` could not resolve the registry. Copied the local cache to a writable temporary directory with `cp -cR ~/.npm/_cacache /tmp/smart-desk-f004-npm.FmCRLP/_cacache`. Both `npm install --offline --no-audit --no-fund --cache /tmp/smart-desk-f004-npm.FmCRLP` and `npm ci --offline --no-audit --no-fund --cache /tmp/smart-desk-f004-npm.FmCRLP` succeeded. npm reported advisory install-script notices for esbuild and fsevents.
+- From `frontend/`, `npm run build` passed TypeScript checking and generated `dist/`. `npm ls --omit=optional` passed. A lockfile inspection confirmed entries for macOS ARM64 esbuild and Linux ARM64 esbuild and Rollup. No Linux ARM64 build was run.
+- `npm run dev` exited with `listen EPERM: operation not permitted 127.0.0.1:5173`. A supplemental Vite middleware-mode smoke check passed the HTML and TSX transform assertions and rendered the expected React heading to static markup. The first smoke invocation also reported a WebSocket bind error. The following rerun turned off WebSockets and passed without warnings:
+
+  ~~~sh
+  node --input-type=module -e 'import assert from '\''node:assert/strict'\''; import { readFile } from '\''node:fs/promises'\''; import { createElement } from '\''react'\''; import { renderToStaticMarkup } from '\''react-dom/server'\''; import { createServer } from '\''vite'\''; const vite = await createServer({ server: { middlewareMode: true, ws: false, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } }); try { const html = await vite.transformIndexHtml('\''/'\'', await readFile('\''index.html'\'', '\''utf8'\'')); assert.match(html, /id="root"/); assert.match(html, /src="\/src\/main.tsx"/); assert.match((await vite.transformRequest('\''/src/main.tsx'\'')).code, /createRoot/); const { App } = await vite.ssrLoadModule('\''/src/App.tsx'\''); assert.equal(renderToStaticMarkup(createElement(App)), '\''<main><h1>Smart Desk Dashboard</h1></main>'\''); console.log('\''Development transforms and React render passed.'\''); } finally { await vite.close(); }'
+  ~~~
+
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects, then VSTest aborted before executing tests because its communications socket could not bind. NuGet reported NU1900 because vulnerability metadata was unavailable. Frontend unit and browser test runners are assigned to later features. No physical verification was required.
+- Acceptance criterion 1 passes for TypeScript checking and the production build. Development transforms and component output passed the supplemental check. Live browser rendering remains unverified because of the loopback bind restriction. Criterion 2 is documented in the README. The locked install and build succeeded, and the sandbox prevented live execution of the documented development command.
+- Status is **ready** for independent verification. Run the harness's build and backend checks. For the live frontend check, run `npm run dev` from `frontend/` in an environment that allows loopback binds and confirm that `http://127.0.0.1:5173/` displays the dashboard heading.
+
+### Independent verification: F004
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpy7160xc_`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`

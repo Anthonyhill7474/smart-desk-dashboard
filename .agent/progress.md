@@ -1,0 +1,83 @@
+# Smart Desk Dashboard development progress
+
+## Project overview
+
+The Smart Desk Dashboard is a personal 1024 × 600 landscape touchscreen dashboard intended to run independently on a Raspberry Pi 4. The first delivery is a locally runnable simulation that exercises the same input, application actions and RGB output contracts planned for the device. [PROJECT_SPEC.md](../docs/PROJECT_SPEC.md) defines product requirements and [AGENTS.md](../AGENTS.md) defines engineering and approval rules.
+
+## Initial implementation scope
+
+| Features | Milestone |
+| --- | --- |
+| F001–F009 | Establish ASP.NET Core and React, automated test runners, local REST communication, error states, the 1024 × 600 shell and shared navigation. |
+| F010–F020 | Define hardware contracts, inject the simulated provider, process hardware events, map global navigation, deliver live updates and build the development simulator for five buttons, a clickable encoder and three RGB LEDs. |
+| F021–F031 | Add Home, mock Spotify playback, a local focus timer, page-specific control mappings, timer RGB feedback, persistent basic tasks and a Device Settings foundation. |
+| F032–F034 | Exercise the complete simulation in a browser and document local setup, architecture and verification. |
+
+The initial modules are Home, Spotify, Productivity and Device Settings. Basic tasks cover creation, listing, completion, deletion and local persistence. Daily priorities can follow the basic task workflow. Playback uses fictional metadata and local artwork. The software MVP runs on loopback with no connected electronics, playback device, external credentials or paid services.
+
+## Proposed architecture and decisions
+
+- Use an ASP.NET Core minimal API modular monolith under `backend/` and a React, TypeScript and Vite frontend under `frontend/`. Keep backend application actions, hardware contracts and providers logically separate. Start with the minimum projects needed for the app and tests.
+- Keep the active dashboard page and hardware-driven application state authoritative in the backend so physical inputs and touch act on the same state. Treat the app as a single local dashboard. Touch calls shared actions through REST. A C# provider emits logical hardware events to a central dispatcher, which resolves global or page-specific actions. Modules write LED state through the provider contract.
+- Use relative REST requests through a Vite development proxy. Propose SignalR for server-initiated updates, subject to architectural review. Read a state snapshot after reconnect to recover the active page, hardware availability and current RGB output. Keep recent input history bounded.
+- Select the simulated provider through trusted configuration in Development. Gate simulator UI, injection endpoints and diagnostics server-side where applicable. A Production host without a device provider reports hardware unavailable. Keep normal dashboard actions available by touch.
+- Use durable local task storage under a configurable application data directory and isolated temporary storage in tests. Start with simple file-backed storage if it satisfies task consistency and restart tests. Use SQLite if structured persistence warrants it. Model the timer against a controllable clock so navigation and testing are independent of browser repaint timing.
+
+## Existing repository state
+
+At the start of initialisation, `git status --short --branch` showed a clean working tree on `autonomous-development`. The tracked files were `AGENTS.md`, `docs/PROJECT_SPEC.md`, an empty `README.md`, `.gitignore`, the two `.agent/prompts/` files and `scripts/autonomous_agent.py`. There were no backend, frontend or test projects and no prior feature list or progress log.
+
+The final Git check found a separate `README.md` edit made during this session. The updated README was read in full. It documents the harness workflow and calls for a clean, committed checkpoint before the first coding run.
+
+## Development environment and prerequisites
+
+- The specification identifies a MacBook Air M2 for development. In this session, `dotnet --info` reported macOS 26.5, ARM64 and SDK 10.0.402. Node reported ARM64, Node 24.24.0 and npm 11.21.3. Git reported 2.33.0.
+- The active `python3` was 3.12.4, while the specification lists 3.9.6. Python is for agent orchestration. Harness compatibility with the active interpreter was outside this session.
+- F001–F003 need the .NET 10 SDK, with NuGet restore for test tooling when packages are uncached. F004 onward needs Node and npm for frontend work. The approved real-time client in F015 may need an npm package restore.
+- F032–F034 need a local browser supported by the chosen test runner and both application toolchains. Package and browser installations belong to the implementation sessions that require them. Availability of network access or cached packages was unverified during initialisation.
+- Future deployment targets Raspberry Pi OS 64-bit and Linux ARM64. Compatibility, boot behaviour and runtime performance require device verification.
+
+## Assumptions and owner review
+
+- Use the specified 1024 × 600 landscape viewport and proposed dark theme. Home initially uses the effective local timezone, shown in Device Settings. Confirm the visual design and summaries during owner review.
+- Treat the proposed global and contextual control mappings as initial defaults. Document page-order boundary behaviour in F009, and timer and lighting defaults in their respective features. Treat serving production assets through ASP.NET Core as the preferred deployment approach to revisit when packaging for the Pi.
+- A running focus session must survive navigation. Timer restoration after a full backend restart remains a decision for the timer session if reliability requires it. Persistent tasks have an explicit restart acceptance test.
+- The owner reviews the initial feature list before autonomous implementation begins, per PROJECT_SPEC.md §31. Review the proposed SignalR approach before adopting it and keep the first autonomous run to one coding session. Establish the Git checkpoint and review the resulting changes and tests before expanding the run.
+- Seek owner approval for major architecture changes, unresolved product requirements, physical verification, paid services or changes to system permissions or security settings, as specified in AGENTS.md.
+
+## Deferred milestones
+
+| Milestone | Prerequisites |
+| --- | --- |
+| Authorised Spotify playback | Confirm developer access, applicable account requirements, scopes and a compatible playback device. The owner supplies credentials. Synchronized lyrics are a later item gated by authorised data access. |
+| Raspberry Pi bring-up, physical provider and device deployment | Hardware delivery and inspection, approved physical verification, verified wiring and power, then Linux ARM64 packaging, kiosk and automatic startup. |
+| Google Calendar | Authorised Google access and appropriate read scopes. Use Melbourne timezone with daylight saving support for calendar views. |
+| Weather | Review and approve an authorised data provider. |
+| Fitness and Google Sheets | Authorised read access and confirmed spreadsheet layout. |
+| LiftingCast Tracker | Approve the integration boundary and data access separately. |
+| Investments | Verify authorised market data and any supported portfolio access. |
+
+## Hardware verification requirements
+
+Start only after owner approval and component inspection. Verify the touchscreen power and cable requirements, voltage compatibility, component pin labels and the wiring diagram against manufacturer documentation. The specification’s BCM assignments are preliminary. Record the verified GPIO and I2C configuration before assembly.
+
+On the actual Pi, verify landscape display stability and touch, each of the five inputs and debouncing, both encoder directions and the click, and independent control of all three RGB LEDs. Verify boot-to-dashboard and kiosk recovery, network loss and recovery, and measure resource use on the 2 GB device. Record device conditions and results separately from the simulated acceptance suite.
+
+## Current blockers and first feature
+
+The pending owner review is the gate for the first autonomous coding run. No additional software MVP blocker was identified during initialisation. Hardware receipt and approval, along with future service authorisations, apply to the deferred milestones.
+
+**Recommended first feature — F001, Initialise backend application.** Start the loopback ASP.NET Core host targeting .NET 10, verify its build and record the startup command in the README. F002 then establishes reproducible backend tests.
+
+## Chronological session history
+
+### 2026-12-28 — Initialisation
+
+- Read AGENTS.md, PROJECT_SPEC.md and README.md in full. Inspected the repository and initial Git status.
+- Created `.agent/feature_list.json` and `.agent/progress.md`. The plan contains 34 pending features.
+- Ran an inline `python3` validator using the standard library. It parsed the JSON; checked the required fields, 34 sequential and unique IDs, 56 valid dependency links, topological order and absence of cycles; confirmed 99 non-empty criteria and all statuses pending; and confirmed the final feature transitively depends on all earlier features.
+- Reviewed all acceptance criteria for observable outcomes and checked the feature list against the requested simulator categories and PROJECT_SPEC.md §§29–30.
+- The initializer changed only the two planning files. The separate README edit was left in the working tree, and no Git checkpoint was created during initialisation.
+- Application builds, tests and physical verification await implementation. The open item is owner review of the plan and the first-run checkpoint.
+
+For each later coding session, record its date, feature ID, files changed, exact verification commands and outcomes, and unresolved issues. Update the feature status after its acceptance criteria pass.

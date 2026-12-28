@@ -1,0 +1,495 @@
+[
+  {
+    "id": "F001",
+    "name": "Initialise backend application",
+    "description": "Create a minimal ASP.NET Core host under backend/ with local development startup.",
+    "dependencies": [],
+    "acceptanceCriteria": [
+      "The backend project targets net10.0 and dotnet build succeeds.",
+      "The host starts on a loopback address with no hardware or external service credentials.",
+      "The README records the SDK prerequisite and a working command to start the backend."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F002",
+    "name": "Add backend automated test infrastructure",
+    "description": "Set up repeatable backend unit and in-process API integration tests.",
+    "dependencies": [
+      "F001"
+    ],
+    "acceptanceCriteria": [
+      "A documented dotnet test command runs a passing unit test and an in-process test of a host response without a separately running server.",
+      "Tests run without physical hardware, credentials, or a fixed development port."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F003",
+    "name": "Expose backend health",
+    "description": "Provide an application liveness endpoint for local development and smoke tests.",
+    "dependencies": [
+      "F002"
+    ],
+    "acceptanceCriteria": [
+      "A running backend responds to GET /api/health with HTTP 200 and a documented JSON status.",
+      "An integration test verifies the response without a hardware provider or external account."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F004",
+    "name": "Initialise frontend application",
+    "description": "Create a React and TypeScript application under frontend/ using Vite.",
+    "dependencies": [],
+    "acceptanceCriteria": [
+      "The Vite development server renders a React entry page and npm run build succeeds with TypeScript checking.",
+      "The README records the Node prerequisite and working install, development and build commands."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F005",
+    "name": "Add frontend automated test infrastructure",
+    "description": "Set up a React component test runner that can exercise user interactions and control API responses.",
+    "dependencies": [
+      "F004"
+    ],
+    "acceptanceCriteria": [
+      "A documented npm test command runs non-interactively, renders a React component and asserts the outcome of a user interaction.",
+      "The command returns a failing exit status when an assertion fails."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F006",
+    "name": "Connect the frontend to the backend",
+    "description": "Establish a relative REST client and a local Vite proxy using the health endpoint as the first request.",
+    "dependencies": [
+      "F003",
+      "F005"
+    ],
+    "acceptanceCriteria": [
+      "With both development servers running, the browser displays a successful health result fetched through the Vite origin.",
+      "A frontend test verifies that a failed request and an invalid success response produce a defined client error.",
+      "The frontend uses relative API requests and the documented local ports or overrides work without enabling unrestricted CORS."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F007",
+    "name": "Standardise API and dashboard error states",
+    "description": "Provide consistent backend error responses and reusable frontend loading, empty and error states.",
+    "dependencies": [
+      "F006"
+    ],
+    "acceptanceCriteria": [
+      "Integration tests assert machine-readable responses and appropriate status codes for a malformed request and a controlled server error.",
+      "Frontend tests exercise loading, empty, failure and successful retry.",
+      "The server error response omits exception details and the client displays a readable fallback when the backend is unreachable."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F008",
+    "name": "Build the touchscreen dashboard shell",
+    "description": "Create the shared dashboard frame, initial dark styling and landscape preview.",
+    "dependencies": [
+      "F005"
+    ],
+    "acceptanceCriteria": [
+      "At a 1024 × 600 browser viewport, the shell keeps its navigation and page region inside the viewport without horizontal or document-level vertical scrolling.",
+      "On a larger development viewport the preview can present a 1024 × 600 dashboard surface.",
+      "Primary shell controls remain visible and can be operated by touch without hover."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F009",
+    "name": "Implement shared dashboard navigation",
+    "description": "Register Home, Spotify, Productivity and Device Settings and share active-page state with backend actions.",
+    "dependencies": [
+      "F007",
+      "F008"
+    ],
+    "acceptanceCriteria": [
+      "Home is selected at startup and touch navigation can open each of the four page slots.",
+      "Backend tests verify Home, previous and next navigation against the same ordered set and reject unknown page IDs. Boundary behaviour is documented and tested.",
+      "A frontend test verifies that the selected page and navigation indicator follow backend state."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F010",
+    "name": "Define hardware abstraction contracts",
+    "description": "Define hardware-independent C# contracts for input, LED output, provider lifecycle and availability.",
+    "dependencies": [
+      "F002"
+    ],
+    "acceptanceCriteria": [
+      "The contracts represent button press and release for IDs 1 through 5, both encoder directions, encoder press and release, and hardware connection changes.",
+      "LED commands address LEDs 1 through 3 independently and represent RGB colour and off.",
+      "A contract test uses a fake provider to exercise input, output and lifecycle without any GPIO or I2C library."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F011",
+    "name": "Register the simulated hardware provider",
+    "description": "Add an in-process provider selected through trusted backend configuration and supply a safe unavailable state when no provider is configured.",
+    "dependencies": [
+      "F010"
+    ],
+    "acceptanceCriteria": [
+      "An integration test confirms that the Development host resolves the simulated provider through dependency injection and receives its logical events in order.",
+      "Provider startup and shutdown set availability, and cancellation or disposal terminates event reading cleanly.",
+      "The default Production host can start and report unavailable hardware without opening GPIO or I2C."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F012",
+    "name": "Process hardware events in the application",
+    "description": "Connect provider events to a central application dispatcher and keep a bounded history for development diagnostics.",
+    "dependencies": [
+      "F009",
+      "F011"
+    ],
+    "acceptanceCriteria": [
+      "An integration test submits input through the simulated provider and observes it at the application dispatcher with its logical identity and direction or edge intact.",
+      "An automated test fills the configured history capacity and verifies that the oldest entries are dropped.",
+      "The event consumer shuts down with the host and application actions can be tested using a fake provider."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F013",
+    "name": "Map global physical navigation controls",
+    "description": "Route buttons 1 through 3 to the same application navigation actions used by touch.",
+    "dependencies": [
+      "F012"
+    ],
+    "acceptanceCriteria": [
+      "An integration test starting on a non-Home page verifies that button 1 opens Home and buttons 2 and 3 select previous and next pages.",
+      "A matching release does not repeat a navigation action.",
+      "Global mappings apply across all four registered pages and can be queried by the diagnostics view."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F014",
+    "name": "Publish hardware and dashboard updates in real time",
+    "description": "Deliver server updates for input, active page and availability using the reviewed real-time transport.",
+    "dependencies": [
+      "F013"
+    ],
+    "acceptanceCriteria": [
+      "A connected test client receives a logical input event and the resulting active page after a simulated navigation press without polling.",
+      "A client receives an availability update when the provider reports a change.",
+      "The development event feed respects server-side environment gating and the update contract is documented."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F015",
+    "name": "Synchronise dashboard state in the browser",
+    "description": "Use real-time updates to render hardware-driven state and resynchronise after reconnect.",
+    "dependencies": [
+      "F014"
+    ],
+    "acceptanceCriteria": [
+      "While connected, the visible page follows a hardware navigation action without a browser refresh.",
+      "With the connection interrupted, the UI signals the interruption. After reconnect, a snapshot restores the active page and hardware availability, including changes made during the interruption.",
+      "A test verifies that reconnecting does not register duplicate listeners or allow older updates to overwrite the current snapshot."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F016",
+    "name": "Simulate five physical pushbuttons",
+    "description": "Provide a development-only browser panel and validated injection for all five buttons.",
+    "dependencies": [
+      "F012",
+      "F015"
+    ],
+    "acceptanceCriteria": [
+      "The panel is separate from the 1024 × 600 dashboard preview and exposes controls labelled Button 1 through Button 5.",
+      "Integration tests exercise both press and release for each button through the provider and reject invalid button IDs or edges without dispatching an event.",
+      "A Production-host test confirms the panel is absent and the button injection route is unavailable."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F017",
+    "name": "Simulate the clickable rotary encoder",
+    "description": "Add independent clockwise, counter-clockwise and encoder push controls to the simulator.",
+    "dependencies": [
+      "F016"
+    ],
+    "acceptanceCriteria": [
+      "Tests verify one logical rotation event per requested step in each direction and both press and release events for the encoder pushbutton.",
+      "Invalid rotation or click inputs are rejected without dispatching an event.",
+      "The encoder controls and injection route are unavailable in Production."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F018",
+    "name": "Implement application RGB output state",
+    "description": "Provide a shared application output for three independently controllable RGB LEDs through the hardware interface.",
+    "dependencies": [
+      "F011"
+    ],
+    "acceptanceCriteria": [
+      "Automated tests set three distinct RGB values and verify that changing or switching off one LED leaves the other two values intact.",
+      "An invalid LED ID or RGB value is rejected without changing output, and the simulator exposes the resulting state from the shared output path.",
+      "A write while hardware is unavailable leaves the dashboard running and reports that the output could not be applied."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F019",
+    "name": "Visualise simulated RGB output",
+    "description": "Display all three LEDs and drive their browser indicators from live application output.",
+    "dependencies": [
+      "F014",
+      "F015",
+      "F016",
+      "F018"
+    ],
+    "acceptanceCriteria": [
+      "A test drives three distinct output values through the application and the simulator shows each matching colour and subsequent off state without refresh.",
+      "After reconnect the indicators show the current output snapshot, including changes made while disconnected.",
+      "RGB indicators and simulator-specific diagnostics are absent in Production."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F020",
+    "name": "Add simulator diagnostics and availability controls",
+    "description": "Show recent events, current page and effective mappings, and exercise simulated disconnection and recovery.",
+    "dependencies": [
+      "F013",
+      "F017",
+      "F019"
+    ],
+    "acceptanceCriteria": [
+      "The development panel shows the active page, a bounded history of recent logical events and the effective control mappings for that page.",
+      "A development-only availability control emits disconnection and reconnection events through the provider. Tests verify unavailable input is not dispatched and inputs work after reconnection.",
+      "When the simulator reports hardware unavailable, the dashboard remains operable by touch. Production rejects availability injection."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F021",
+    "name": "Build the Home dashboard",
+    "description": "Show the current date and time, links to available modules and local device status.",
+    "dependencies": [
+      "F015"
+    ],
+    "acceptanceCriteria": [
+      "Home displays the current date and time, and a clock-controlled test verifies the displayed time advances.",
+      "Touch links open Spotify, Productivity and Device Settings.",
+      "Home displays the detected hardware status and remains readable at 1024 × 600 when hardware is unavailable."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F022",
+    "name": "Implement mock playback state",
+    "description": "Provide deterministic local mock Spotify metadata and playback state using fictional data and local artwork.",
+    "dependencies": [
+      "F007"
+    ],
+    "acceptanceCriteria": [
+      "The playback API returns fixture track, artist, album, artwork reference, progress, duration, playback state, volume and device data.",
+      "Integration tests exercise play, pause, next, previous and volume changes, and verify progress remains within the track duration and volume within the documented range.",
+      "Test fixtures represent idle playback and missing artwork, and the module runs without contacting Spotify or fetching media."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F023",
+    "name": "Build the mock Spotify dashboard",
+    "description": "Render mock playback state and connect touch controls to the playback actions.",
+    "dependencies": [
+      "F015",
+      "F022"
+    ],
+    "acceptanceCriteria": [
+      "The page displays fixture metadata and artwork, playback position and duration, play state, device and volume at 1024 × 600.",
+      "Frontend tests verify touch play, pause, previous, next and volume controls update the displayed state.",
+      "Idle and missing-artwork fixtures render a readable fallback, and other pages remain accessible after a failed playback request."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F024",
+    "name": "Implement local focus timer state",
+    "description": "Create a backend timer with deterministic clock-based transitions and a completion signal.",
+    "dependencies": [
+      "F007"
+    ],
+    "acceptanceCriteria": [
+      "Tests with a controlled clock verify duration changes, start, pause, resume, reset and one completion signal per completed session.",
+      "Paused time is excluded from elapsed time, remaining time never goes below zero, and invalid durations are rejected.",
+      "Two timer state reads separated by a controlled clock advance report the correct remaining time for the same ongoing session."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F025",
+    "name": "Build the focus timer dashboard",
+    "description": "Expose the focus timer on Productivity with touchscreen controls and completion feedback.",
+    "dependencies": [
+      "F015",
+      "F024"
+    ],
+    "acceptanceCriteria": [
+      "Touch actions configure duration and start, pause, resume and reset the timer, with the remaining time displayed.",
+      "A test verifies that running time continues to elapse while another page is selected and completion is visible when the user returns.",
+      "Timer controls and remaining time are readable in the 1024 × 600 viewport."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F026",
+    "name": "Map page-specific physical controls",
+    "description": "Resolve hardware input against the active page and reuse the existing touch actions for Spotify and the focus timer.",
+    "dependencies": [
+      "F020",
+      "F023",
+      "F025"
+    ],
+    "acceptanceCriteria": [
+      "On Spotify, buttons 4 and 5 select previous and next tracks, opposite encoder directions adjust volume oppositely and encoder press toggles playback.",
+      "On Productivity, encoder rotation adjusts the timer duration when adjustable and successive presses start, pause and resume.",
+      "An integration test switches pages and verifies the same encoder input invokes only the newly active page's mapped action. Global buttons still navigate, and the diagnostic mapping changes with the page."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F027",
+    "name": "Show focus timer status through RGB output",
+    "description": "Use the shared LED output to indicate focus timer state and define precedence for device unavailability.",
+    "dependencies": [
+      "F019",
+      "F024"
+    ],
+    "acceptanceCriteria": [
+      "Tests verify the documented RGB indications for running, paused and completed states and the clearing of the timer indication on reset.",
+      "The simulator shows changes caused by timer actions through the same LED output contract used by providers.",
+      "Tests verify the documented precedence on device unavailability and the intended timer indication after recovery."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F028",
+    "name": "Persist basic local tasks",
+    "description": "Add local task actions and durable backend storage for task state.",
+    "dependencies": [
+      "F007"
+    ],
+    "acceptanceCriteria": [
+      "Integration tests create, list, complete and remove tasks through the API and reject blank titles without changing stored tasks.",
+      "Recreating the host against the same test data directory preserves created and completed tasks and leaves deleted tasks absent.",
+      "Tests use temporary local storage and run without a database server or external account."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F029",
+    "name": "Build the local task interface",
+    "description": "Add basic task controls to the Productivity dashboard alongside the focus timer.",
+    "dependencies": [
+      "F025",
+      "F028"
+    ],
+    "acceptanceCriteria": [
+      "Touch interactions create, list, complete and remove tasks, and a test verifies the list is restored on a fresh load.",
+      "Frontend tests cover an empty list and a failed save with an available retry.",
+      "At 1024 × 600, a populated task list keeps navigation and timer controls reachable."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F030",
+    "name": "Expose device settings and status",
+    "description": "Provide a Device Settings foundation displaying safe runtime settings and hardware status.",
+    "dependencies": [
+      "F015",
+      "F020"
+    ],
+    "acceptanceCriteria": [
+      "The page shows the active or unavailable hardware provider and its current connection state, plus the effective display timezone.",
+      "An API test verifies the settings response uses an explicit allowlist and excludes unknown or sensitive configuration values.",
+      "The page reflects simulated disconnect and recovery, and API tests confirm provider selection cannot be changed through the settings API."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F031",
+    "name": "Add Home summaries from local modules",
+    "description": "Add compact summaries of the implemented playback and productivity modules to Home.",
+    "dependencies": [
+      "F021",
+      "F023",
+      "F029"
+    ],
+    "acceptanceCriteria": [
+      "Home displays the current mock playback state and a focus timer or task summary, with links to the corresponding modules.",
+      "Tests verify meaningful empty or unavailable summary states while the clock, device status and module navigation remain visible.",
+      "The summaries fit in the 1024 × 600 preview without document-level scrolling."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F032",
+    "name": "Set up browser end-to-end testing",
+    "description": "Add repeatable tests that start the frontend and backend and exercise the development build through a real browser.",
+    "dependencies": [
+      "F016",
+      "F021"
+    ],
+    "acceptanceCriteria": [
+      "A documented browser test command starts both application components on loopback with the simulated provider and uses isolated test data.",
+      "A smoke test opens Home at 1024 × 600 and switches page through touch or pointer input without requiring a pre-running server.",
+      "The harness cleans up child processes and documents its local browser runtime prerequisite."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F033",
+    "name": "Verify the simulated dashboard end to end",
+    "description": "Exercise the real browser, API, dispatcher and simulated provider across the complete MVP.",
+    "dependencies": [
+      "F026",
+      "F027",
+      "F029",
+      "F030",
+      "F031",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Browser tests at 1024 × 600 cover touch navigation, five button controls, both encoder directions and encoder click, with assertions for global navigation and Spotify and Productivity actions.",
+      "Browser tests observe focus timer completion and resulting RGB output, verify three independent LED values using the shared output path, and demonstrate that touch still works through simulated hardware disconnect and recovery.",
+      "Browser tests verify persisted task state after a backend restart and key controls fit at 1024 × 600. A Production-profile check verifies simulator UI, injection routes and developer diagnostics are unavailable.",
+      "Both application builds and the backend, frontend and browser suites pass with the simulated provider and without external credentials."
+    ],
+    "status": "pending"
+  },
+  {
+    "id": "F034",
+    "name": "Complete local development documentation",
+    "description": "Document the complete simulator workflow and architecture for the next coding sessions.",
+    "dependencies": [
+      "F033"
+    ],
+    "acceptanceCriteria": [
+      "A clean-checkout walkthrough following the README starts the dashboard and simulator on loopback and reproduces button navigation, encoder actions and RGB output using only documented local prerequisites.",
+      "The README records exact build and test commands, local storage and reset procedures, and how to diagnose backend and real-time connection failures.",
+      "Architecture documentation describes module and provider boundaries, trusted configuration, REST and real-time contracts and production gating. Verification results distinguish the simulated run from future Raspberry Pi checks."
+    ],
+    "status": "pending"
+  }
+]

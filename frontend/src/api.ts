@@ -69,3 +69,71 @@ export function selectPage(pageId: string, signal?: AbortSignal): Promise<Naviga
     signal,
   });
 }
+
+type PlaybackTrack = {
+  title: string;
+  artist: string;
+  album: string;
+  artworkUrl: string | null;
+  durationMs: number;
+};
+
+export type PlaybackSnapshot = {
+  track: PlaybackTrack | null;
+  progressMs: number;
+  isPlaying: boolean;
+  volume: number;
+  device: string | null;
+};
+
+export type PlaybackAction = 'play' | 'pause' | 'previous' | 'next';
+
+const playbackPath = '/api/playback';
+
+function isNonnegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPlaybackTrack(track: unknown): track is PlaybackTrack {
+  return typeof track === 'object' && track !== null
+    && 'title' in track && typeof track.title === 'string'
+    && 'artist' in track && typeof track.artist === 'string'
+    && 'album' in track && typeof track.album === 'string'
+    && 'artworkUrl' in track && (track.artworkUrl === null || typeof track.artworkUrl === 'string')
+    && 'durationMs' in track && isNonnegativeInteger(track.durationMs) && track.durationMs > 0;
+}
+
+async function requestPlayback(path: string, options: RequestInit): Promise<PlaybackSnapshot> {
+  const body = await getJson(path, 'Playback', options);
+  if (typeof body !== 'object' || body === null
+    || !('track' in body) || (body.track !== null && !isPlaybackTrack(body.track))
+    || !('progressMs' in body) || !isNonnegativeInteger(body.progressMs)
+    || body.progressMs > (body.track?.durationMs ?? 0)
+    || !('isPlaying' in body) || typeof body.isPlaying !== 'boolean'
+    || !('volume' in body) || !isNonnegativeInteger(body.volume) || body.volume > 100
+    || !('device' in body) || (body.device !== null && typeof body.device !== 'string')) {
+    throw new ApiError('invalid-response', 'The backend returned an invalid playback response.');
+  }
+
+  return {
+    track: body.track, progressMs: body.progressMs, isPlaying: body.isPlaying,
+    volume: body.volume, device: body.device,
+  };
+}
+
+export function getPlayback(signal: AbortSignal): Promise<PlaybackSnapshot> {
+  return requestPlayback(playbackPath, { signal });
+}
+
+export function sendPlaybackAction(action: PlaybackAction, signal: AbortSignal): Promise<PlaybackSnapshot> {
+  return requestPlayback(`${playbackPath}/${action}`, { method: 'POST', signal });
+}
+
+export function setPlaybackVolume(volume: number, signal: AbortSignal): Promise<PlaybackSnapshot> {
+  return requestPlayback(`${playbackPath}/volume`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ volume }),
+    signal,
+  });
+}

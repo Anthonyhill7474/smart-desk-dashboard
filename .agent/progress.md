@@ -602,3 +602,28 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F023, Build the mock Spotify dashboard
+
+- Confirmed F015, F022 and all transitive dependencies are complete. The Spotify page uses the existing local playback API. It shows track details, album artwork, position and duration, play state, device and volume. Touch controls play, pause, skip tracks and adjust volume in five-point steps, clamped to 0–100%. The page refreshes its snapshot on entry and after each action. While playing, it uses a monotonic browser clock to advance the displayed position and caps it at the track duration. Playback errors stay inside the page. Retry fetches a fresh snapshot, and navigation remains available. No packages or configuration settings were added.
+- Changed `frontend/src/App.tsx`, `frontend/src/SpotifyPage.tsx`, `frontend/src/api.ts`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build` passed and the final `npm test` passed all 23 tests. From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors, and `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled both projects, reported NU1900 for unreachable NuGet advisory data, and aborted when the sandbox denied VSTest's socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile but the sandbox denied Kestrel's bind. The live HTTP health check remains for independent verification.
+- The existing F022 in-process probe passed the three compiled backend playback unit tests, the playback HTTP assertions and the health assertions in both Development and Production without sockets.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f022.rrEHr2
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/PlaybackProbe.dll"
+  ```
+
+- Criterion 1 passed in the React tests for all requested values and the artwork URL. The page uses the existing dashboard shell with a two-column layout at 1024 × 600 and 48-pixel touch targets. The browser layout remains unverified. The temporary viewport probe `python3 /tmp/smart-desk-f023.AS0RWg/viewport.py` could not render because headless Chrome aborted at launch. The browser access host was unavailable and computer-use access to native Chrome was denied.
+- Criterion 2 passed. The frontend test verified play and pause, progress advancing while playing and holding while paused, previous and next, and both volume directions. Criterion 3 passed. The tests covered idle playback, missing artwork and image load errors, a failed action, retry, and navigation to Productivity and Home. Verification used mock playback fixtures. No physical hardware verification was required.
+- Status is **ready** for independent verification. The harness should run VSTest and the live HTTP health check with loopback access. Check the 1024 × 600 layout in a browser using the README procedure when browser access is available. Browser end-to-end infrastructure is assigned to F032.
+
+### Independent verification: F023
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp75udn2au`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

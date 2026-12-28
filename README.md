@@ -398,6 +398,13 @@ navigation as the sidebar. Home displays backend health and hardware availabilit
 separately. At 1024 × 600, disconnect the simulated hardware and check that the
 clock, status and all three shortcuts remain visible and the shortcuts still work.
 
+Open **Spotify** at 1024 × 600 to check the fixture artwork, track details,
+progress, device and volume. Tap **Play** and **Pause** to check that the
+position advances and then holds. **Previous** and **Next** switch fixtures,
+and the volume buttons adjust the level in five-point steps. **Paper Antenna**
+shows the artwork fallback. If playback is unavailable, **Retry** reloads the
+current state and the sidebar remains available.
+
 From `frontend/`, create a production build:
 
 ```sh

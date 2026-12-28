@@ -5,6 +5,7 @@ import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
 import { HardwareSimulator } from './HardwareSimulator';
+import { SpotifyPage } from './SpotifyPage';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -83,7 +84,7 @@ export function App() {
             onSelectPage={requestNavigation}
             isHardwareAvailable={isHardwareAvailable}
           />
-        ) : activePage && <h1>{activePage.label}</h1>}
+        ) : activePage?.id === 'spotify' ? <SpotifyPage /> : activePage && <h1>{activePage.label}</h1>}
         {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
         {activePage?.id !== 'home' && dashboard.connection === 'connected' && (
           <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>

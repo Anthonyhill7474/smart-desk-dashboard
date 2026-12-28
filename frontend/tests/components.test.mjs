@@ -40,6 +40,19 @@ function navigationResponse(activePageId) {
   return Response.json({ activePageId, pages });
 }
 
+const playbackPath = '/api/playback';
+const trackWithArtwork = {
+  title: 'Window Signal', artist: 'Copper Meridian', album: 'Quiet Orbit',
+  artworkUrl: '/api/playback/artwork/quiet-orbit.png', durationMs: 184_000,
+};
+const trackWithoutArtwork = {
+  title: 'Paper Antenna', artist: 'Marble Current', album: 'Late Reflections',
+  artworkUrl: null, durationMs: 212_000,
+};
+const initialPlayback = {
+  track: trackWithArtwork, progressMs: 0, isPlaying: false, volume: 50, device: 'Demo Desk Speaker',
+};
+
 const simulatorPath = '/api/simulator/buttons';
 const encoderPath = '/api/simulator/encoder';
 const mappingsPath = '/api/diagnostics/control-mappings';
@@ -97,6 +110,7 @@ test('DashboardShell puts navigation beside a focusable page region in the devel
 test('App starts on Home and opens all four slots with the navigation buttons', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (url === '/api/health') {
       return Response.json({ status: 'healthy' });
     }
@@ -152,6 +166,7 @@ test('Home shows live hardware availability and opens each module by touch while
   const selections = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
     const pageId = options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home';
@@ -187,6 +202,122 @@ test('Home shows live hardware availability and opens each module by touch while
   assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings']);
 });
 
+test('Spotify renders playback and updates it through the touch controls', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  let playback = initialPlayback;
+  const expectedActions = [
+    ['play', { isPlaying: true, progressMs: 12_000 }],
+    ['pause', { isPlaying: false, progressMs: 14_000 }],
+    ['next', { track: trackWithoutArtwork, progressMs: 0 }],
+    ['previous', { track: trackWithArtwork }],
+  ];
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === playbackPath) return Response.json(playback);
+    if (url === playbackPath + '/volume') {
+      assert.equal(options.method, 'PUT');
+      assert.equal(options.headers['Content-Type'], 'application/json');
+      playback = { ...playback, volume: JSON.parse(options.body).volume };
+    } else {
+      const [action, changes] = expectedActions.shift();
+      assert.equal(url, playbackPath + '/' + action);
+      assert.equal(options.method, 'POST');
+      playback = { ...playback, ...changes };
+    }
+    return Response.json(playback);
+  });
+  const { SpotifyPage } = await vite.ssrLoadModule('/src/SpotifyPage.tsx');
+  const container = await render(t, SpotifyPage);
+  const messages = () => container.textContent;
+  const times = () => Array.from(container.querySelectorAll('.playback__times span'), node => node.textContent);
+  const artwork = () => container.querySelector('img')?.getAttribute('src');
+  const button = label => Array.from(container.querySelectorAll('button'))
+    .find(node => (node.getAttribute('aria-label') ?? node.textContent.trim()) === label);
+  const tap = async label => {
+    await act(() => button(label).click());
+  };
+
+  assert.match(messages(), /Window Signal.*Copper Meridian.*Quiet Orbit.*Paused.*Demo Desk Speaker/);
+  assert.match(messages(), /Volume 50%/);
+  assert.equal(artwork(), trackWithArtwork.artworkUrl);
+  assert.deepEqual(times(), ['0:00', '3:04']);
+
+  await tap('Play');
+  assert.match(messages(), /Playing/);
+  assert.deepEqual(times(), ['0:12', '3:04']);
+  await act(() => {
+    now += 2000;
+    t.mock.timers.tick(2000);
+  });
+  assert.deepEqual(times(), ['0:14', '3:04']);
+  await tap('Pause');
+  assert.match(messages(), /Paused/);
+  await act(() => {
+    now += 1000;
+    t.mock.timers.tick(1000);
+  });
+  assert.deepEqual(times(), ['0:14', '3:04']);
+
+  await tap('Next');
+  assert.match(messages(), /Paper Antenna.*Marble Current.*Late Reflections/);
+  assert.match(messages(), /Artwork unavailable/);
+  assert.equal(artwork(), undefined);
+  assert.deepEqual(times(), ['0:00', '3:32']);
+  await tap('Previous');
+  assert.match(messages(), /Window Signal/);
+  assert.equal(artwork(), trackWithArtwork.artworkUrl);
+  await act(() => container.querySelector('img').dispatchEvent(new window.Event('error')));
+  assert.match(messages(), /Artwork unavailable/);
+
+  await tap('Raise volume');
+  assert.match(messages(), /Volume 55%/);
+  await tap('Lower volume');
+  assert.match(messages(), /Volume 50%/);
+  assert.deepEqual(fetch.mock.calls.slice(-2).map(({ arguments: [, options] }) => JSON.parse(options.body)),
+    [{ volume: 55 }, { volume: 50 }]);
+  assert.deepEqual(expectedActions, []);
+});
+
+test('Spotify reports a failed action, supports retry, and keeps the other pages accessible', async (t) => {
+  let idle = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    if (url === playbackPath + '/play') return new Response(null, { status: 503 });
+    if (url === playbackPath) {
+      return Response.json(idle ? { ...initialPlayback, track: null, device: null } : initialPlayback);
+    }
+    assert.equal(url, '/api/navigation');
+    return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'spotify');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const main = container.querySelector('main');
+  const click = (parent, label) => act(() => Array.from(parent.querySelectorAll('button'))
+    .find(button => button.textContent === label).click());
+  const nav = container.querySelector('nav[aria-label="Dashboard"]');
+
+  await click(main, 'Play');
+  assert.match(main.textContent, /Playback unavailable/);
+  assert.match(main.textContent, /Window Signal/);
+  assert.ok(Array.from(main.querySelectorAll('.playback__controls button')).every(button => button.disabled));
+  await click(nav, 'Productivity');
+  assert.equal(main.querySelector('h1').textContent, 'Productivity');
+  assert.doesNotMatch(main.textContent, /Playback unavailable/);
+
+  await click(nav, 'Spotify');
+  await click(main, 'Play');
+  idle = true;
+  await click(main, 'Retry');
+  assert.match(main.textContent, /No track is playing/);
+  assert.match(main.textContent, /Artwork unavailable/);
+  assert.doesNotMatch(main.textContent, /Playback unavailable/);
+  assert.equal(main.querySelectorAll('.playback__controls').length, 0);
+  await click(nav, 'Home');
+  assert.equal(main.querySelector('h1').textContent, 'Smart Desk Dashboard');
+});
+
 test('App follows the backend snapshot before and after a selection request', async (t) => {
   const selection = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -215,6 +346,7 @@ test('App can retry loading navigation after a failed request', async (t) => {
   let navigationRequests = 0;
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (navigationRequests++ === 0) return new Response(null, { status: 503 });
     return navigationResponse('spotify');
   });
@@ -232,6 +364,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const delayedTouch = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
     return options.method === 'PUT' ? delayedTouch.promise : navigationResponse('home');
@@ -255,7 +388,9 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   await act(() => first.receive(dashboardUpdate('spotify', true, 7)));
   assert.equal(active(), 'Spotify');
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
-  assert.equal(fetch.mock.callCount(), initialFetchCount);
+  assert.equal(container.querySelector('main h2').textContent, trackWithArtwork.title);
+  assert.deepEqual(fetch.mock.calls.slice(initialFetchCount).map(({ arguments: [url] }) => url),
+    [playbackPath, playbackPath]);
 
   await act(() => container.querySelector('nav button').click());
   await act(() => first.onclose());
@@ -318,6 +453,7 @@ test('App shows five simulator buttons outside the preview and sends ordered edg
   let rejectInput = false;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '/api/navigation') return navigationResponse('spotify');
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (url === mappingsPath) return Response.json(mappings);
     assert.equal(url, simulatorPath);
     if (options.method !== 'POST') return capability.promise;
@@ -362,6 +498,7 @@ test('App sends one encoder request per step or click and recovers after rejecti
   let rejectInput = false;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '/api/navigation') return navigationResponse('spotify');
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (url === mappingsPath) return Response.json(mappings);
     if (url === simulatorPath && options.method !== 'POST') return capability.promise;
     assert.equal(url, encoderPath);
@@ -399,6 +536,7 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return capability.promise;
     if (url === mappingsPath) return Response.json(mappings);
+    if (url === playbackPath) return Response.json(initialPlayback);
     assert.equal(url, '/api/navigation');
     return navigationResponse('spotify');
   });
@@ -465,6 +603,7 @@ test('Simulator shows current mappings and recent events while touch works throu
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return capability.promise;
     if (url === mappingsPath) return Response.json(mappings);
+    if (url === playbackPath) return Response.json(initialPlayback);
     if (url === '/api/navigation' && options.method !== 'PUT') return navigationResponse('spotify');
     assert.equal(options.method, 'PUT');
     const body = JSON.parse(options.body);
@@ -538,6 +677,7 @@ test('Simulator shows current mappings and recent events while touch works throu
 test('App omits the simulator panel when the Production host returns 404', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === playbackPath) return Response.json(initialPlayback);
     assert.equal(url, '/api/navigation');
     return navigationResponse('spotify');
   });

@@ -321,7 +321,7 @@
       "Frontend tests verify touch play, pause, previous, next and volume controls update the displayed state.",
       "Idle and missing-artwork fixtures render a readable fallback, and other pages remain accessible after a failed playback request."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F024",

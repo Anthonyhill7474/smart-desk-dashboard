@@ -456,7 +456,7 @@
       "A smoke test opens Home at 1024 × 600 and switches page through touch or pointer input without requiring a pre-running server.",
       "The harness cleans up child processes and documents its local browser runtime prerequisite."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F033",

@@ -674,6 +674,89 @@ and a separate endpoint that throws the controlled exception. The test
 environment must allow local loopback sockets. No separately running server,
 fixed port, physical hardware or credentials are required.
 
+### Browser end-to-end smoke test
+
+The smoke test needs Node.js 24, the .NET 10 SDK, Python 3.9 or newer with
+Playwright installed, and a local Chromium runtime. From the repository root,
+set up a test environment and install the browser:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install playwright==1.56.0
+python3 -m playwright install chromium
+```
+
+If Playwright's Chromium is absent, the test tries installed Google Chrome.
+Set `E2E_CHROME_PATH` to use a specific Chrome or Chromium executable.
+The test environment must allow loopback sockets and headless Chromium.
+Keep the Python environment active when running the command or the independent
+verification harness.
+
+```sh
+cd frontend
+npm ci
+npm run test:e2e
+```
+
+The command starts the Development backend with simulated hardware and Vite
+on temporary loopback ports. It isolates local task storage in a temporary
+directory, opens Home at 1024 × 600, and clicks its Spotify shortcut in the
+browser. The runner stops both servers and removes the temporary data when it
+finishes, including after a test failure or Ctrl+C.
+
+## Python Environment and Browser Testing
+
+The autonomous development harness uses Python, and browser-based end-to-end tests use Playwright with Chromium.
+
+### First-time setup
+
+From the repository root:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install --upgrade pip
+python3 -m pip install -r requirements.txt
+python3 -m playwright install chromium
+```
+
+### Subsequent development sessions
+
+Activate the existing virtual environment before running the autonomous harness or browser tests:
+
+```bash
+source .venv/bin/activate
+```
+
+Dependencies do not need to be reinstalled unless `requirements.txt` changes.
+
+### Running browser tests
+
+```bash
+cd frontend
+npm run test:e2e
+cd ..
+```
+
+### Independent feature verification
+
+From the repository root:
+
+```bash
+python3 scripts/verification.py --feature F032
+```
+
+Independent verification runs without invoking Codex and does not consume AI tokens.
+
+### Deactivating the environment
+
+```bash
+deactivate
+```
+
+The Python virtual environment and Playwright are development dependencies and are not required to run the production dashboard on the Raspberry Pi.
+
 ### Browser checks for navigation and RGB diagnostics
 
 Use Playwright for Python with Chromium or an installed Chrome executable.

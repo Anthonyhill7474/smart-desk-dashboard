@@ -213,6 +213,17 @@ Return a concise summary containing:
 
 End the session.
 
+## Python Development Environment
+
+- Use the repository-local `.venv` for Python orchestration and browser testing.
+- Install third-party Python dependencies from `requirements.txt`.
+- Do not install Python dependencies globally.
+- Update `requirements.txt` when adding or changing required Python dependencies.
+- Do not commit virtual environments, Python caches or generated browser test artifacts.
+- Browser tests use Playwright with Chromium.
+- Independent verification must be executed successfully before a feature is marked complete.
+- Never bypass or weaken tests to accommodate sandbox or environment limitations. Document blockers for independent verification instead.
+
 ## Verification Conventions
 
 - The backend application project is located at

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test"
+    "test": "node --test",
+    "test:e2e": "exec python3 ../tests/browser/run_smoke.py"
   },
   "dependencies": {
     "react": "19.3.1",

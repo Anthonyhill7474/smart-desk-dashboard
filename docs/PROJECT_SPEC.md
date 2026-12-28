@@ -465,7 +465,14 @@ output state that will drive the physical RGB module.
 - Display recent logical hardware events.
 - Display the currently active dashboard page.
 - Display current control mappings.
-- Display current RGB colours.
+- Display current backend-applied RGB colours and active diagnostic overrides.
+- Set a diagnostic RGB colour or turn off any individual LED, turn all LEDs
+  off, and restore application lighting through the shared backend output.
+- While the simulated hardware is connected, each diagnostic override takes
+  precedence on its LED until restored or the backend restarts. Application
+  lighting continues to update in the background and resumes at its latest
+  value when the overrides are cleared. During a disconnect, the simulator
+  shows the last applied output.
 - Simulate hardware unavailability where practical.
 - Support repeatable automated testing.
 
@@ -589,8 +596,8 @@ context-aware.
 | Control | Default Behaviour |
 |---|---|
 | Button 1 | Navigate home |
-| Button 2 | Previous dashboard page |
-| Button 3 | Next dashboard page |
+| Button 2 | Next dashboard page |
+| Button 3 | Previous dashboard page |
 | Button 4 | Previous track or contextual action |
 | Button 5 | Next track or contextual action |
 | Rotate encoder | Volume, scrolling or adjustment |

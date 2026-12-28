@@ -16,8 +16,8 @@ internal sealed class GlobalNavigationControls(DashboardNavigation navigation)
     public IReadOnlyList<GlobalNavigationMapping> Mappings { get; } = Array.AsReadOnly<GlobalNavigationMapping>(
     [
         new(ButtonId.Button1, NavigationAction.Home),
-        new(ButtonId.Button2, NavigationAction.Previous),
-        new(ButtonId.Button3, NavigationAction.Next)
+        new(ButtonId.Button2, NavigationAction.Next),
+        new(ButtonId.Button3, NavigationAction.Previous)
     ]);
 
     public void Handle(HardwareEvent hardwareEvent)

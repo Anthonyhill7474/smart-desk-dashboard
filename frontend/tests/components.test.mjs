@@ -61,7 +61,7 @@ const initialTimer = { sessionId: 0, status: 'Idle', durationSeconds: 1500, rema
 const simulatorPath = '/api/simulator/buttons';
 const encoderPath = '/api/simulator/encoder';
 const mappingsPath = '/api/diagnostics/control-mappings';
-const mappings = ['Home', 'Previous', 'Next'].map((action, index) => ({ button: index + 1, action }));
+const mappings = ['Home', 'Next', 'Previous'].map((action, index) => ({ button: index + 1, action }));
 
 class DashboardSocket {
   static instances = [];
@@ -945,7 +945,7 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   const container = await render(t, App);
   await act(async () => { capability.resolve(new Response(null, { status: 204 })); });
   const panel = container.querySelector('[aria-label="RGB output"]');
-  const indicators = Array.from(panel.querySelectorAll('.simulator__led'));
+  const indicators = Array.from(panel.querySelectorAll('.simulator__led-state'));
   const text = () => indicators.map(node => node.lastElementChild.textContent);
   const swatches = () => indicators.map(node =>
     (node.firstElementChild.style.backgroundColor ?? '').replace(/\s+,/g, ','));
@@ -956,7 +956,7 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   const rgb = colors.map(channels => `rgb(${channels.join(', ')})`);
   function ledUpdate(revision, ...values) {
     const leds = values.map(([red, green, blue], index) => ({ led: index + 1, color: { red, green, blue } }));
-    return { type: 1, target: 'LedOutput', arguments: [{ revision, leds }] };
+    return { type: 1, target: 'LedOutput', arguments: [{ revision, leds, overriddenLeds: [] }] };
   }
 
   assert.deepEqual(indicators.map(node => node.children[1].textContent), ['LED 1', 'LED 2', 'LED 3']);
@@ -1008,6 +1008,57 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   assert.deepEqual(swatches(), [rgb[2], '', rgb[0]]);
   assert.ok(!panel.querySelector('[role="status"]'));
   assert.equal(fetch.mock.callCount(), fetchCount);
+});
+
+test('RGB diagnostics send backend commands and display only applied output', async (t) => {
+  const requests = [];
+  let responseStatus = 204;
+  t.mock.method(globalThis, 'fetch', async (path, { method, body }) => {
+    requests.push([path, method, body && JSON.parse(body)]);
+    return new Response(null, { status: responseStatus });
+  });
+  const { SimulatorLeds } = await vite.ssrLoadModule('/src/SimulatorLeds.tsx');
+  const panel = await render(t, () => createElement(SimulatorLeds, { isHardwareAvailable: true }));
+  const button = label => Array.from(panel.querySelectorAll('button')).find(button => button.textContent.trim() === label);
+  const click = label => act(async () => button(label).click());
+  const socket = DashboardSocket.instances[0];
+  const current = panel.querySelectorAll('.simulator__led-state')[1];
+  const off = { red: 0, green: 0, blue: 0 };
+  const color = { red: 18, green: 52, blue: 86 };
+  function update(revision, color, overriddenLeds) {
+    return { type: 1, target: 'LedOutput', arguments: [{
+      revision, overriddenLeds, leds: [{ led: 1, color: off }, { led: 2, color }, { led: 3, color: off }],
+    }] };
+  }
+
+  assert.equal(button('Set LED 2').disabled, true);
+  await act(() => socket.receive({}, update(0, off, [])));
+  panel.querySelector('[aria-label="LED 2 colour"]').value = '#123456';
+  await click('Set LED 2');
+  assert.equal(current.lastElementChild.textContent, 'Off');
+  await act(() => socket.receive(update(1, color, [2])));
+  assert.equal(current.children[1].textContent, 'LED 2 · Override');
+  assert.equal(current.lastElementChild.textContent, 'rgb(18, 52, 86)');
+
+  responseStatus = 503;
+  await click('Turn LED 2 off');
+  assert.match(panel.querySelector('[role="status"]').textContent, /Could not apply/);
+  assert.equal(current.lastElementChild.textContent, 'rgb(18, 52, 86)');
+
+  responseStatus = 204;
+  await click('Turn all LEDs off');
+  await act(() => socket.receive(update(2, off, [1, 2, 3])));
+  assert.equal(current.lastElementChild.textContent, 'Off');
+  await click('Restore application lighting');
+  await act(() => socket.receive(update(3, off, [])));
+  assert.equal(current.children[1].textContent, 'LED 2');
+  assert.equal(button('Restore application lighting').disabled, true);
+  assert.deepEqual(requests, [
+    ['/api/simulator/leds/2', 'PUT', color],
+    ['/api/simulator/leds/2', 'PUT', off],
+    ['/api/simulator/leds/all-off', 'PUT', undefined],
+    ['/api/simulator/leds/overrides', 'DELETE', undefined],
+  ]);
 });
 
 test('Hardware updates refresh Spotify without interrupting or repeating a touch action', async (t) => {
@@ -1089,7 +1140,7 @@ test('Simulator shows current mappings and recent events while touch works throu
   });
   assert.match(panel.textContent, /Active page · Spotify/);
   assert.deepEqual(descriptions('Effective control mappings'),
-    ['Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next', 'Button 4 · Previous track', 'Encoder clockwise · Raise volume']);
+    ['Button 1 · Home', 'Button 2 · Next', 'Button 3 · Previous', 'Button 4 · Previous track', 'Encoder clockwise · Raise volume']);
   assert.deepEqual(descriptions('Recent hardware events'), ['Encoder · Counter-clockwise', 'Hardware connected']);
   assert.equal(availability().textContent, 'Disconnect simulated hardware');
   await act(async () => { availability().click(); });
@@ -1112,7 +1163,7 @@ test('Simulator shows current mappings and recent events while touch works throu
   assert.equal(container.querySelector('main h1').textContent, 'Productivity');
   assert.match(panel.textContent, /Active page · Productivity/);
   assert.deepEqual(descriptions('Effective control mappings'), [
-    'Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next', 'Encoder clockwise · Add one minute',
+    'Button 1 · Home', 'Button 2 · Next', 'Button 3 · Previous', 'Encoder clockwise · Add one minute',
     'Press encoder · Start / pause / resume',
   ]);
 

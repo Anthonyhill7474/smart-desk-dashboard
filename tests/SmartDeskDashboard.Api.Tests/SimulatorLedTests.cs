@@ -146,10 +146,67 @@ public class SimulatorLedTests
         }
     }
 
+    [Fact]
+    public async Task DiagnosticOverridesHoldOffAndRestoreTheLatestApplicationOutput()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(app);
+        var output = app.Services.GetRequiredService<LedOutput>();
+        var hardware = Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
+
+        var red = new RgbColor(255, 0, 0);
+        var green = new RgbColor(0, 255, 0);
+        var blue = new RgbColor(0, 0, 255);
+        var amber = new RgbColor(255, 160, 0);
+        Assert.Equal(LedWriteResult.Applied, await output.SetAsync(new LedCommand(LedId.Led1, red), token));
+        using var first = await client.PutAsJsonAsync(LedPath + "/1", red, token);
+        using var second = await client.PutAsJsonAsync(LedPath + "/2", green, token);
+        using var third = await client.PutAsJsonAsync(LedPath + "/3", blue, token);
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, third.StatusCode);
+        AssertColors(red, green, blue);
+
+        using var off = await client.PutAsJsonAsync(LedPath + "/2", RgbColor.Off, token);
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        AssertColors(red, RgbColor.Off, blue);
+
+        using var allOff = await client.PutAsync(LedPath + "/all-off", null, token);
+        Assert.Equal(HttpStatusCode.NoContent, allOff.StatusCode);
+        AssertColors(RgbColor.Off, RgbColor.Off, RgbColor.Off);
+        Assert.Equal([LedId.Led1, LedId.Led2, LedId.Led3], output.GetUpdate().OverriddenLeds);
+
+        Assert.Equal(LedWriteResult.Applied, await output.SetAsync(new LedCommand(LedId.Led3, amber), token));
+        AssertColors(RgbColor.Off, RgbColor.Off, RgbColor.Off);
+
+        Assert.True(hardware.TrySetAvailability(false));
+        using var unavailable = await client.DeleteAsync(LedPath + "/overrides", token);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailable.StatusCode);
+        Assert.Equal([LedId.Led1, LedId.Led2, LedId.Led3], output.GetUpdate().OverriddenLeds);
+        AssertColors(RgbColor.Off, RgbColor.Off, RgbColor.Off);
+
+        Assert.True(hardware.TrySetAvailability(true));
+        using var restore = await client.DeleteAsync(LedPath + "/overrides", token);
+        Assert.Equal(HttpStatusCode.NoContent, restore.StatusCode);
+        Assert.Empty(output.GetUpdate().OverriddenLeds);
+        AssertColors(red, RgbColor.Off, amber);
+
+        void AssertColors(params RgbColor[] expected)
+        {
+            var applied = output.GetSnapshot();
+            Assert.Equal(expected, applied.Select(command => command.Color));
+            Assert.All(applied, command => Assert.Equal(command.Color, hardware.GetLedColor(command.Led)));
+        }
+    }
+
     [Theory]
     [InlineData("Production", "Simulated")]
     [InlineData("Development", "Unavailable")]
-    public async Task HostWithoutSimulatorExposesNeitherLedRoute(string environment, string provider)
+    public async Task HostWithoutSimulatorExposesNoLedRoutes(string environment, string provider)
     {
         await using var app = Program.BuildApplication(
             ["--environment", environment, "--Hardware:Provider", provider, "--urls", "http://127.0.0.1:0"]);
@@ -161,6 +218,10 @@ public class SimulatorLedTests
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         using var write = await client.PutAsJsonAsync(LedPath + "/1", RgbColor.Off, token);
         Assert.Equal(HttpStatusCode.NotFound, write.StatusCode);
+        using var allOff = await client.PutAsync(LedPath + "/all-off", null, token);
+        Assert.Equal(HttpStatusCode.NotFound, allOff.StatusCode);
+        using var restore = await client.DeleteAsync(LedPath + "/overrides", token);
+        Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
         await app.StopAsync(token);
     }
 

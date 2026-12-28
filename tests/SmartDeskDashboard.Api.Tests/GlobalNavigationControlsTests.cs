@@ -23,8 +23,8 @@ public class GlobalNavigationControlsTests
         var dispatcher = new HardwareEventDispatcher(0, new GlobalNavigationControls(navigation));
 
         AssertMapping(ButtonId.Button1, "home");
-        AssertMapping(ButtonId.Button2, previous);
-        AssertMapping(ButtonId.Button3, next);
+        AssertMapping(ButtonId.Button2, next);
+        AssertMapping(ButtonId.Button3, previous);
 
         navigation.SelectPage(start);
         dispatcher.Dispatch(new ButtonEvent(ButtonId.Button4, InputEdge.Pressed));
@@ -74,8 +74,8 @@ public class GlobalNavigationControlsTests
 
             await AssertInput(ButtonId.Button1, InputEdge.Pressed, "home");
             await AssertInput(ButtonId.Button1, InputEdge.Released, "home");
-            await AssertInput(ButtonId.Button2, InputEdge.Pressed, "device-settings");
-            await AssertInput(ButtonId.Button2, InputEdge.Released, "device-settings");
+            await AssertInput(ButtonId.Button2, InputEdge.Pressed, "spotify");
+            await AssertInput(ButtonId.Button2, InputEdge.Released, "spotify");
             await AssertInput(ButtonId.Button3, InputEdge.Pressed, "home");
             await AssertInput(ButtonId.Button3, InputEdge.Released, "home");
 
@@ -115,7 +115,7 @@ public class GlobalNavigationControlsTests
             if (status == HttpStatusCode.OK)
             {
                 var mappings = await response.Content.ReadFromJsonAsync<JsonElement>(token);
-                Assert.Equal<(int Button, string? Action)>([(1, "Home"), (2, "Previous"), (3, "Next")], mappings.EnumerateArray()
+                Assert.Equal<(int Button, string? Action)>([(1, "Home"), (2, "Next"), (3, "Previous")], mappings.EnumerateArray()
                     .Select(mapping => (mapping.GetProperty("button").GetInt32(), mapping.GetProperty("action").GetString())));
             }
         }

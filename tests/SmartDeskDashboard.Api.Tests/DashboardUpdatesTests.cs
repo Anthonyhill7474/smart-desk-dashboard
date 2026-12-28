@@ -153,7 +153,7 @@ public class DashboardUpdatesTests
         }
 
         var simulator = Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
-        Assert.True(simulator.TryPublishInput(new ButtonEvent(ButtonId.Button3, InputEdge.Pressed)));
+        Assert.True(simulator.TryPublishInput(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed)));
         await simulator.DisposeAsync();
         await diagnostics.ReadUpdateAsync("HardwareEvent", token, update =>
         {

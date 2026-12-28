@@ -131,25 +131,38 @@ commands through `IHardwareProvider`. Each LED starts off. The service
 keeps the last successfully applied colour for each LED in memory, even
 when the hardware becomes unavailable.
 
-In Development with the simulated provider, `GET /api/simulator/leds`
-returns the shared output as an array ordered by LED ID. An entry looks like
-`{"led":1,"color":{"red":255,"green":64,"blue":0}}`. Use
-`PUT /api/simulator/leds/1` with `{"red":255,"green":64,"blue":0}`
-to set LED 1 through the same service. Set all three channels to zero to
-turn that LED off. Each channel must be a JSON integer from 0 to 255.
-Writes return HTTP 204 on success, HTTP 400 for an invalid LED ID or colour,
-and HTTP 503 if the hardware cannot apply the output. A rejected write
-leaves the snapshot intact. Both routes return HTTP 404 when the simulator
-is disabled.
+In the Development hardware simulator, select a colour for an LED and use
+**Set LED** to apply it. **Turn LED off** overrides an individual LED to
+black, and **Turn all LEDs off** overrides all three together. The swatches
+and RGB values display applied backend output. An LED with zero on all
+channels is shown as **Off**.
 
-The Development simulator panel shows all three LEDs with colour swatches
-and RGB values. An LED with three zero channels is shown as **Off**. The
-panel connects to `/api/simulator/leds/updates` using SignalR and receives a
-`LedOutput` message with a `revision` and `leds` array on each connection
-and after each applied colour change. After an interruption, the panel
-reconnects automatically and replaces its last known colours with the
-current snapshot. The LED hub and its negotiation route are available only
-in Development with the simulated provider.
+An override holds its LED at the selected colour through timer transitions
+and simulator reconnects. Application modules continue to request colours
+through the shared output service. **Restore application lighting** clears
+the overrides and applies the latest requested application colours.
+Overrides are held in memory until restored or the backend restarts.
+Hardware availability takes precedence.
+
+| Request | Effect |
+| --- | --- |
+| `GET /api/simulator/leds` | Read the applied colours in LED ID order |
+| `PUT /api/simulator/leds/{led}` | Override one LED using JSON such as `{"red":255,"green":64,"blue":0}` |
+| `PUT /api/simulator/leds/all-off` | Set all three overrides to off |
+| `DELETE /api/simulator/leds/overrides` | Clear the overrides |
+
+LED IDs are integers from 1 to 3 and RGB channels are integers from 0 to
+255. Writes return HTTP 204 on success, HTTP 400 for an invalid LED ID or
+colour, and HTTP 503 if hardware cannot apply a write. If hardware
+disconnects during a multi-LED command, the snapshot reports each write
+that succeeded. Retry the command after reconnecting.
+
+SignalR sends a complete `LedOutput` snapshot from
+`/api/simulator/leds/updates` on connection and after a colour or override
+changes. A snapshot contains the `revision`, `leds` and `overriddenLeds`.
+The panel reconnects automatically and reads the current snapshot.
+All RGB simulator routes, including the hub and its negotiation route,
+exist only in Development with the simulated provider.
 
 ### Hardware event processing
 
@@ -166,8 +179,8 @@ are ordered oldest to newest. History is disabled in Production.
 
 ### Physical control mappings
 
-Button 1 opens Home, button 2 selects the previous page, and button 3 selects
-the next page. These mappings apply on every dashboard page and use the same
+Button 1 opens Home, button 2 selects the next page, and button 3 selects
+the previous page. These mappings apply on every dashboard page and use the same
 backend navigation state as touch. Previous and Next wrap at the ends of the
 page list.
 
@@ -555,7 +568,10 @@ Device availability takes precedence over timer lighting. While the provider
 is unavailable, the timer keeps working and the simulator labels its colours
 as the last applied output. On recovery the service applies the current
 timer colour or clears the previous timer indication if the timer is idle.
-Completion appears even if no client is reading the timer.
+Completion appears even if no client is reading the timer. Only LED 3 is
+used by the focus timer, so all three LEDs start off and LEDs 1 and 2 stay
+off unless another output is applied. If LED 3 has an override, restore
+application lighting to see the latest timer colour.
 
 ### Local task API
 
@@ -657,6 +673,33 @@ server exception. The tests register a JSON endpoint for the malformed request
 and a separate endpoint that throws the controlled exception. The test
 environment must allow local loopback sockets. No separately running server,
 fixed port, physical hardware or credentials are required.
+
+### Browser checks for navigation and RGB diagnostics
+
+Use Playwright for Python with Chromium or an installed Chrome executable.
+Start a fresh Development backend and Vite server as above. For the
+Production check, build the frontend with `npm run build` and serve the
+output with `/api` proxied to a separate Production backend. This example
+starts a Production backend from the repository root and serves the built
+frontend from `frontend/` on a separate loopback port:
+
+```sh
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --no-launch-profile -- --environment Production --urls http://127.0.0.1:5081
+```
+
+```sh
+npm run build
+node --input-type=module -e 'import { preview } from "vite"; await preview({preview:{host:"127.0.0.1",port:4173,strictPort:true,proxy:{"/api":{target:"http://127.0.0.1:5081",ws:true}}}});'
+```
+
+Run the targeted regression checks from the repository root:
+
+```sh
+python3 tests/browser/test_simulator_refinements.py http://127.0.0.1:5173 http://127.0.0.1:4173
+```
+
+Use `--chrome /path/to/chrome` to use an installed browser instead of the
+Playwright Chromium runtime.
 
 ## Documentation
 

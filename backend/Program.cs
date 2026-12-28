@@ -126,6 +126,10 @@ internal partial class Program
                 return output.GetSnapshot();
             });
             app.MapPut("/api/simulator/leds/{led}", SetSimulatorLed);
+            app.MapPut("/api/simulator/leds/all-off", async (LedOutput output, CancellationToken token) =>
+                SimulatorLedResult(await output.OverrideAllOffAsync(token)));
+            app.MapDelete("/api/simulator/leds/overrides", async (LedOutput output, CancellationToken token) =>
+                SimulatorLedResult(await output.ClearOverridesAsync(token)));
         }
 
         return app;
@@ -188,13 +192,17 @@ internal partial class Program
         if (input.Red is not byte red || input.Green is not byte green || input.Blue is not byte blue)
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "All three RGB channels are required");
 
-        return await output.SetAsync(new LedCommand((LedId)led, new RgbColor(red, green, blue)), cancellationToken) switch
+        return SimulatorLedResult(await output.SetOverrideAsync(
+            new LedCommand((LedId)led, new RgbColor(red, green, blue)), cancellationToken));
+    }
+
+    private static IResult SimulatorLedResult(LedWriteResult result) =>
+        result switch
         {
             LedWriteResult.Applied => Results.NoContent(),
             LedWriteResult.InvalidLed => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown LED ID"),
             _ => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "LED output could not be applied")
         };
-    }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record LedColorInput(

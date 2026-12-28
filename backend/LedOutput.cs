@@ -7,14 +7,17 @@ internal enum LedWriteResult
     Unavailable
 }
 
-internal sealed record LedOutputSnapshot(long Revision, LedCommand[] Leds);
+internal sealed record LedOutputSnapshot(long Revision, LedCommand[] Leds, LedId[] OverriddenLeds);
 
 internal sealed class LedOutput(
     IHardwareProvider hardware, Func<LedOutputSnapshot, Task>? publish = null) : IDisposable
 {
+    private static readonly LedId[] LedIds = [LedId.Led1, LedId.Led2, LedId.Led3];
     private readonly SemaphoreSlim writes = new(1, 1);
     private readonly Lock snapshotLock = new();
-    private readonly RgbColor[] colors = [RgbColor.Off, RgbColor.Off, RgbColor.Off];
+    private readonly RgbColor[] colors = new RgbColor[LedIds.Length];
+    private readonly RgbColor[] applicationColors = new RgbColor[LedIds.Length];
+    private readonly RgbColor?[] overrides = new RgbColor?[LedIds.Length];
     private long revision;
 
     public LedCommand[] GetSnapshot() => GetUpdate().Leds;
@@ -26,50 +29,89 @@ internal sealed class LedOutput(
     }
 
     private LedOutputSnapshot Snapshot() => new(revision,
-        [new(LedId.Led1, colors[0]), new(LedId.Led2, colors[1]), new(LedId.Led3, colors[2])]);
+        LedIds.Select(led => new LedCommand(led, colors[IndexOf(led)])).ToArray(),
+        LedIds.Where(led => overrides[IndexOf(led)].HasValue).ToArray());
 
-    public async ValueTask<LedWriteResult> SetAsync(LedCommand command, CancellationToken cancellationToken)
+    public ValueTask<LedWriteResult> SetAsync(LedCommand command, CancellationToken cancellationToken) =>
+        WriteAsync([command.Led], command.Color, diagnostic: false, cancellationToken);
+
+    public ValueTask<LedWriteResult> SetOverrideAsync(LedCommand command, CancellationToken cancellationToken) =>
+        WriteAsync([command.Led], command.Color, diagnostic: true, cancellationToken);
+
+    public ValueTask<LedWriteResult> OverrideAllOffAsync(CancellationToken cancellationToken) =>
+        WriteAsync(LedIds, RgbColor.Off, diagnostic: true, cancellationToken);
+
+    public ValueTask<LedWriteResult> ClearOverridesAsync(CancellationToken cancellationToken) =>
+        WriteAsync(LedIds, null, diagnostic: true, cancellationToken);
+
+    private async ValueTask<LedWriteResult> WriteAsync(
+        LedId[] leds, RgbColor? color, bool diagnostic, CancellationToken cancellationToken)
     {
-        if (command.Led is < LedId.Led1 or > LedId.Led3)
+        if (leds.Any(led => led is < LedId.Led1 or > LedId.Led3))
             return LedWriteResult.InvalidLed;
 
-        // Keep provider writes and application state commits in the same order.
         LedOutputSnapshot? update = null;
+        var result = LedWriteResult.Applied;
+        var changed = false;
         await writes.WaitAsync(cancellationToken);
         try
         {
-            if (!hardware.IsAvailable)
-                return LedWriteResult.Unavailable;
-
-            await hardware.SetLedAsync(command, cancellationToken);
-            lock (snapshotLock)
+            foreach (var led in leds)
             {
-                var index = (int)command.Led - (int)LedId.Led1;
-                if (colors[index] != command.Color)
+                var index = IndexOf(led);
+                if (!diagnostic)
                 {
-                    colors[index] = command.Color;
-                    revision++;
-                    if (publish is not null)
-                        update = Snapshot();
+                    applicationColors[index] = color.GetValueOrDefault();
+                    if (overrides[index].HasValue)
+                        continue;
+                }
+                else if (color is null && !overrides[index].HasValue)
+                {
+                    continue;
+                }
+
+                if (!hardware.IsAvailable)
+                {
+                    result = LedWriteResult.Unavailable;
+                    break;
+                }
+
+                var effective = color ?? applicationColors[index];
+                // Once a diagnostic command starts, finish it even if the HTTP client disconnects.
+                await hardware.SetLedAsync(new LedCommand(led, effective),
+                    diagnostic ? CancellationToken.None : cancellationToken);
+                lock (snapshotLock)
+                {
+                    if (colors[index] != effective || (diagnostic && overrides[index] != color))
+                    {
+                        colors[index] = effective;
+                        if (diagnostic)
+                            overrides[index] = color;
+                        revision++;
+                        changed = true;
+                    }
                 }
             }
         }
         catch (InvalidOperationException) when (!hardware.IsAvailable)
         {
-            // Hardware can disconnect between the availability check and the write.
-            return LedWriteResult.Unavailable;
+            result = LedWriteResult.Unavailable;
         }
         finally
         {
+            if (changed && publish is not null)
+                update = GetUpdate();
             writes.Release();
         }
 
-        // Each message contains the full state so clients can discard older revisions.
+        // A complete snapshot also reports any writes applied before a mid-command disconnect.
         if (update is not null && publish is not null)
             await publish(update);
 
-        return LedWriteResult.Applied;
+        return result;
     }
+
+    private static int IndexOf(LedId led) => (int)led - (int)LedId.Led1;
 
     public void Dispose() => writes.Dispose();
 }

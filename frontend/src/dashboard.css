@@ -87,14 +87,30 @@ body {
 }
 
 .simulator__led {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 0.125rem 0.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   min-inline-size: 12rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid #475777;
   border-radius: 0.625rem;
+}
+
+.simulator__led-state {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.125rem 0.625rem;
+}
+
+.simulator__led input[type="color"] {
+  inline-size: 3rem;
+  block-size: 3rem;
+  cursor: pointer;
+}
+
+.simulator__led-actions {
+  margin-block-start: 0.5rem;
 }
 
 .simulator__swatch {

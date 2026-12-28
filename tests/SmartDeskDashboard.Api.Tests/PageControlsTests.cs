@@ -87,7 +87,7 @@ public class PageControlsTests
         Assert.Equal(playback.Track, (await ReadPlayback()).Track);
         playback = await ReadPlayback();
 
-        await PressButton(ButtonId.Button3);
+        await PressButton(ButtonId.Button2);
         var productivity = await ReadDashboard();
         Assert.Equal("productivity", productivity.ActivePageId);
         await AssertMappings("Add one minute", "Subtract one minute", "Start / pause / resume");
@@ -115,7 +115,7 @@ public class PageControlsTests
         Assert.Equal(FocusTimerStatus.Running, resumed.Status);
         Assert.Equal(running.SessionId, resumed.SessionId);
         Assert.Equal(playback, await ReadPlayback());
-        await PressButton(ButtonId.Button2);
+        await PressButton(ButtonId.Button3);
         Assert.Equal("spotify", (await ReadDashboard()).ActivePageId);
         await PressButton(ButtonId.Button1);
         Assert.Equal("home", (await ReadDashboard()).ActivePageId);
@@ -130,7 +130,7 @@ public class PageControlsTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
             var mappings = await response.Content.ReadFromJsonAsync<JsonElement>(token);
-            Assert.Equal(new[] { "Home", "Previous", "Next" }.Concat(contextual),
+            Assert.Equal(new[] { "Home", "Next", "Previous" }.Concat(contextual),
                 mappings.EnumerateArray().Select(mapping => mapping.GetProperty("action").GetString()));
         }
 

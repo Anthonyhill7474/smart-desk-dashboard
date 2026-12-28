@@ -39,7 +39,7 @@ public class SimulatorInputTests
         using var duplicate = await client.PutAsJsonAsync(AvailabilityPath, new { isAvailable = false }, token);
         Assert.Equal(HttpStatusCode.NoContent, duplicate.StatusCode);
 
-        using var offlineButton = await client.PostAsJsonAsync(ButtonPath, new { button = 3, edge = "Pressed" }, token);
+        using var offlineButton = await client.PostAsJsonAsync(ButtonPath, new { button = 2, edge = "Pressed" }, token);
         using var offlineEncoder = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, offlineButton.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, offlineEncoder.StatusCode);
@@ -51,11 +51,11 @@ public class SimulatorInputTests
         using var reconnect = await client.PutAsJsonAsync(AvailabilityPath, new { isAvailable = true }, token);
         Assert.Equal(HttpStatusCode.NoContent, reconnect.StatusCode);
         Assert.Equal(new HardwareAvailabilityChanged(true), await dispatched.Reader.ReadAsync(token));
-        using var onlineButton = await client.PostAsJsonAsync(ButtonPath, new { button = 3, edge = "Pressed" }, token);
+        using var onlineButton = await client.PostAsJsonAsync(ButtonPath, new { button = 2, edge = "Pressed" }, token);
         using var onlineEncoder = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
         Assert.Equal(HttpStatusCode.NoContent, onlineButton.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, onlineEncoder.StatusCode);
-        Assert.Equal(new ButtonEvent(ButtonId.Button3, InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
         Assert.Equal(new EncoderButtonEvent(InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
         Assert.Equal(new EncoderButtonEvent(InputEdge.Released), await dispatched.Reader.ReadAsync(token));
         Assert.Equal(new DashboardSnapshot("device-settings", true, 5),

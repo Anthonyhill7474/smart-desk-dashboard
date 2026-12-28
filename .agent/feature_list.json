@@ -170,7 +170,7 @@
       "F012"
     ],
     "acceptanceCriteria": [
-      "An integration test starting on a non-Home page verifies that button 1 opens Home and buttons 2 and 3 select previous and next pages.",
+      "An integration test starting on a non-Home page verifies that button 1 opens Home, button 2 selects the next page, and button 3 selects the previous page.",
       "A matching release does not repeat a navigation action.",
       "Global mappings apply across all four registered pages and can be queried by the diagnostics view."
     ],
@@ -260,7 +260,7 @@
     "acceptanceCriteria": [
       "A test drives three distinct output values through the application and the simulator shows each matching colour and subsequent off state without refresh.",
       "After reconnect the indicators show the current output snapshot, including changes made while disconnected.",
-      "RGB indicators and simulator-specific diagnostics are absent in Production."
+      "The Development simulator can set each LED, turn one or all LEDs off, and restore application lighting through shared backend output. Indicators, diagnostics controls and associated routes are absent in Production."
     ],
     "status": "complete"
   },
@@ -379,7 +379,7 @@
     "acceptanceCriteria": [
       "Tests verify the documented RGB indications for running, paused and completed states and the clearing of the timer indication on reset.",
       "The simulator shows changes caused by timer actions through the same LED output contract used by providers.",
-      "Tests verify the documented precedence on device unavailability and the intended timer indication after recovery."
+      "Tests verify device unavailability precedence and recovery, and that the latest timer indication takes effect when diagnostic overrides are cleared."
     ],
     "status": "complete"
   },

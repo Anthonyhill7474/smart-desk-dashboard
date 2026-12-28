@@ -245,7 +245,7 @@
       "An invalid LED ID or RGB value is rejected without changing output, and the simulator exposes the resulting state from the shared output path.",
       "A write while hardware is unavailable leaves the dashboard running and reports that the output could not be applied."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F019",

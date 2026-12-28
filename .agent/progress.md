@@ -463,3 +463,36 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F018, Implement application RGB output state
+
+- Confirmed F011 and its transitive prerequisites F010, F002 and F001 are complete. Added a shared backend LED service that uses the existing hardware interface. The three LEDs start off, and writes are serialised so the snapshot follows the provider's successful writes in order. The snapshot retains the last applied colour during unavailability. Added Development simulator routes to read the snapshot and set one LED through the same service. No packages or configuration settings were added. F019 owns the browser indicators and live updates.
+- Changed `backend/LedOutput.cs`, `backend/Hardware/IHardwareProvider.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/LedOutputTests.cs`, `tests/SmartDeskDashboard.Api.Tests/SimulatorLedTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests and reported NU1900 for unreachable NuGet advisory data. VSTest aborted before executing tests because its communications socket could not bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which also failed to bind with permission denied. `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` independently confirmed the loopback restriction.
+- From `frontend/`, `npm run build && npm test` passed, including all 17 frontend tests. `git diff --check` passed. The browser end-to-end suite is scheduled for F032. No physical hardware verification was needed or performed.
+- Both compiled LED unit tests passed when invoked directly. A second check executed the actual request pipeline, JSON binding, shared service and simulated provider in process without opening a socket. It verified valid and invalid writes, the snapshot including the off value, hardware unavailability, continued navigation and health, and both configurations where the simulator routes are disabled. The following commands used temporary sources outside the repository, with `F018Probe.cs` using an explicit alias for the backend entry point after the first compile encountered a type name conflict.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f018.ujztGL
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R backend/bin/Debug/net10.0/. "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.dll" -reference:Api="$probe_dir/SmartDeskDashboard.Api.dll" -out:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" "$probe_dir/F018Probe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.deps.json" "$probe_dir/SmartDeskDashboard.Api.Tests.dll"
+  mkdir "$probe_dir/unit"
+  cp -R "$test_dir/." "$probe_dir/unit/"
+  dotnet "$compiler" -nologo -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/unit/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/unit/RunLedTests.dll" "$probe_dir/unit/RunLedTests.cs"
+  dotnet exec --runtimeconfig "$probe_dir/unit/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/unit/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/unit/RunLedTests.dll"
+  ```
+
+- Criterion 1 passed when the compiled unit tests verified three distinct colours and independent colour and off writes in both the service and simulated provider. Criterion 2 passed in process when invalid IDs and RGB payloads returned HTTP 400 and preserved the snapshot. A direct application write also appeared in the simulator snapshot. Criterion 3 passed in process when a write after disconnection returned HTTP 503 with an explanatory problem response, preserved the snapshot, and left health and touch navigation available.
+- Status is **ready**. The harness should run VSTest including the socket-based simulator integration tests, then verify Development startup and the live HTTP health response. No implementation blockers remain.
+
+### Independent verification: F018
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpxip4fztb`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

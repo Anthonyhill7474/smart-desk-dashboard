@@ -105,6 +105,24 @@ containing one case-sensitive action, for example `{"action":"Clockwise"}`.
 queues the press and release together in that order. The route uses the
 same HTTP 204, 400, 503, and 404 responses as the button injection route.
 
+### RGB output
+
+Dashboard modules use the shared backend `LedOutput` service to send
+commands through `IHardwareProvider`. Each LED starts off. The service
+keeps the last successfully applied colour for each LED in memory, even
+when the hardware becomes unavailable.
+
+In Development with the simulated provider, `GET /api/simulator/leds`
+returns the shared output as an array ordered by LED ID. An entry looks like
+`{"led":1,"color":{"red":255,"green":64,"blue":0}}`. Use
+`PUT /api/simulator/leds/1` with `{"red":255,"green":64,"blue":0}`
+to set LED 1 through the same service. Set all three channels to zero to
+turn that LED off. Each channel must be a JSON integer from 0 to 255.
+Writes return HTTP 204 on success, HTTP 400 for an invalid LED ID or colour,
+and HTTP 503 if the hardware cannot apply the output. A rejected write
+leaves the snapshot intact. Both routes return HTTP 404 when the simulator
+is disabled.
+
 ### Hardware event processing
 
 The backend starts the event consumer after initialising the provider and

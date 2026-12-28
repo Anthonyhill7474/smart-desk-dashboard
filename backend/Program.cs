@@ -19,6 +19,7 @@ internal partial class Program
         builder.Services.AddSingleton<GlobalNavigationControls>();
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
+        builder.Services.AddSingleton<LedOutput>();
         builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
@@ -85,6 +86,12 @@ internal partial class Program
             });
             app.MapPost("/api/simulator/buttons", InjectButton);
             app.MapPost("/api/simulator/encoder", InjectEncoder);
+            app.MapGet("/api/simulator/leds", (LedOutput output, HttpContext context) =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return output.GetSnapshot();
+            });
+            app.MapPut("/api/simulator/leds/{led}", SetSimulatorLed);
         }
 
         return app;
@@ -128,6 +135,26 @@ internal partial class Program
         accepted
             ? Results.NoContent()
             : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Simulator could not accept input");
+
+    private static async Task<IResult> SetSimulatorLed(
+        int led, LedColorInput input, LedOutput output, CancellationToken cancellationToken)
+    {
+        if (input.Red is not byte red || input.Green is not byte green || input.Blue is not byte blue)
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "All three RGB channels are required");
+
+        return await output.SetAsync(new LedCommand((LedId)led, new RgbColor(red, green, blue)), cancellationToken) switch
+        {
+            LedWriteResult.Applied => Results.NoContent(),
+            LedWriteResult.InvalidLed => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown LED ID"),
+            _ => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "LED output could not be applied")
+        };
+    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record LedColorInput(
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] byte? Red,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] byte? Green,
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] byte? Blue);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record EncoderInput(string? Action);

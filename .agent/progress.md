@@ -1148,3 +1148,12 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - Updated `tests/browser/dashboard_scenarios.py` to assert Productivity and live hardware availability before tapping Home. Retained the Home health and task summary assertions, the open and completed task checks, and the control layout checks. Application code and feature status stayed as they were. This entry records the change in `.agent/progress.md`.
 - With loopback access, `npm run test:e2e` passed the full simulated browser suite, including the production frontend build and Production simulator and diagnostics gating. `npm test` passed 43 tests and subtests. `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` passed. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` passed 94 tests and reported NU1900 because the NuGet advisory endpoint was unavailable. `git diff --check` passed.
 - Independent F039 verification remains pending. Browser hardware checks used the simulator. Physical hardware and manual acceptance were outside this follow-up.
+
+### 2026-12-29 — Independent verification: F039
+
+- Result: **PASSED** at commit `b39400744912ddfddb95431cf9086e08698c2afe`. F039 was already marked complete; no feature status or application code changed.
+- Command: `.venv/bin/python scripts/verification.py --feature F039`.
+- Passed backend build, 94 backend tests, backend startup and `GET /api/health` (HTTP 200), frontend build, 43 frontend tests and subtests, and the full Playwright browser suite. The suite covered simulated controls, transport interruption and backend restart recovery, persistent tasks, timer reset, and Production simulator and diagnostics gating.
+- The backend test restore reported NU1900 because NuGet vulnerability data was unavailable. The frontend build reported existing SignalR package annotation warnings; all verification commands succeeded.
+- Hardware results used simulated or fault-injected providers. Physical hardware verification and manual owner acceptance were not performed.
+- Files changed in this follow-up: `.agent/progress.md` only. No unresolved software verification failures remain for F039.

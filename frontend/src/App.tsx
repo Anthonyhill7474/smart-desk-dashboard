@@ -7,6 +7,7 @@ import { subscribeDashboardUpdates } from './dashboardUpdates';
 import { HardwareSimulator } from './HardwareSimulator';
 import { SpotifyPage } from './SpotifyPage';
 import { ProductivityPage } from './ProductivityPage';
+import { DeviceSettingsPage } from './DeviceSettingsPage';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -92,9 +93,12 @@ export function App() {
           />
         ) : activePage?.id === 'spotify' ? <SpotifyPage refreshVersion={dashboard.refreshVersion} />
           : activePage?.id === 'productivity' ? <ProductivityPage refreshVersion={dashboard.refreshVersion} />
+          : activePage?.id === 'device-settings' ? (
+            <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} />
+          )
           : activePage && <h1>{activePage.label}</h1>}
         {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
-        {activePage?.id !== 'home' && dashboard.connection === 'connected' && (
+        {activePage?.id !== 'home' && activePage?.id !== 'device-settings' && dashboard.connection === 'connected' && (
           <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
         )}
       </DashboardShell>

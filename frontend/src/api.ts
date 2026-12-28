@@ -44,6 +44,21 @@ export async function getHealth(signal?: AbortSignal): Promise<{ status: 'health
 export type DashboardPage = { id: string; label: string };
 export type NavigationSnapshot = { activePageId: string; pages: DashboardPage[] };
 
+export type DeviceSettingsSnapshot = {
+  hardwareProvider: 'simulated' | 'unavailable';
+  isHardwareAvailable: boolean;
+};
+
+export async function getDeviceSettings(signal: AbortSignal): Promise<DeviceSettingsSnapshot> {
+  const body = await getJson('/api/settings', 'Device settings', { signal });
+  if (typeof body !== 'object' || body === null
+    || !('hardwareProvider' in body) || (body.hardwareProvider !== 'simulated' && body.hardwareProvider !== 'unavailable')
+    || !('isHardwareAvailable' in body) || typeof body.isHardwareAvailable !== 'boolean') {
+    throw new ApiError('invalid-response', 'The backend returned an invalid device settings response.');
+  }
+  return { hardwareProvider: body.hardwareProvider, isHardwareAvailable: body.isHardwareAvailable };
+}
+
 function isDashboardPage(page: unknown): page is DashboardPage {
   return typeof page === 'object' && page !== null
     && 'id' in page && typeof page.id === 'string'

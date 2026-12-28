@@ -573,6 +573,21 @@ The backend creates the directory on the first save. Run one backend instance
 per task directory, and use a separate directory for test data. Task API
 integration tests use temporary directories that they remove after each test.
 
+### Device Settings
+
+Open **Device Settings** to see the active hardware provider, connection
+state, and display timezone. The timezone comes from the browser, which
+also supplies the timezone for the Home clock.
+
+`GET /api/settings` returns only `hardwareProvider` (`simulated` or
+`unavailable`) and `isHardwareAvailable` (boolean), with
+`Cache-Control: no-store`. Provider selection uses the existing backend
+startup configuration. The settings route accepts only GET.
+
+With the simulator running, use **Disconnect simulated hardware** and
+**Reconnect simulated hardware** while the page is open. The connection
+state updates live and the provider remains **Simulated**.
+
 ### Frontend tests
 
 From `frontend/`, after `npm ci`, run:

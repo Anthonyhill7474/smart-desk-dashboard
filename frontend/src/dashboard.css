@@ -157,6 +157,22 @@ body {
   line-height: 1.15;
 }
 
+.device-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+  max-inline-size: 34rem;
+}
+
+.device-settings dt {
+  color: #b8c5df;
+}
+
+.device-settings dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .home {
   display: grid;
   gap: 1.5rem;

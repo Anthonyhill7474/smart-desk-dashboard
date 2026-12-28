@@ -70,6 +70,11 @@ internal partial class Program
                     .ExecuteAsync(context.HttpContext)));
 
         app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }));
+        app.MapGet("/api/settings", (IHardwareProvider hardware, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return new DeviceSettingsSnapshot(useSimulator ? "simulated" : "unavailable", hardware.IsAvailable);
+        });
         app.MapGet("/api/navigation", (DashboardNavigation navigation, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -127,6 +132,7 @@ internal partial class Program
     }
 
     private sealed record PageSelection(string? PageId);
+    private sealed record DeviceSettingsSnapshot(string HardwareProvider, bool IsHardwareAvailable);
 
     private static IResult InjectButton(ButtonInput input, IHardwareProvider hardware)
     {

@@ -802,3 +802,32 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F030, Expose device settings and status
+
+- Confirmed F015, F020 and all transitive dependencies are complete. Added a read-only Device Settings page and `GET /api/settings`. The endpoint returns a typed allowlist of the effective hardware provider and current availability. Provider selection continues to use trusted backend startup configuration. The page reports the browser timezone used by the Home clock, reads the initial hardware state over HTTP and follows the existing SignalR dashboard updates. No configuration or packages were added.
+- Changed `backend/Program.cs`, `frontend/src/App.tsx`, `frontend/src/DeviceSettingsPage.tsx`, `frontend/src/api.ts`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DeviceSettingsApiTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed all 33 tests and subtests. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests, reported NU1900 for the unreachable NuGet advisory feed and aborted before test execution because the sandbox denied VSTest's socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` reached Kestrel, where the sandbox denied the loopback bind.
+- A temporary runner executed the compiled F030 HTTP assertions through the ASP.NET request pipeline with hosted hardware services. Settings and health assertions passed for both Development provider cases and for Production. Commands from the repository root:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f030.Mtz3Er
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/DeviceSettingsProbe.dll" "$probe_dir/DeviceSettingsProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/DeviceSettingsProbe.dll"
+  ```
+
+- Criterion 1 passed in the API and React checks for simulated and unavailable hardware, connection state and the browser's effective timezone. Criterion 2 passed in the HTTP assertions for the exact field allowlist with synthetic unknown and sensitive configuration entries. Criterion 3 passed in the HTTP assertions for simulator disconnect and recovery, rejection of POST, PUT, PATCH and DELETE, and ignored query overrides. React tests verified live disconnect and recovery with the provider still shown as Simulated, and an unknown connection state during a dashboard WebSocket interruption.
+- Status is **ready**. The harness should run VSTest and the live Development startup and HTTP smoke checks with loopback access. Browser end-to-end infrastructure is scheduled for F032. Physical hardware verification was neither required nor performed.
+
+### Independent verification: F030
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmplt3n4h5i`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

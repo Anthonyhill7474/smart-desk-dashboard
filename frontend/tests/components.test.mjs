@@ -53,6 +53,8 @@ const initialPlayback = {
   track: trackWithArtwork, progressMs: 0, isPlaying: false, volume: 50, device: 'Demo Desk Speaker',
 };
 const tasksPath = '/api/tasks';
+const settingsPath = '/api/settings';
+const initialSettings = { hardwareProvider: 'simulated', isHardwareAvailable: true };
 const focusTimerPath = '/api/focus-timer';
 const initialTimer = { sessionId: 0, status: 'Idle', durationSeconds: 1500, remainingMs: 1_500_000 };
 
@@ -113,6 +115,7 @@ test('DashboardShell puts navigation beside a focusable page region in the devel
 test('App starts on Home and opens all four slots with the navigation buttons', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
@@ -171,6 +174,7 @@ test('Home shows live hardware availability and opens each module by touch while
   const selections = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
@@ -207,6 +211,48 @@ test('Home shows live hardware availability and opens each module by touch while
     await act(() => socket.receive(dashboardUpdate('home', false, ++revision)));
   }
   assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings']);
+});
+
+test('Device Settings shows the display timezone and follows simulated hardware availability', async (t) => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
+    assert.equal(url, '/api/navigation');
+    return navigationResponse('device-settings');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const [socket] = DashboardSocket.instances;
+  const values = () => Array.from(container.querySelectorAll('main dd'), node => node.textContent);
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  assert.deepEqual(values(), ['Simulated', 'Connected', zone]);
+
+  await act(() => {
+    socket.onopen();
+    socket.receive({}, dashboardUpdate('device-settings', true, 0));
+  });
+  await act(() => socket.receive(dashboardUpdate('device-settings', false, 1)));
+  assert.deepEqual(values(), ['Simulated', 'Disconnected', zone]);
+  await act(() => socket.receive(dashboardUpdate('device-settings', true, 2)));
+  assert.deepEqual(values(), ['Simulated', 'Connected', zone]);
+  await act(() => socket.onclose());
+  assert.deepEqual(values(), ['Simulated', 'Unknown', zone]);
+});
+
+test('Device Settings can retry an invalid response and shows unavailable hardware', async (t) => {
+  let attempts = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, settingsPath);
+    return Response.json(++attempts === 1
+      ? { hardwareProvider: 'unsupported', isHardwareAvailable: false }
+      : { hardwareProvider: 'unavailable', isHardwareAvailable: false });
+  });
+  const { DeviceSettingsPage } = await vite.ssrLoadModule('/src/DeviceSettingsPage.tsx');
+  const container = await render(t, () => createElement(DeviceSettingsPage, { connection: 'connecting' }));
+  assert.match(container.textContent, /Device settings unavailable/);
+  await act(() => container.querySelector('button').click());
+  const values = Array.from(container.querySelectorAll('dd'), node => node.textContent);
+  assert.deepEqual(values, ['Unavailable', 'Disconnected', Intl.DateTimeFormat().resolvedOptions().timeZone]);
 });
 
 test('Spotify renders playback and updates it through the touch controls', async (t) => {
@@ -398,6 +444,7 @@ test('Productivity reloads elapsed time and persistent completion after navigati
   let reads = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
     if (url === '/api/navigation') {
       return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity');
     }
@@ -582,6 +629,7 @@ test('App follows the backend snapshot before and after a selection request', as
   const selection = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
     return options.method === 'PUT' ? selection.promise : navigationResponse('device-settings');
@@ -626,6 +674,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const delayedTouch = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
@@ -684,7 +733,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
   await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
   assert.equal(active(), 'Device Settings');
-  assert.deepEqual(status(), ['Hardware: available']);
+  assert.deepEqual(status(), ['Connected']);
 
   await act(() => t.mock.timers.tick(15_000));
   assert.equal(first.sent.length, 1);

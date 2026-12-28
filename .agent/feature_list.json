@@ -425,7 +425,7 @@
       "An API test verifies the settings response uses an explicit allowlist and excludes unknown or sensitive configuration values.",
       "The page reflects simulated disconnect and recovery, and API tests confirm provider selection cannot be changed through the settings API."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F031",

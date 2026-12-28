@@ -1,7 +1,6 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.SignalR;
 using SmartDeskDashboard.Api;
 using SmartDeskDashboard.Api.Hardware;
 
@@ -9,7 +8,8 @@ await Program.BuildApplication(args).RunAsync();
 
 internal partial class Program
 {
-    internal static WebApplication BuildApplication(string[] args, IHardwareProvider? hardwareProvider = null)
+    internal static WebApplication BuildApplication(string[] args, IHardwareProvider? hardwareProvider = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -22,6 +22,7 @@ internal partial class Program
         builder.Services.AddSingleton<PageControls>();
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<DashboardUpdates>());
         builder.Services.AddSingleton(_ => MockPlayback.CreateDefault(TimeProvider.System));
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
         var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ??
@@ -50,12 +51,11 @@ internal partial class Program
             if (!useSimulator)
                 return new LedOutput(hardware.TrySetLedAsync);
 
-            var clients = services.GetRequiredService<IHubContext<SimulatorLedHub>>().Clients;
-            return new LedOutput(hardware.TrySetLedAsync, snapshot =>
-                clients.All.SendAsync(SimulatorLedHub.SnapshotMessage, snapshot));
+            return new LedOutput(hardware.TrySetLedAsync, services.GetRequiredService<DashboardUpdates>().QueueLedSnapshot);
         });
         builder.Services.AddHostedService<FocusTimerLighting>();
 
+        configureServices?.Invoke(builder.Services);
         var app = builder.Build();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
@@ -81,14 +81,14 @@ internal partial class Program
             context.Response.Headers.CacheControl = "no-store";
             return navigation.GetSnapshot();
         });
-        app.MapPut("/api/navigation", async (PageSelection selection, DashboardState state, DashboardUpdates updates) =>
+        app.MapPut("/api/navigation", (PageSelection selection, DashboardState state, DashboardUpdates updates) =>
         {
             var (navigation, update) = state.SelectPage(selection.PageId);
             if (navigation is null)
                 return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown page ID");
 
             if (update is not null)
-                await updates.PublishStateAsync(update, app.Lifetime.ApplicationStopping);
+                updates.QueueState();
 
             return Results.Ok(navigation);
         });

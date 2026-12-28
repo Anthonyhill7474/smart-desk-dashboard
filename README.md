@@ -76,8 +76,9 @@ backend selects the provider at startup from its configuration.
 Production, and Development with a missing or unrecognised setting, use
 an unavailable provider. The dashboard can start without GPIO or I2C, and
 `GET /api/health` continues to report backend liveness. The simulator
-publishes input and availability events in order. If its queue fills,
-it rejects new input until the consumer catches up.
+publishes input and availability events in order. Input and availability
+changes share 128 pending slots, with one additional slot reserved for a
+disconnect. An event already being dispatched is outside that queue.
 
 ### Hardware simulator controls
 
@@ -91,8 +92,10 @@ through the existing dashboard connection.
 simulation. Send `POST /api/simulator/buttons` with a JSON body such as
 `{"button":3,"edge":"Pressed"}`. Button IDs are integers 1 through 5 and the
 case-sensitive edges are `Pressed` and `Released`. Each accepted edge returns
-HTTP 204. Invalid input returns HTTP 400. A provider that cannot accept input
-returns HTTP 503. Both routes return HTTP 404 unless the host runs in
+HTTP 204. Invalid input returns HTTP 400. A full queue or disconnected
+provider returns HTTP 503 Problem Details with the title “Simulator could
+not accept input”. A rejected input is never queued. Retry a rejected
+action once capacity or connectivity returns. Both routes return HTTP 404 unless the host runs in
 Development with the simulated provider selected. The panel requires Vite's
 development server and a successful capability check when the page loads.
 
@@ -100,8 +103,10 @@ Use **Rotate clockwise**, **Rotate counter-clockwise**, or **Press encoder**
 in the same panel. Send `POST /api/simulator/encoder` with a JSON body
 containing one case-sensitive action, for example `{"action":"Clockwise"}`.
 `Clockwise` and `CounterClockwise` each emit one rotation event. `Click`
-queues the press and release together in that order. The route uses the
-same HTTP 204, 400, 503, and 404 responses as the button injection route.
+queues the press and release together in that order and requires two free
+slots. The route uses the same HTTP 204, 400, 503, and 404 responses as the
+button injection route. Each accepted button edge and encoder detent is
+dispatched once in FIFO order, including consecutive encoder detents.
 
 The panel shows the active dashboard page, its effective control mappings,
 and the recent logical events with the newest first. The mappings update
@@ -167,7 +172,9 @@ exist only in Development with the simulated provider.
 The backend starts the event consumer after initialising the provider and
 stops it before disposing the provider. The consumer forwards each event
 unchanged and in provider order to the application dispatcher. The dispatcher
-applies global navigation before notifying event subscribers.
+applies global navigation before notifying event subscribers. Real-time
+delivery runs in the background so hardware dispatch and touch REST actions
+can proceed while a client is slow or disconnected.
 
 In Development, the dispatcher keeps the latest 100 events in memory by
 default, including availability changes. Set `Hardware__EventHistoryCapacity`
@@ -211,8 +218,10 @@ part of the ASP.NET Core shared framework.
   The hub sends a snapshot on connection and broadcasts another when the page
   changes through touch or hardware, or when the provider reports a change in
   availability. A mapped page input advances both revisions and broadcasts
-  another snapshot. The browser uses `controlRevision` to refresh the active
-  Spotify or Productivity page from its API.
+  another snapshot. When delivery falls behind, the broadcaster keeps a single
+  pending refresh and reads the latest state when it can send again. The browser
+  uses `controlRevision` to refresh the active Spotify or Productivity page
+  from its API.
 - `GET /api/dashboard/state` returns the same snapshot with `Cache-Control:
   no-store`. The revision increases with state changes during each backend run
   and resets on restart. The server sends current state on connect without
@@ -220,11 +229,13 @@ part of the ASP.NET Core shared framework.
 - In Development, connect to `/api/diagnostics/hardware-events`. This hub sends
   a `DashboardState` snapshot on connection, then ordered `HardwareEvent`
   messages with two fields, `hardwareEvent` and `dashboard`. The `dashboard`
-  field is the state captured after processing that event. It also sends a
-  `HardwareHistory` message on each connection and when retained history
-  changes. This message contains a `revision` and an `events` array with
-  the same event shape as `hardwareEvent`. Revisions track retained history
-  updates within a backend run. With history disabled, the snapshot is
+  field is the state captured after processing that event. The live delivery
+  queue keeps up to 128 pending notifications and drops the oldest notification
+  when full. The hub sends the current bounded `HardwareHistory` on connection
+  and during live delivery, where intermediate revisions can be skipped. This
+  message contains a `revision` and an `events` array with the same event shape
+  as `hardwareEvent`. Revisions track retained history updates within a backend
+  run. With history disabled, the snapshot is
   empty. The route and its negotiation endpoint return HTTP 404 outside
   Development.
 

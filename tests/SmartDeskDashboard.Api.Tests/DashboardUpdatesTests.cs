@@ -3,8 +3,11 @@ using System.Net.Http.Json;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using SmartDeskDashboard.Api.Hardware;
+using SmartDeskDashboard.Api;
 using Xunit;
 
 namespace SmartDeskDashboard.Api.Tests;
@@ -14,6 +17,182 @@ public class DashboardUpdatesTests
     private const string DashboardHubPath = "/api/dashboard/updates";
     private const string DiagnosticsHubPath = "/api/diagnostics/hardware-events";
     private const string LedHubPath = "/api/simulator/leds/updates";
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaturatedSimulatorDispatchesAcceptedInputsOnceAndReconnectsWithBoundedHistory(bool encoder)
+    {
+        const int capacity = 128;
+        const int historyCapacity = 5;
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--Hardware:EventHistoryCapacity",
+                historyCapacity.ToString(), "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        using var releaseDispatch = new ManualResetEventSlim();
+        var dispatchPaused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dispatched = Channel.CreateUnbounded<(HardwareEvent Input, int Volume)>();
+        var marker = new ButtonEvent(ButtonId.Button1, InputEdge.Released);
+        var playback = app.Services.GetRequiredService<MockPlayback>();
+        var dispatcher = app.Services.GetRequiredService<HardwareEventDispatcher>();
+        dispatcher.EventDispatched += input =>
+        {
+            if (input == marker)
+            {
+                dispatchPaused.TrySetResult();
+                releaseDispatch.Wait(token);
+            }
+
+            dispatched.Writer.TryWrite((input, playback.GetSnapshot().Volume));
+        };
+
+        await app.StartAsync(token);
+        using var client = CreateClient(Assert.Single(app.Urls));
+        using var selection = await client.PutAsJsonAsync("/api/navigation", new { pageId = "spotify" }, token);
+        Assert.Equal(HttpStatusCode.OK, selection.StatusCode);
+
+        using (var diagnostics = new SignalRConnection())
+        {
+            await diagnostics.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token);
+            await diagnostics.ReadUpdateAsync("HardwareHistory", token);
+        }
+
+        Assert.Equal(new HardwareAvailabilityChanged(true), (await dispatched.Reader.ReadAsync(token)).Input);
+        var expected = new List<HardwareEvent>();
+        try
+        {
+            using var start = await client.PostAsJsonAsync("/api/simulator/buttons",
+                new { button = 1, edge = "Released" }, token);
+            Assert.Equal(HttpStatusCode.NoContent, start.StatusCode);
+            await dispatchPaused.Task.WaitAsync(token);
+
+            for (var index = 0; index < capacity; index++)
+            {
+                var direction = index % 2 == 0 ? EncoderDirection.Clockwise : EncoderDirection.CounterClockwise;
+                var button = index % 4 < 2 ? ButtonId.Button4 : ButtonId.Button5;
+                var edge = index % 2 == 0 ? InputEdge.Pressed : InputEdge.Released;
+                using var response = encoder
+                    ? await client.PostAsJsonAsync("/api/simulator/encoder", new { action = direction.ToString() }, token)
+                    : await client.PostAsJsonAsync("/api/simulator/buttons",
+                        new { button = (int)button, edge = edge.ToString() }, token);
+                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                expected.Add(encoder ? new EncoderRotationEvent(direction) : new ButtonEvent(button, edge));
+            }
+
+            using var rejection = encoder
+                ? await client.PostAsJsonAsync("/api/simulator/encoder", new { action = "Clockwise" }, token)
+                : await client.PostAsJsonAsync("/api/simulator/buttons", new { button = 1, edge = "Pressed" }, token);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, rejection.StatusCode);
+            Assert.Equal("application/problem+json", rejection.Content.Headers.ContentType?.MediaType);
+            var problem = await rejection.Content.ReadFromJsonAsync<JsonElement>(token);
+            Assert.Equal("Simulator could not accept input", problem.GetProperty("title").GetString());
+
+            // The disconnect still fits after all shared slots have been claimed.
+            using var disconnected = await client.PutAsJsonAsync("/api/simulator/availability", new { isAvailable = false }, token);
+            Assert.Equal(HttpStatusCode.NoContent, disconnected.StatusCode);
+            using var premature = await client.PutAsJsonAsync("/api/simulator/availability", new { isAvailable = true }, token);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, premature.StatusCode);
+        }
+        finally
+        {
+            releaseDispatch.Set();
+        }
+
+        Assert.Equal(marker, (await dispatched.Reader.ReadAsync(token)).Input);
+        foreach (var input in expected)
+        {
+            var applied = await dispatched.Reader.ReadAsync(token);
+            Assert.Equal(input, applied.Input);
+            if (input is EncoderRotationEvent rotation)
+                Assert.Equal(rotation.Direction == EncoderDirection.Clockwise ? 55 : 50, applied.Volume);
+        }
+
+        Assert.Equal(new HardwareAvailabilityChanged(false), (await dispatched.Reader.ReadAsync(token)).Input);
+        using var recovered = await client.PutAsJsonAsync("/api/simulator/availability", new { isAvailable = true }, token);
+        Assert.Equal(HttpStatusCode.NoContent, recovered.StatusCode);
+        Assert.Equal(new HardwareAvailabilityChanged(true), (await dispatched.Reader.ReadAsync(token)).Input);
+
+        var state = app.Services.GetRequiredService<DashboardState>();
+        var current = state.GetSnapshot();
+        Assert.Equal("spotify", current.ActivePageId);
+        Assert.True(current.IsHardwareAvailable);
+        Assert.Equal(encoder ? capacity : capacity / 2, current.ControlRevision);
+        var history = state.GetHardwareHistory();
+        Assert.Equal(capacity + 4, history.Revision);
+        Assert.Equal(expected.TakeLast(historyCapacity - 2).Concat(
+            [new HardwareAvailabilityChanged(false), new HardwareAvailabilityChanged(true)]), history.Events);
+
+        using var reconnected = new SignalRConnection();
+        await reconnected.ConnectAsync(client.BaseAddress!, DashboardHubPath, token);
+        var restored = await reconnected.ReadUpdateAsync("DashboardState", token,
+            snapshot => snapshot.GetProperty("revision").GetInt64() >= current.Revision);
+        Assert.Equal(current, restored.Deserialize<DashboardSnapshot>(JsonSerializerOptions.Web));
+        using var diagnosticsReconnected = new SignalRConnection();
+        await diagnosticsReconnected.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token);
+        var restoredHistory = await diagnosticsReconnected.ReadUpdateAsync("HardwareHistory", token,
+            update => update.GetProperty("revision").GetInt64() >= history.Revision);
+        Assert.Equal(history.Revision, restoredHistory.GetProperty("revision").GetInt64());
+        Assert.Equal(historyCapacity, restoredHistory.GetProperty("events").GetArrayLength());
+        Assert.Equal(current, state.GetSnapshot());
+        Assert.Equal(50, playback.GetSnapshot().Volume);
+        Assert.False(dispatched.Reader.TryRead(out _));
+        await app.StopAsync(token);
+    }
+
+    [Fact]
+    public async Task StalledBroadcastsAllowHardwareDispatchAndRestAndDeliverLatestSnapshotAfterRecovery()
+    {
+        var dashboardSend = new StalledHub<DashboardHub>();
+        var ledSend = new StalledHub<SimulatorLedHub>();
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"],
+            configureServices: services =>
+            {
+                services.AddSingleton<IHubContext<DashboardHub>>(dashboardSend);
+                services.AddSingleton<IHubContext<SimulatorLedHub>>(ledSend);
+            });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(Assert.Single(app.Urls));
+        using var diagnostics = new SignalRConnection();
+        await diagnostics.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token);
+
+        var first = Assert.IsType<DashboardSnapshot>(await dashboardSend.Started.Reader.ReadAsync(token));
+        Assert.Equal("home", first.ActivePageId);
+        Assert.True(first.IsHardwareAvailable);
+
+        var simulator = Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
+        Assert.True(simulator.TryPublishInput(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed)));
+        await diagnostics.ReadUpdateAsync("HardwareEvent", token,
+            update => update.GetProperty("dashboard").GetProperty("activePageId").GetString() == "spotify");
+
+        using var selection = await client.PutAsJsonAsync("/api/navigation", new { pageId = "productivity" }, token);
+        Assert.Equal(HttpStatusCode.OK, selection.StatusCode);
+        using var timer = await client.PostAsync("/api/focus-timer/start", null, token);
+        Assert.Equal(HttpStatusCode.OK, timer.StatusCode);
+        var initialLeds = Assert.IsType<LedOutputSnapshot>(await ledSend.Started.Reader.ReadAsync(token));
+        Assert.Equal(new RgbColor(0, 96, 255), initialLeds.Leds[2].Color);
+        using var overrideLed = await client.PutAsJsonAsync("/api/simulator/leds/1", new { red = 50, green = 0, blue = 0 }, token);
+        Assert.Equal(HttpStatusCode.NoContent, overrideLed.StatusCode);
+        Assert.True(simulator.TryPublishInput(new EncoderButtonEvent(InputEdge.Pressed)));
+        await diagnostics.ReadUpdateAsync("HardwareEvent", token,
+            update => update.GetProperty("hardwareEvent").GetProperty("kind").GetString() == "encoderButton");
+
+        var state = app.Services.GetRequiredService<DashboardState>().GetSnapshot();
+        Assert.Equal("productivity", state.ActivePageId);
+        Assert.Equal(1, state.ControlRevision);
+        Assert.False(dashboardSend.Started.Reader.TryRead(out _));
+        Assert.False(ledSend.Started.Reader.TryRead(out _));
+
+        dashboardSend.Release.TrySetResult();
+        ledSend.Release.TrySetResult();
+        Assert.Equal(state, await dashboardSend.Started.Reader.ReadAsync(token));
+        var output = Assert.IsType<LedOutputSnapshot>(await ledSend.Started.Reader.ReadAsync(token));
+        Assert.Equal(new RgbColor(50, 0, 0), output.Leds[0].Color);
+        await app.StopAsync(token);
+    }
 
     [Fact]
     public async Task HardwareHistoryStreamsBoundedSnapshotsAndResynchronisesOnReconnect()
@@ -230,7 +409,8 @@ public class DashboardUpdatesTests
 
         async Task AssertSnapshot(SignalRConnection connection)
         {
-            var snapshot = await connection.ReadUpdateAsync("LedOutput", token);
+            var snapshot = await connection.ReadUpdateAsync("LedOutput", token,
+                update => update.GetProperty("revision").GetInt64() >= revision);
             Assert.Equal(revision, snapshot.GetProperty("revision").GetInt64());
             Assert.Equal(expected, snapshot.GetProperty("leds").Deserialize<LedCommand[]>(JsonSerializerOptions.Web));
         }
@@ -276,6 +456,31 @@ public class DashboardUpdatesTests
 
     private static HttpClient CreateClient(string address) =>
         new(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(address) };
+
+    private sealed class StalledHub<THub> : IHubContext<THub>, IHubClients, IClientProxy where THub : Hub
+    {
+        public Channel<object?> Started { get; } = Channel.CreateUnbounded<object?>();
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        IHubClients IHubContext<THub>.Clients => this;
+        public IClientProxy All => this;
+
+        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken)
+        {
+            Started.Writer.TryWrite(Assert.Single(args));
+            return Release.Task.WaitAsync(cancellationToken);
+        }
+
+        IGroupManager IHubContext<THub>.Groups => throw new NotSupportedException();
+        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => throw new NotSupportedException();
+        public IClientProxy Client(string connectionId) => throw new NotSupportedException();
+        public IClientProxy Clients(IReadOnlyList<string> connectionIds) => throw new NotSupportedException();
+        public IClientProxy Group(string groupName) => throw new NotSupportedException();
+        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => throw new NotSupportedException();
+        public IClientProxy Groups(IReadOnlyList<string> groupNames) => throw new NotSupportedException();
+        public IClientProxy User(string userId) => throw new NotSupportedException();
+        public IClientProxy Users(IReadOnlyList<string> userIds) => throw new NotSupportedException();
+    }
 
     // Use the SignalR JSON handshake and invocation frames over WebSockets without a client package.
     private sealed class SignalRConnection : IDisposable

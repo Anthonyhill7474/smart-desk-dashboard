@@ -994,3 +994,21 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - Passed: `npm run build`
 - Passed: `npm test`
 - Passed: `npm run test:e2e`
+
+### 2026-12-29 — F036, Define bounded hardware event overload behavior
+
+- Confirmed all five direct dependencies and all 22 transitive and direct prerequisites are complete. Retained the simulator's 128 shared pending slots, one disconnect-only slot, FIFO dispatch and HTTP 503 Problem Details for rejected input. Encoder clicks still require two free slots. Moved SignalR delivery off the hardware and REST paths using separate hosted delivery loops. Dashboard and LED delivery each keep one pending latest update. Development diagnostic delivery keeps up to 128 pending notifications and drops the oldest notification on overflow. Each loop can also have an item in flight. The dispatcher remains the source of retained history and reconnect uses current snapshots. No dependencies or configuration settings were added.
+- Changed `backend/DashboardUpdates.cs`, `backend/Hardware/SimulatedHardwareProvider.cs`, `backend/HardwareEventConsumer.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `README.md`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json`, and this log.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` and `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` passed with zero warnings and errors. `dotnet build tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` passed with NU1900 for unavailable NuGet advisory data. From `frontend/`, `npm run build && npm test` passed with 39 tests and subtests. `git diff --check` passed.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests, then VSTest aborted before executing because its loopback bind was denied. From `frontend/`, `npm run test:e2e` used the repository virtual environment and reached Development backend startup. Kestrel's loopback bind was denied before the browser started.
+- Criterion 1 has compiled integration coverage that stalls dispatch, admits exactly 128 inputs, rejects the next request, and verifies the reserved disconnect slot and reconnect backpressure. Criterion 2 asserts the exact accepted button sequence and the HTTP 503 problem response, with the disconnect acting as an ordering marker after the accepted inputs. Criterion 3 repeats saturation with 128 alternating encoder detents and checks every intermediate applied volume and the final control revision. Criterion 4 has a deterministic stalled SignalR send fixture covering ongoing hardware actions, touch navigation, timer and RGB REST actions, and latest delivery on release. Criterion 5 checks retained history at a configured capacity of five, its final revision, and current dashboard and history snapshots on new SignalR connections without reapplying inputs. The backend runtime assertions await independent verification.
+- Status is **ready** for the harness. Run its backend startup and HTTP health smoke check, VSTest and browser suite with loopback access. No physical hardware verification was required or performed.
+
+### Independent verification: F036
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpeg78zfaw`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`
+- Passed: `npm run test:e2e`

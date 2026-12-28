@@ -41,6 +41,14 @@ the existing simulator endpoint. The default unavailable fallback stays idle.
 A Raspberry Pi provider can use the same contract once the physical integration
 is approved.
 
+The simulator uses a FIFO with 128 shared pending slots and one
+disconnect-only slot. Button edges and encoder detents occupy one slot each;
+an encoder click needs two. Input that arrives while disconnected or without
+enough slots receives HTTP 503 and can be retried. Reconnect also requires
+enough capacity to queue its transition and leave room for a future disconnect.
+The dispatcher applies all accepted inputs in order and retains only the most
+recent configured number of diagnostic events.
+
 ## Trusted configuration and environment gates
 
 Provider and storage choices are startup configuration controlled by the
@@ -83,6 +91,16 @@ after an interruption. The hubs send current snapshots on connection, so a
 reconnect can recover the latest state even after a backend restart. Revisions
 are scoped to each backend run, and the browser filters stale snapshots
 within a connection.
+
+A hosted broadcaster delivers dashboard, diagnostic and simulator LED messages
+in separate loops. Dashboard and LED delivery each keep one pending refresh
+or snapshot. Diagnostic live delivery keeps 128 pending notifications and drops
+the oldest notification on overflow. Each loop can have one additional item
+in flight. Diagnostics also sends the latest retained history, which can skip
+intermediate revisions. These limits apply to network notifications. Input
+acceptance, application actions and retained history use the provider and
+dispatcher described above. SignalR uses its default transport send timeout
+of 10 seconds.
 
 | Hub | Messages |
 | --- | --- |

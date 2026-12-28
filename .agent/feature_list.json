@@ -529,7 +529,7 @@
       "A slow or disconnected real-time client cannot indefinitely block hardware dispatch or touch REST actions; frontend delivery may coalesce dashboard snapshots without reordering accepted input events.",
       "Burst and recovery tests verify the diagnostic event history stays within its configured capacity and a reconnect receives the current snapshot without replaying duplicate actions."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F037",

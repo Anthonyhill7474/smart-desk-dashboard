@@ -7,7 +7,8 @@ internal sealed class SimulatedHardwareProvider : IHardwareProvider
 {
     private const int PendingEventLimit = 128;
     private readonly object gate = new();
-    // Reserve one slot for the disconnect event even when input fills the queue.
+    // Input and queued availability changes share 128 slots. Only a disconnect can use the extra slot.
+    // Keep the default Wait mode so a failed TryWrite rejects the new event without evicting an older one.
     private readonly Channel<HardwareEvent> events = Channel.CreateBounded<HardwareEvent>(PendingEventLimit + 1);
     private readonly RgbColor[] ledColors = new RgbColor[3];
     private volatile bool isAvailable;

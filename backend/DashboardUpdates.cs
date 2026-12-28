@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using Microsoft.AspNetCore.SignalR;
 using SmartDeskDashboard.Api.Hardware;
 
@@ -41,25 +42,108 @@ internal sealed class SimulatorLedHub(LedOutput output) : Hub
 internal sealed class DashboardUpdates(
     IHubContext<DashboardHub> dashboard,
     IHubContext<HardwareDiagnosticsHub> diagnostics,
+    IHubContext<SimulatorLedHub> leds,
     DashboardState state,
-    IHostEnvironment environment)
+    IHostEnvironment environment,
+    ILogger<DashboardUpdates> logger) : BackgroundService
 {
-    public Task PublishStateAsync(DashboardSnapshot snapshot, CancellationToken cancellationToken) =>
-        dashboard.Clients.All.SendAsync("DashboardState", snapshot, cancellationToken);
+    private const int DiagnosticDeliveryCapacity = 128;
+    private readonly Channel<bool> dashboardRefreshes = CreateDeliveryQueue<bool>(1);
+    private readonly Channel<(HardwareEvent Input, DashboardSnapshot Snapshot)> diagnosticEvents =
+        CreateDeliveryQueue<(HardwareEvent, DashboardSnapshot)>(DiagnosticDeliveryCapacity);
+    private readonly Channel<LedOutputSnapshot> ledSnapshots = CreateDeliveryQueue<LedOutputSnapshot>(1);
+    private readonly Lock ledQueueLock = new();
+    private long latestLedRevision = -1;
 
-    public async Task PublishHardwareEventAsync(
-        HardwareEvent input, DashboardSnapshot snapshot, CancellationToken cancellationToken)
+    public void QueueState() => dashboardRefreshes.Writer.TryWrite(true);
+
+    public void QueueHardwareEvent(HardwareEvent input, DashboardSnapshot snapshot)
     {
-        if (!environment.IsDevelopment())
-            return;
-
-        var hardwareEvent = HardwareDiagnosticsHub.FormatEvent(input);
-        if (hardwareEvent is not null)
-            await diagnostics.Clients.All.SendAsync("HardwareEvent", new { hardwareEvent, dashboard = snapshot }, cancellationToken);
-
-        var history = state.GetHardwareHistory();
-        if (history.Revision > 0)
-            await diagnostics.Clients.All.SendAsync(HardwareDiagnosticsHub.HistoryMessage,
-                HardwareDiagnosticsHub.FormatHistory(history), cancellationToken);
+        if (environment.IsDevelopment())
+            diagnosticEvents.Writer.TryWrite((input, snapshot));
     }
+
+    public Task QueueLedSnapshot(LedOutputSnapshot snapshot)
+    {
+        lock (ledQueueLock)
+        {
+            if (snapshot.Revision > latestLedRevision)
+            {
+                latestLedRevision = snapshot.Revision;
+                ledSnapshots.Writer.TryWrite(snapshot);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(SendDashboardAsync(stoppingToken), SendDiagnosticsAsync(stoppingToken),
+            SendQueuedAsync(ledSnapshots.Reader, (snapshot, token) =>
+                leds.Clients.All.SendAsync(SimulatorLedHub.SnapshotMessage, snapshot, token), stoppingToken));
+
+    private Task SendDashboardAsync(CancellationToken stoppingToken)
+    {
+        long lastRevision = -1;
+        return SendQueuedAsync(dashboardRefreshes.Reader, async (_, token) =>
+        {
+            var snapshot = state.GetSnapshot();
+            if (snapshot.Revision <= lastRevision)
+                return;
+
+            await dashboard.Clients.All.SendAsync("DashboardState", snapshot, token);
+            lastRevision = snapshot.Revision;
+        }, stoppingToken);
+    }
+
+    private Task SendDiagnosticsAsync(CancellationToken stoppingToken)
+    {
+        long lastHistoryRevision = 0;
+        return SendQueuedAsync(diagnosticEvents.Reader, async (update, token) =>
+        {
+            var hardwareEvent = HardwareDiagnosticsHub.FormatEvent(update.Input);
+            if (hardwareEvent is not null)
+                await diagnostics.Clients.All.SendAsync("HardwareEvent",
+                    new { hardwareEvent, dashboard = update.Snapshot }, token);
+
+            var history = state.GetHardwareHistory();
+            if (history.Revision <= lastHistoryRevision)
+                return;
+
+            await diagnostics.Clients.All.SendAsync(HardwareDiagnosticsHub.HistoryMessage,
+                HardwareDiagnosticsHub.FormatHistory(history), token);
+            lastHistoryRevision = history.Revision;
+        }, stoppingToken);
+    }
+
+    private async Task SendQueuedAsync<T>(ChannelReader<T> reader, Func<T, CancellationToken, Task> send,
+        CancellationToken stoppingToken)
+    {
+        try
+        {
+            await foreach (var item in reader.ReadAllAsync(stoppingToken))
+            {
+                stoppingToken.ThrowIfCancellationRequested();
+                try
+                {
+                    await send(item, stoppingToken);
+                }
+                catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(exception, "Real-time dashboard delivery failed.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Closing the host cancels pending sends and queue reads.
+        }
+    }
+
+    private static Channel<T> CreateDeliveryQueue<T>(int capacity) =>
+        Channel.CreateBounded<T>(new BoundedChannelOptions(capacity)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.DropOldest
+        });
 }

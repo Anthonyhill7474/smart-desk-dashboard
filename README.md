@@ -618,7 +618,7 @@ has an `id` (UUID), a `title`, and an `isCompleted` flag.
 | `DELETE /api/tasks/{id}` | Removes the task and returns HTTP 204. |
 
 Missing or blank titles return HTTP 400 Problem Details. Completing or removing
-an unknown task returns HTTP 404 Problem Details.
+an unknown task returns HTTP 404 Problem Details when the store is readable.
 
 Tasks survive backend restarts in `tasks.json` under the current user's local
 application data directory, in the `SmartDeskDashboard` subdirectory. Set
@@ -634,6 +634,35 @@ that directory now shows an empty list. Stop the backend before restoring
 the backup. For a disposable walkthrough directory, stop the backend and
 remove its `tasks.json` when you no longer need the sample tasks. A backend
 restart resets navigation, mock playback, focus timer and LED overrides.
+
+#### Recover corrupted task storage
+
+A missing `tasks.json` starts an empty task list. If the file contains malformed
+JSON or invalid task data, every task operation that reads it returns HTTP 503
+with `Content-Type: application/problem+json` and `Cache-Control: no-store`.
+The response contains `type: urn:smart-desk-dashboard:problem:task-storage-corrupted`,
+`title: Task storage is corrupted`, `status: 503`, and recovery instructions in
+`detail`. The backend preserves the file bytes. Playback, the focus timer and
+navigation can still be used.
+
+1. Stop the backend. Locate the active `tasks.json` using the data directory
+   described above.
+2. Make a byte-for-byte copy before editing or replacing anything. From that
+   directory, run the following commands with a new backup filename and
+   proceed once `cmp` succeeds.
+
+   ```sh
+   cp -i tasks.json tasks.corrupted.backup.json && cmp tasks.json tasks.corrupted.backup.json
+   ```
+
+3. Repair a working copy of the file or copy a known-good backup to a working
+   file. A valid store is a JSON array of task objects with a nonzero UUID
+   `id`, a nonblank string `title`, and a boolean `isCompleted`. Preserve
+   the original IDs and completion flags for tasks you recover. Place the
+   repaired file or restored copy at `tasks.json` and keep the verified
+   corrupted backup untouched.
+4. Restart the backend with the same data directory. Tap **Retry** in the
+   Productivity task panel and check that the restored tasks appear.
 
 ### Device Settings
 

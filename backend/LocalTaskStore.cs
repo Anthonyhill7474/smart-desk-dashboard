@@ -1,8 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SmartDeskDashboard.Api;
 
-internal sealed record LocalTask(Guid Id, string Title, bool IsCompleted);
+internal sealed record LocalTask(
+    [property: JsonRequired] Guid Id,
+    [property: JsonRequired] string Title,
+    [property: JsonRequired] bool IsCompleted);
+
+internal sealed class TaskStorageCorruptedException(JsonException cause)
+    : Exception("The task store contains invalid JSON data.", cause);
 
 internal sealed class LocalTaskStore(string dataDirectory)
 {
@@ -68,8 +75,12 @@ internal sealed class LocalTaskStore(string dataDirectory)
         try
         {
             using var stream = File.OpenRead(filePath);
-            return JsonSerializer.Deserialize<List<LocalTask>>(stream, JsonSerializerOptions.Web)
-                ?? throw new JsonException("Expected a task list.");
+            var tasks = JsonSerializer.Deserialize<List<LocalTask>>(stream, JsonSerializerOptions.Web);
+            if (tasks is null || tasks.Any(task =>
+                task is null || task.Id == Guid.Empty || string.IsNullOrWhiteSpace(task.Title)))
+                throw new JsonException("Expected an array of valid tasks.");
+
+            return tasks;
         }
         catch (FileNotFoundException)
         {
@@ -78,6 +89,10 @@ internal sealed class LocalTaskStore(string dataDirectory)
         catch (DirectoryNotFoundException)
         {
             return [];
+        }
+        catch (JsonException exception)
+        {
+            throw new TaskStorageCorruptedException(exception);
         }
     }
 

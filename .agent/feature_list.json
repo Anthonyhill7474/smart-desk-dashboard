@@ -546,7 +546,7 @@
       "The documented recovery procedure requires stopping the backend, preserving a byte-for-byte backup, then repairing the file or restoring a valid backup; an automated recovery test verifies restored tasks are readable and the preserved copy remains intact.",
       "Backend unit and API tests cover corruption and recovery, and frontend component or browser regression tests cover the error state and continued operation of unrelated modules."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F038",

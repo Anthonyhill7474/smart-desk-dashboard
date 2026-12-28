@@ -7,6 +7,22 @@ internal static class LocalTaskEndpoints
     internal static void MapLocalTasks(this WebApplication app)
     {
         var tasksApi = app.MapGroup("/api/tasks");
+        tasksApi.AddEndpointFilter(async (context, next) =>
+        {
+            try
+            {
+                return await next(context);
+            }
+            catch (TaskStorageCorruptedException)
+            {
+                context.HttpContext.Response.Headers.CacheControl = "no-store";
+                return Results.Problem(
+                    type: "urn:smart-desk-dashboard:problem:task-storage-corrupted",
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "Task storage is corrupted",
+                    detail: "Stop the backend and back up tasks.json before repairing it or restoring a valid backup. Restart the backend and retry.");
+            }
+        });
         tasksApi.MapGet("", (LocalTaskStore store, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";

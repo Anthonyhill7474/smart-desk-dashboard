@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     public readonly kind: 'network' | 'http' | 'invalid-response',
     message: string,
+    public readonly problemType?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -26,7 +27,15 @@ async function request(path: string, resource: string, options: RequestInit): Pr
   }
 
   if (!response.ok) {
-    throw new ApiError('http', `${resource} request failed (HTTP ${response.status}).`);
+    let problemType: string | undefined;
+    if (response.status === 503
+      && response.headers.get('Content-Type')?.split(';', 1)[0] === 'application/problem+json') {
+      const problem: unknown = await response.json().catch(() => undefined);
+      if (typeof problem === 'object' && problem !== null && 'type' in problem && typeof problem.type === 'string') {
+        problemType = problem.type;
+      }
+    }
+    throw new ApiError('http', `${resource} request failed (HTTP ${response.status}).`, problemType);
   }
 
   return response;
@@ -214,6 +223,10 @@ export function setFocusTimerDuration(durationSeconds: number, signal: AbortSign
 
 export type LocalTask = { id: string; title: string; isCompleted: boolean };
 const tasksPath = '/api/tasks';
+
+export function isTaskStorageCorrupted(error: unknown): boolean {
+  return error instanceof ApiError && error.problemType === 'urn:smart-desk-dashboard:problem:task-storage-corrupted';
+}
 
 function isLocalTask(task: unknown): task is LocalTask {
   return typeof task === 'object' && task !== null

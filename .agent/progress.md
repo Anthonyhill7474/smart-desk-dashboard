@@ -1012,3 +1012,31 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - Passed: `npm run build`
 - Passed: `npm test`
 - Passed: `npm run test:e2e`
+
+### 2026-12-29 — F037, Recover safely from corrupted task storage
+
+- Confirmed F028, F029 and all their transitive prerequisites are complete. The task store distinguishes missing files from malformed JSON, invalid roots and invalid task records. Task routes return a stable HTTP 503 Problem Details type with recovery guidance and leave the source file intact. The Productivity panel offers to reload the list after repair and retains the draft if a save encountered corruption. Other task failures retain their existing retry behavior. No packages or configuration settings were added.
+- Changed `backend/LocalTaskStore.cs`, `backend/LocalTaskEndpoints.cs`, `frontend/src/api.ts`, `frontend/src/LocalTasks.tsx`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/LocalTaskStoreTests.cs`, `tests/SmartDeskDashboard.Api.Tests/LocalTaskApiTests.cs`, `README.md`, `.agent/feature_list.json` and this log.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build` passed. The first `npm test` run found a DOM fixture assertion mismatch. After correcting the new component test assertions, `npm test` passed all 41 tests and subtests. `git diff --check` passed.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests with NU1900 for unavailable NuGet advisory data. VSTest then aborted before running tests because the sandbox denied its loopback bind. From `frontend/`, `npm run test:e2e` reached Development startup using the repository virtual environment. Kestrel's loopback bind was denied before Chromium started.
+- A supplemental temporary probe reused the prior in-process ASP.NET request fixture. After fixing a stale reflection call in the temporary fixture, it ran all six compiled task-store cases and exercised task API success, all four corruption responses, file preservation, restored task data, health and unrelated module actions in Development and Production. The command sequence for the passing probe was:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f037.S8ei9j
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/TaskProbe.dll" "$probe_dir/TaskProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/TaskProbe.dll"
+  ```
+
+- Criterion 1 passed the supplemental store cases for missing, malformed, invalid-root and invalid-record files. Criterion 2 passed in-process for list, create, complete and remove, checking HTTP 503, the problem type, content type, cache policy and original bytes. Criterion 3 passed component coverage for the specific error, repeated retry, draft retention and timer, playback and navigation actions. The in-process requests also reached host health and unrelated API actions successfully. Criterion 4 has a README procedure that stops the backend, copies and compares the backup, repairs or restores from a working copy, restarts and retries. The in-process recovery exercise restored saved tasks on a new app instance with the corrupted copy intact. Criterion 5 is covered by the compiled store and API tests and passing frontend regressions. The full VSTest, live HTTP smoke and browser runs await independent verification with loopback access.
+- Status is **ready**. The harness should run its standard verification pipeline and confirm the compiled corruption API tests against live Development and Production hosts. No physical hardware verification was required or performed.
+
+### Independent verification: F037
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp8xppppji`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`
+- Passed: `npm run test:e2e`

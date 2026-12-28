@@ -53,6 +53,13 @@ const initialPlayback = {
   track: trackWithArtwork, progressMs: 0, isPlaying: false, volume: 50, device: 'Demo Desk Speaker',
 };
 const tasksPath = '/api/tasks';
+function corruptedTasksResponse() {
+  return Response.json({
+    type: 'urn:smart-desk-dashboard:problem:task-storage-corrupted',
+    title: 'Task storage is corrupted',
+    status: 503,
+  }, { status: 503, headers: { 'Content-Type': 'application/problem+json; charset=utf-8' } });
+}
 const settingsPath = '/api/settings';
 const initialSettings = { hardwareProvider: 'simulated', isHardwareAvailable: true };
 const focusTimerPath = '/api/focus-timer';
@@ -706,6 +713,73 @@ test('Productivity shows an empty list and retries a failed save with the origin
   assert.equal(input.value, '');
   assert.match(panel.querySelector('li').textContent, /Write notes/);
   assert.doesNotMatch(panel.textContent, /Could not save|No tasks yet/);
+});
+
+test('Task storage corruption allows timer, navigation and playback actions and retries the task list', async (t) => {
+  let recovered = false;
+  let timer = initialTimer;
+  let playback = initialPlayback;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === settingsPath) return Response.json(initialSettings);
+    if (url === '/api/navigation') {
+      return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity');
+    }
+    if (url === tasksPath) {
+      return recovered
+        ? Response.json([{ id: 'restored', title: 'Recovered task', isCompleted: true }])
+        : corruptedTasksResponse();
+    }
+    if (url === `${focusTimerPath}/start`) timer = { ...timer, sessionId: 1, status: 'Running' };
+    if (url === focusTimerPath || url === `${focusTimerPath}/start`) return Response.json(timer);
+    if (url === `${playbackPath}/play`) playback = { ...playback, isPlaying: true };
+    assert.ok(url === playbackPath || url === `${playbackPath}/play`);
+    return Response.json(playback);
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const tap = label => act(() => Array.from(container.querySelectorAll('button'))
+    .find(node => (node.getAttribute('aria-label') ?? node.textContent) === label).click());
+  const { panel } = taskControls(container);
+  assert.match(panel.textContent, /Task storage is corrupted/);
+  assert.match(panel.textContent, /back up tasks\.json before repairing it or restoring a valid backup/);
+  assert.doesNotMatch(panel.textContent, /No tasks yet/);
+  assert.equal(panel.querySelectorAll('form').length, 0);
+
+  await tap('Retry');
+  assert.match(panel.textContent, /Task storage is corrupted/);
+  await tap('Start');
+  assert.equal(container.querySelector('[data-status="Running"]').textContent, 'Focusing');
+  await tap('Spotify');
+  assert.equal(container.querySelector('main h1').textContent, 'Spotify');
+  await tap('Play');
+  assert.match(container.querySelector('main').textContent, /Playing · Demo Desk Speaker/);
+  await tap('Productivity');
+  assert.match(taskControls(container).panel.textContent, /Task storage is corrupted/);
+
+  recovered = true;
+  await tap('Retry');
+  assert.match(taskControls(container).panel.querySelector('li').textContent, /Recovered task.*Completed/);
+  assert.doesNotMatch(taskControls(container).panel.textContent, /Task storage is corrupted/);
+});
+
+test('Corruption during a save reloads tasks on retry and preserves the draft', async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, { method = 'GET' }) => {
+    if (url === focusTimerPath) return Response.json(initialTimer);
+    assert.equal(url, tasksPath);
+    requests.push(method);
+    return method === 'POST' ? corruptedTasksResponse() : Response.json([]);
+  });
+  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
+  const container = await render(t, ProductivityPage);
+  const { panel, enterTitle, submit, tap } = taskControls(container);
+  await enterTitle('Keep this draft');
+  await submit();
+  assert.match(panel.textContent, /Task storage is corrupted/);
+  await tap('Retry');
+  assert.deepEqual(requests, ['GET', 'POST', 'GET']);
+  assert.equal(taskControls(container).input.value, 'Keep this draft');
 });
 
 test('App follows the backend snapshot before and after a selection request', async (t) => {

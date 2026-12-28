@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { completeTask, createTask, getTasks, removeTask, type LocalTask } from './api';
+import { completeTask, createTask, getTasks, isTaskStorageCorrupted, removeTask, type LocalTask } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 
 type TaskError = { message: string; retry: () => void };
+const storageError = 'Task storage is corrupted. Stop the backend and back up tasks.json before repairing it or restoring a valid backup. Restart the backend, then tap Retry.';
 
 export function LocalTasks() {
   const [tasks, setTasks] = useState<LocalTask[]>();
   const [title, setTitle] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<TaskError>();
 
@@ -16,8 +17,10 @@ export function LocalTasks() {
     const controller = new AbortController();
     getTasks(controller.signal).then(result => {
       if (!controller.signal.aborted) setTasks(result);
-    }, () => {
-      if (!controller.signal.aborted) setLoadFailed(true);
+    }, error => {
+      if (!controller.signal.aborted) {
+        setLoadError(isTaskStorageCorrupted(error) ? storageError : 'Tasks unavailable.');
+      }
     });
     return () => controller.abort();
   }, [loadAttempt]);
@@ -27,8 +30,13 @@ export function LocalTasks() {
     setSaveError(undefined);
     try {
       await operation();
-    } catch {
-      setSaveError({ message, retry: () => { void save(operation, message); } });
+    } catch (error) {
+      if (isTaskStorageCorrupted(error)) {
+        setTasks(undefined);
+        setLoadError(storageError);
+      } else {
+        setSaveError({ message, retry: () => { void save(operation, message); } });
+      }
     } finally {
       setSaving(false);
     }
@@ -37,9 +45,9 @@ export function LocalTasks() {
   return (
     <section className="local-tasks" aria-labelledby="local-tasks-title">
       <h2 id="local-tasks-title">Tasks</h2>
-      {loadFailed ? (
-        <ErrorState message="Tasks unavailable." onRetry={() => {
-          setLoadFailed(false);
+      {loadError ? (
+        <ErrorState message={loadError} onRetry={() => {
+          setLoadError(undefined);
           setLoadAttempt(attempt => attempt + 1);
         }} />
       ) : !tasks ? (

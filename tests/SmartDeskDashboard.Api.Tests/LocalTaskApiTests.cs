@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using SmartDeskDashboard.Api;
 using Xunit;
 
@@ -31,24 +32,98 @@ public class LocalTaskApiTests
             directory.Delete(recursive: true);
         }
 
-        async Task<T> WithHost<T>(Func<HttpClient, Task<T>> verify)
+        Task<T> WithHost<T>(Func<HttpClient, Task<T>> verify) =>
+            RunWithHost(environment, directory, timeout.Token, verify);
+    }
+
+    [Theory]
+    [InlineData("Development", "[")]
+    [InlineData("Production", "{}")]
+    public async Task CorruptStorageCanBeRecoveredAcrossHosts(string environment, string corruptJson)
+    {
+        var directory = Directory.CreateTempSubdirectory("smart-desk-tasks-");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var taskFile = System.IO.Path.Combine(directory.FullName, "tasks.json");
+        var validBackup = System.IO.Path.Combine(directory.FullName, "tasks.valid.json");
+        var corruptBackup = System.IO.Path.Combine(directory.FullName, "tasks.corrupted.json");
+        try
         {
-            await using var app = Program.BuildApplication(
-                ["--environment", environment, "--urls", "http://127.0.0.1:0",
-                    "--Tasks:DataDirectory", directory.FullName]);
-            await app.StartAsync(timeout.Token);
-            try
+            var expected = await RunWithHost(environment, directory, token,
+                client => CreateCompleteAndRemoveTasks(client, token));
+            File.Copy(taskFile, validBackup);
+            var original = Encoding.UTF8.GetBytes($"  {corruptJson}\r\n");
+            await File.WriteAllBytesAsync(taskFile, original, token);
+
+            await RunWithHost(environment, directory, token, async client =>
             {
-                using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
-                {
-                    BaseAddress = new Uri(Assert.Single(app.Urls))
-                };
-                return await verify(client);
-            }
-            finally
+                var id = expected[0].Id;
+                await AssertCorruption(client.GetAsync(Path, token));
+                await AssertCorruption(client.PostAsJsonAsync(Path, new { title = "New task" }, token));
+                await AssertCorruption(client.PutAsync($"{Path}/{id}/complete", null, token));
+                await AssertCorruption(client.DeleteAsync($"{Path}/{id}", token));
+
+                Assert.Equal("healthy", (await client.GetFromJsonAsync<JsonElement>("/api/health", token))
+                    .GetProperty("status").GetString());
+                using var navigation = await client.PutAsJsonAsync("/api/navigation", new { pageId = "productivity" }, token);
+                navigation.EnsureSuccessStatusCode();
+                Assert.Equal("productivity", (await navigation.Content.ReadFromJsonAsync<JsonElement>(token))
+                    .GetProperty("activePageId").GetString());
+                using var playback = await client.PostAsync("/api/playback/play", null, token);
+                playback.EnsureSuccessStatusCode();
+                Assert.True((await playback.Content.ReadFromJsonAsync<JsonElement>(token)).GetProperty("isPlaying").GetBoolean());
+                using var timer = await client.PostAsync("/api/focus-timer/start", null, token);
+                timer.EnsureSuccessStatusCode();
+                Assert.Equal("Running", (await timer.Content.ReadFromJsonAsync<JsonElement>(token)).GetProperty("status").GetString());
+                return true;
+            });
+
+            File.Copy(taskFile, corruptBackup);
+            File.Copy(validBackup, taskFile, overwrite: true);
+            await RunWithHost(environment, directory, token, async client =>
             {
-                await app.StopAsync();
+                await VerifyRestoredTasks(client, expected, token);
+                return true;
+            });
+            Assert.Equal(original, await File.ReadAllBytesAsync(corruptBackup, token));
+
+            async Task AssertCorruption(Task<HttpResponseMessage> request)
+            {
+                using var response = await request;
+                AssertProblem(response, HttpStatusCode.ServiceUnavailable);
+                Assert.True(response.Headers.CacheControl?.NoStore);
+                var problem = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+                Assert.Equal(503, problem.GetProperty("status").GetInt32());
+                Assert.Equal("urn:smart-desk-dashboard:problem:task-storage-corrupted", problem.GetProperty("type").GetString());
+                Assert.Equal("Task storage is corrupted", problem.GetProperty("title").GetString());
+                Assert.Contains("back up tasks.json", problem.GetProperty("detail").GetString());
+                Assert.Equal(original, await File.ReadAllBytesAsync(taskFile, token));
             }
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static async Task<T> RunWithHost<T>(string environment, DirectoryInfo directory, CancellationToken token,
+        Func<HttpClient, Task<T>> verify)
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", environment, "--urls", "http://127.0.0.1:0",
+                "--Tasks:DataDirectory", directory.FullName]);
+        await app.StartAsync(token);
+        try
+        {
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+            {
+                BaseAddress = new Uri(Assert.Single(app.Urls))
+            };
+            return await verify(client);
+        }
+        finally
+        {
+            await app.StopAsync();
         }
     }
 

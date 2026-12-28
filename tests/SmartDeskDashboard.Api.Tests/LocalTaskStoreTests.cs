@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Text;
 using SmartDeskDashboard.Api;
 using Xunit;
 
@@ -26,19 +26,30 @@ public class LocalTaskStoreTests
         }
     }
 
-    [Fact]
-    public void CorruptTaskFileIsNotOverwritten()
+    [Theory]
+    [InlineData("[")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("[null]")]
+    [InlineData("[{}]")]
+    public void CorruptTaskFileIsRejectedWithoutChangingItsBytes(string corruptJson)
     {
         var directory = Directory.CreateTempSubdirectory("smart-desk-tasks-");
         try
         {
-            const string corruptJson = "[";
             var path = Path.Combine(directory.FullName, "tasks.json");
-            File.WriteAllText(path, corruptJson);
-
             var store = new LocalTaskStore(directory.FullName);
-            Assert.Throws<JsonException>(() => store.Create("New task"));
-            Assert.Equal(corruptJson, File.ReadAllText(path));
+            Assert.Empty(store.List());
+
+            var original = Encoding.UTF8.GetBytes($"  {corruptJson}\r\n");
+            File.WriteAllBytes(path, original);
+            var id = Guid.NewGuid();
+            Assert.Throws<TaskStorageCorruptedException>(() => store.List());
+            Assert.Throws<TaskStorageCorruptedException>(() => store.Create("New task"));
+            Assert.Throws<TaskStorageCorruptedException>(() => store.Complete(id));
+            Assert.Throws<TaskStorageCorruptedException>(() => store.Remove(id));
+            Assert.Equal(original, File.ReadAllBytes(path));
+            Assert.Single(directory.GetFiles());
         }
         finally
         {

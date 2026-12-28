@@ -35,7 +35,7 @@
       "A running backend responds to GET /api/health with HTTP 200 and a documented JSON status.",
       "An integration test verifies the response without a hardware provider or external account."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F004",

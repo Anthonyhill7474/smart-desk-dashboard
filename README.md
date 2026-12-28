@@ -195,9 +195,16 @@ dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Deve
 
 The development profile listens on `http://127.0.0.1:5080`. Startup is
 confirmed when the terminal prints `Now listening on: http://127.0.0.1:5080`.
-The initial host has no routes, so an HTTP request to `/` returns `404`.
-Press Ctrl+C to stop the host. No connected hardware or external service
-credentials are required.
+Send a liveness request from another terminal while the backend is running.
+
+```sh
+curl -i http://127.0.0.1:5080/api/health
+```
+
+`GET /api/health` returns HTTP 200 with `Content-Type: application/json` and
+body `{"status":"healthy"}`. It reports backend liveness in both Development
+and Production and requires no hardware provider or external account.
+Press Ctrl+C to stop the host.
 
 ### Backend tests
 
@@ -209,8 +216,8 @@ dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.cspr
 
 The first run restores the test packages from NuGet if they are not cached.
 The unit test checks the host's URL configuration without starting it. The
-integration test starts the real backend in the test process on an OS-assigned
-loopback port and checks that an unmapped request returns HTTP 404. The test
+integration tests start the real backend in the test process on OS-assigned
+loopback ports and check the health response and HTTP 404 for `/`. The test
 environment must allow local loopback sockets. No separately running server,
 fixed port, physical hardware or credentials are required.
 

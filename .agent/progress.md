@@ -108,3 +108,20 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
 - Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpw1dej14t`
 - Passed: `Backend startup and GET / (HTTP 404)`
+
+### 2026-12-28 — F003, Expose backend health
+
+- Confirmed F002 and its prerequisite F001 are complete. Added `GET /api/health` to the shared ASP.NET Core host in both Development and Production. It reports process liveness with HTTP 200 and `{"status":"healthy"}` using ASP.NET Core's built-in JSON response. No provider, external account, or package is required. The Development launch profile and configurable loopback URL remain available.
+- Added a Production-host integration test using an OS-assigned loopback port. It checks HTTP 200, the JSON media type, and the `status` property. Documented the response and a manual smoke command in the README.
+- Changed `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/HostResponseTests.cs`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and zero errors.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled the backend and test projects. NuGet reported NU1900 for unavailable vulnerability metadata. VSTest then aborted before executing tests because its communication socket could not bind (permission denied).
+- `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` failed with `PermissionError: [Errno 1] Operation not permitted`, confirming the local bind restriction. A live HTTP smoke request was deferred to the harness. `git diff --check` passed.
+- Acceptance criterion 1 is implemented and documented. Live HTTP status and body verification remain pending. Acceptance criterion 2 has compiled integration coverage with no hardware provider or external account setup. Test execution remains pending. Frontend and physical verification do not apply at this stage.
+- Status is **ready** for the independent harness to run the backend tests and the Development startup and health smoke check. The sandbox's socket restriction is the only outstanding verification issue.
+
+### Independent verification: F003
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp5_s9ek1w`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`

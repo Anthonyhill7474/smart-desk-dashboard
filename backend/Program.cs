@@ -9,6 +9,8 @@ internal partial class Program
             Args = args,
             ApplicationName = typeof(Program).Assembly.GetName().Name
         });
-        return builder.Build();
+        var app = builder.Build();
+        app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }));
+        return app;
     }
 }

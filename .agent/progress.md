@@ -902,3 +902,20 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Updated `tests/browser/test_simulator_refinements.py` to compare the HTTP response directly with the expected ordered array of all three LED IDs and RGB colours. A live GET confirmed the array shape. The `leds` field belongs to the SignalR update payload.
 - `npm run test:e2e` passed with bundled Chromium, including the frontend production build. The installed Chrome override timed out at launch. `npm test` passed 39 tests and subtests. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test ../tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --filter FullyQualifiedName~SimulatorLedTests` built the backend and passed all five tests with NU1900 for the unreachable NuGet advisory feed. Python compilation and `git diff --check` passed.
 - Verification used simulated hardware. Feature statuses were left as recorded.
+
+### 2026-12-29 — F033, Verify the simulated dashboard end to end
+
+- Confirmed all direct and transitive dependencies are complete. The existing browser suite already implements F033, including the RGB response assertion repaired after the previous independent run. Reviewed the existing scenarios and kept the application, test and verification code as committed. Changed only `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed with 39 tests and subtests. `.venv/bin/python -m py_compile tests/browser/run_smoke.py tests/browser/dashboard_scenarios.py tests/browser/test_simulator_refinements.py` and `git diff --check` passed.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests and reported NU1900 because the NuGet advisory feed was unreachable. VSTest aborted before executing tests when the sandbox denied its socket bind. From `frontend/`, `npm run test:e2e` reached Kestrel with the Development launch profile, then failed when the sandbox denied the loopback bind. Vite and Chromium did not start.
+- Criterion 1 is covered by the 1024 × 600 touch, navigation, five-button and encoder scenarios, including actions in Spotify and Productivity. Criterion 2 is covered by the focus completion, three shared LED output values and simulated hardware disconnect and recovery scenarios. Criterion 3 is covered by task persistence after a backend restart, layout assertions and Production checks for simulator UI and routes and developer diagnostics. These scenarios await an independent live run. For criterion 4, both application builds and the frontend suite passed locally. The full backend and browser suites remain pending independent execution. The preceding RGB repair entry records a successful live run with bundled Chromium.
+- Status is **ready**. The harness should run the full verification with loopback access and bundled Chromium. No physical hardware verification was required or performed.
+
+### Independent verification: F033
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpu5hcv83l`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`
+- Passed: `npm run test:e2e`

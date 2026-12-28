@@ -476,7 +476,7 @@
       "Browser tests verify persisted task state after a backend restart and key controls fit at 1024 × 600. A Production-profile check verifies simulator UI, injection routes and developer diagnostics are unavailable.",
       "Both application builds and the backend, frontend and browser suites pass with the simulated provider and without external credentials."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F034",

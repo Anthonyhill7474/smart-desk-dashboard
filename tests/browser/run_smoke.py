@@ -7,12 +7,15 @@ import socket
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from dashboard_scenarios import VIEWPORT, create_tasks, verify_controls, verify_persisted_tasks
+from dashboard_scenarios import (
+    VIEWPORT, create_tasks, expect_live_interruption, verify_controls,
+    verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
+)
 from test_simulator_refinements import verify_development, verify_production
 
 
@@ -68,13 +71,12 @@ def run_server(name, command, cwd, env, log_path, ready_pattern):
 
 
 @contextmanager
-def dashboard_server(env, test_data, stage, production_assets=None):
-    production = production_assets is not None
+def dashboard_backend(env, test_data, stage, backend_url, production=False):
     environment = "Production" if production else "Development"
     backend = [
         "dotnet", "run", "--project", "backend/SmartDeskDashboard.Api.csproj",
         *(["--no-launch-profile"] if production else ["--launch-profile", "Development"]),
-        "--", "--environment", environment, "--urls", "http://127.0.0.1:0",
+        "--", "--environment", environment, "--urls", backend_url,
         "--Tasks:DataDirectory", str(test_data / ("production-tasks" if production else "tasks")),
         "--Hardware:Provider", "Simulated",
         "--Logging:LogLevel:Microsoft.Hosting.Lifetime", "Information",
@@ -86,33 +88,39 @@ def dashboard_server(env, test_data, stage, production_assets=None):
         "DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE": "false",
     }
     with run_server(f"{stage} backend", backend, ROOT, backend_env, test_data / f"{stage}-backend.log",
-                    rf"Now listening on: {LOOPBACK_URL}") as backend_url:
-        port = str(frontend_port())
-        frontend_env = {**env, "BACKEND_URL": backend_url}
-        if production:
-            # Serve the built assets with the same-origin HTTP and WebSocket API proxy.
-            frontend = ["node", "--input-type=module", "-e", """
-                import { preview } from 'vite';
-                const server = await preview({
-                  build: { outDir: process.argv[1] },
-                  preview: {
-                    host: '127.0.0.1',
-                    port: Number(process.argv[2]),
-                    strictPort: true,
-                    proxy: { '/api': { target: process.env.BACKEND_URL, ws: true } },
-                  },
-                });
-                server.printUrls();
-            """, str(production_assets), port]
-        else:
-            frontend = [
-                "node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
-                "--port", port, "--strictPort", "--clearScreen", "false",
-            ]
-            frontend_env["NODE_ENV"] = "development"
-        with run_server(f"{stage} frontend", frontend, FRONTEND, frontend_env,
-                        test_data / f"{stage}-frontend.log", rf"Local:\s+{LOOPBACK_URL}") as url:
-            yield url
+                    rf"Now listening on: {LOOPBACK_URL}") as url:
+        yield url
+
+
+@contextmanager
+def dashboard_frontend(env, test_data, stage, backend_url, production_assets=None):
+    production = production_assets is not None
+    port = str(frontend_port())
+    frontend_env = {**env, "BACKEND_URL": backend_url}
+    if production:
+        # Serve the built assets with the same-origin HTTP and WebSocket API proxy.
+        frontend = ["node", "--input-type=module", "-e", """
+            import { preview } from 'vite';
+            const server = await preview({
+              build: { outDir: process.argv[1] },
+              preview: {
+                host: '127.0.0.1',
+                port: Number(process.argv[2]),
+                strictPort: true,
+                proxy: { '/api': { target: process.env.BACKEND_URL, ws: true } },
+              },
+            });
+            server.printUrls();
+        """, str(production_assets), port]
+    else:
+        frontend = [
+            "node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
+            "--port", port, "--strictPort", "--clearScreen", "false",
+        ]
+        frontend_env["NODE_ENV"] = "development"
+    with run_server(f"{stage} frontend", frontend, FRONTEND, frontend_env,
+                    test_data / f"{stage}-frontend.log", rf"Local:\s+{LOOPBACK_URL}") as url:
+        yield url
 
 
 @contextmanager
@@ -136,26 +144,37 @@ def main():
     env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"}
     with tempfile.TemporaryDirectory(prefix="smart-desk-e2e-") as directory:
         test_data = Path(directory)
-        with dashboard_server(env, test_data, "development") as url, launch_browser() as browser:
-            with browser.new_context(viewport=VIEWPORT, has_touch=True) as context:
+        with ExitStack() as browser_session:
+            # Keep the frontend origin and browser page alive when the backend restarts.
+            with dashboard_backend(env, test_data, "development", "http://127.0.0.1:0") as backend_url:
+                url = browser_session.enter_context(dashboard_frontend(env, test_data, "development", backend_url))
+                browser = browser_session.enter_context(launch_browser())
+                context = browser_session.enter_context(browser.new_context(viewport=VIEWPORT, has_touch=True))
                 page = context.new_page()
                 verify_controls(page, url)
                 print("PASS: Touch, contextual simulated controls, and hardware recovery", flush=True)
                 verify_development(page, url)
                 print("PASS: Focus completion and independent RGB output", flush=True)
+                verify_transport_recovery(page, url)
+                print("PASS: REST touch and live snapshot recovery during a transport interruption", flush=True)
                 create_tasks(page)
                 print("PASS: Task creation, completion, and control layout", flush=True)
 
-        with dashboard_server(env, test_data, "restart") as url, launch_browser() as browser:
-            with browser.new_context(viewport=VIEWPORT, has_touch=True) as context:
-                verify_persisted_tasks(context.new_page(), url)
-                print("PASS: Task state and Home summary after backend restart", flush=True)
+            expect_live_interruption(page)
+            with dashboard_backend(env, test_data, "restart", backend_url):
+                verify_live_restart(page)
+                print("PASS: Dashboard, hardware history, and LED recovery after backend restart", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as fresh_context:
+                    verify_persisted_tasks(fresh_context.new_page(), url)
+                    print("PASS: Task state and Home summary after backend restart", flush=True)
 
         production_assets = test_data / "production-dist"
         production_env = {**env, "NODE_ENV": "production"}
         subprocess.run(["npm", "run", "build", "--", "--outDir", str(production_assets)],
                        cwd=FRONTEND, env=production_env, check=True)
-        with dashboard_server(production_env, test_data, "production", production_assets) as url, \
+        with dashboard_backend(production_env, test_data, "production", "http://127.0.0.1:0",
+                               production=True) as backend_url, \
+                dashboard_frontend(production_env, test_data, "production", backend_url, production_assets) as url, \
                 launch_browser() as browser:
             with browser.new_context(viewport=VIEWPORT) as context:
                 verify_production(context.new_page(), url)

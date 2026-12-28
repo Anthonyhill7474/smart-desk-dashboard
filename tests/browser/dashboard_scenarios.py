@@ -125,6 +125,65 @@ def verify_controls(page, url):
     expect_active(page, "Home")
 
 
+def expect_live_interruption(page):
+    expect(page.get_by_text("Dashboard updates interrupted. Reconnecting…", exact=True)).to_be_visible()
+
+
+def verify_transport_recovery(page, url):
+    sockets = []
+    interrupted = False
+
+    def route_dashboard_socket(socket):
+        if interrupted:
+            socket.close(code=1012)
+        else:
+            socket.connect_to_server()
+            sockets.append(socket)
+
+    page.route_web_socket("**/api/dashboard/updates", route_dashboard_socket)
+    page.goto(url)
+    main = page.get_by_role("main")
+    simulator = page.get_by_role("region", name="Hardware simulator")
+    expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
+    interrupted = True
+    sockets[-1].close(code=1012)
+    expect_live_interruption(page)
+
+    touch_page(page, "Spotify")
+    expect(main.get_by_role("heading", name="Paper Antenna", exact=True)).to_be_visible()
+    main.get_by_role("button", name="Next", exact=True).tap()
+    expect(main.get_by_role("heading", name="Window Signal", exact=True)).to_be_visible()
+    simulator.get_by_role("button", name="Rotate clockwise", exact=True).click()
+    history = simulator.get_by_role("list", name="Recent hardware events")
+    expect(history.get_by_text("Encoder · Clockwise", exact=True).first).to_be_visible()
+    expect(main.get_by_text("Volume 50%", exact=True)).to_be_visible()
+
+    interrupted = False
+    expect(main.get_by_text("Volume 55%", exact=True)).to_be_visible()
+    expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
+    touch_page(page, "Productivity")
+    rgb = simulator.get_by_role("group", name="RGB output")
+    rgb.get_by_label("LED 1 colour").fill("#123456")
+    rgb.get_by_role("button", name="Set LED 1", exact=True).click()
+    expect(rgb.get_by_text("rgb(18, 52, 86)", exact=True)).to_be_visible()
+
+
+def verify_live_restart(page):
+    main = page.get_by_role("main")
+    simulator = page.get_by_role("region", name="Hardware simulator")
+    expect_active(page, "Home")
+    expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
+    expect(simulator.get_by_role("list", name="Recent hardware events").get_by_role("listitem")).to_have_count(1)
+    expect(simulator.get_by_role("list", name="Recent hardware events")).to_have_text("Hardware connected")
+    rgb = simulator.get_by_role("group", name="RGB output")
+    expect(rgb.get_by_text("Off", exact=True)).to_have_count(3)
+    expect(rgb.get_by_text("LED 1 · Override", exact=True)).to_have_count(0)
+    simulator.get_by_role("button", name="Button 2", exact=True).click()
+    expect_active(page, "Spotify")
+    simulator.get_by_role("button", name="Button 1", exact=True).click()
+    expect_active(page, "Home")
+
+
 def task_row(tasks, title):
     return tasks.get_by_role("listitem").filter(has_text=title)
 

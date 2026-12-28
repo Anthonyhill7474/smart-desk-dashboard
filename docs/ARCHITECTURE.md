@@ -85,12 +85,14 @@ be supplied.
 | `/api/playback`, `/api/focus-timer`, `/api/tasks` | Read and change the module state. Request bodies and response fields are documented in the [README](../README.md#mock-playback-api). |
 | `/api/simulator/*`, `/api/diagnostics/control-mappings` | Inject logical inputs, set availability, inspect or override RGB, and read effective mappings with the gates above. See the [simulator API](../README.md#hardware-simulator-controls) and [RGB API](../README.md#rgb-output). |
 
-SignalR publishes JSON messages over same-origin WebSockets. The browser
-opens the WebSocket directly and sends the SignalR JSON handshake. It retries
-after an interruption. The hubs send current snapshots on connection, so a
-reconnect can recover the latest state even after a backend restart. Revisions
-are scoped to each backend run, and the browser filters stale snapshots
-within a connection.
+SignalR publishes JSON messages over same-origin WebSockets. The official
+JavaScript client manages the handshake, framing, keepalive and inactivity
+timeout. The dashboard connects with WebSockets and skips negotiation. It
+retries every two seconds after a failed start or an established connection
+closes. The hubs send current snapshots on connection. Before each start, the
+browser resets its revision filter so it can accept state from a restarted
+backend. Within a connection it filters stale and duplicate snapshots. The
+client runs in the browser bundle and requires no separate runtime service.
 
 A hosted broadcaster delivers dashboard, diagnostic and simulator LED messages
 in separate loops. Dashboard and LED delivery each keep one pending refresh

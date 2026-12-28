@@ -1,6 +1,6 @@
-const recordSeparator = '\u001e';
-const ping = '{"type":6}' + recordSeparator;
-const handshake = '{"protocol":"json","version":1}' + recordSeparator;
+import { HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr';
+
+const retryDelayMs = 2_000;
 
 export function subscribeSnapshots<T extends { revision: number }>(
   path: string,
@@ -9,78 +9,45 @@ export function subscribeSnapshots<T extends { revision: number }>(
   onSnapshot: (snapshot: T) => void,
   onInterrupted: () => void,
 ): () => void {
-  const url = new URL(path, window.location.href);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  let retry: ReturnType<typeof setTimeout>;
-  let disposeConnection: () => void;
+  const connection = new HubConnectionBuilder()
+    .withUrl(new URL(path, window.location.href).href, {
+      transport: HttpTransportType.WebSockets,
+      skipNegotiation: true,
+    })
+    .configureLogging(LogLevel.None)
+    .build();
+  let disposed = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let revision = -1;
 
-  function connect() {
-    // This hub only sends JSON invocations. Use WebSockets directly, as the backend tests do.
-    const socket = new WebSocket(url);
-    let awaitingHandshake = true;
-    // The backend can restart between connections, resetting its revision.
-    let revision = -1;
-    let timeout: ReturnType<typeof setTimeout>;
-    let keepAlive: ReturnType<typeof setInterval>;
-
-    function resetTimeout() {
-      clearTimeout(timeout);
-      timeout = setTimeout(interrupt, 30_000);
+  function receive(snapshot: unknown) {
+    if (!disposed && isSnapshot(snapshot) && snapshot.revision > revision) {
+      revision = snapshot.revision;
+      onSnapshot(snapshot);
     }
-
-    function interrupt() {
-      disposeConnection();
-      onInterrupted();
-      retry = setTimeout(connect, 2_000);
-    }
-
-    disposeConnection = () => {
-      clearTimeout(timeout);
-      clearInterval(keepAlive);
-      socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
-      socket.close();
-    };
-    resetTimeout();
-    socket.onopen = () => {
-      socket.send(handshake);
-      keepAlive = setInterval(() => socket.send(ping), 15_000);
-    };
-    socket.onmessage = ({ data }) => {
-      try {
-        if (typeof data !== 'string' || !data.endsWith(recordSeparator)) {
-          interrupt();
-          return;
-        }
-        for (const frame of data.slice(0, -1).split(recordSeparator)) {
-          const message = JSON.parse(frame);
-          if (awaitingHandshake) {
-            if (message.error) {
-              interrupt();
-              return;
-            }
-            awaitingHandshake = false;
-          } else if (message.type === 7) {
-            interrupt();
-            return;
-          } else if (message.type === 1 && message.target === target) {
-            const snapshot: unknown = message.arguments?.[0];
-            if (isSnapshot(snapshot) && snapshot.revision > revision) {
-              revision = snapshot.revision;
-              onSnapshot(snapshot);
-            }
-          }
-        }
-        resetTimeout();
-      } catch {
-        interrupt();
-      }
-    };
-    socket.onerror = socket.onclose = interrupt;
   }
 
-  connect();
+  function retryAfterInterruption() {
+    if (disposed || retry !== undefined) return;
+    retry = setTimeout(start, retryDelayMs);
+    onInterrupted();
+  }
+
+  function start() {
+    retry = undefined;
+    // OnConnectedAsync can deliver a snapshot before start() resolves, with a
+    // lower revision if the backend restarted while the connection was down.
+    revision = -1;
+    void connection.start().catch(retryAfterInterruption);
+  }
+
+  connection.on(target, receive);
+  connection.onclose(retryAfterInterruption);
+  start();
   return () => {
+    disposed = true;
     clearTimeout(retry);
-    disposeConnection();
+    connection.off(target, receive);
+    void connection.stop();
   };
 }

@@ -239,12 +239,12 @@ part of the ASP.NET Core shared framework.
   empty. The route and its negotiation endpoint return HTTP 404 outside
   Development.
 
-The dashboard browser uses the hub's JSON protocol over a same-origin
-WebSocket. It signals interruptions and retries automatically. On reconnect,
-the hub sends the current page and hardware availability. For each connection,
-the browser discards updates whose revisions are at or below the last applied
-revision. Touch navigation continues to use the REST API, including during a
-WebSocket interruption when the API is reachable.
+The dashboard uses the official `@microsoft/signalr` browser client over
+a same-origin WebSocket. It signals interruptions and retries automatically.
+On reconnect, the hub sends the current page and hardware availability. For
+each connection, the browser discards updates whose revisions are at or below
+the last applied revision. Touch navigation continues to use the REST API,
+including during a WebSocket interruption when the API is reachable.
 
 | `hardwareEvent.kind` | Other fields |
 |---|---|

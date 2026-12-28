@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { after, beforeEach, test } from 'node:test';
 import { createWindow } from 'domino';
 import { act, createElement, StrictMode, useState } from 'react';
@@ -72,9 +73,11 @@ const mappings = ['Home', 'Next', 'Previous'].map((action, index) => ({ button: 
 
 class DashboardSocket {
   static instances = [];
+  static OPEN = 1;
 
   constructor(url) {
-    this.url = url.href;
+    this.url = String(url);
+    this.readyState = 0;
     this.sent = [];
     DashboardSocket.instances.push(this);
   }
@@ -87,12 +90,35 @@ class DashboardSocket {
     this.onmessage?.({ data: messages.map(message => JSON.stringify(message) + '\u001e').join('') });
   }
 
+  open() {
+    this.readyState = DashboardSocket.OPEN;
+    this.onopen({});
+  }
+
+  async accept(...snapshots) {
+    this.open();
+    await new Promise(resolve => setImmediate(resolve));
+    this.receive({}, ...snapshots);
+  }
+
+  disconnect() {
+    this.close();
+    this.onclose({ wasClean: false, code: 1006 });
+  }
+
   close() {
+    this.readyState = 3;
     this.closed = true;
   }
 }
 
-globalThis.WebSocket = DashboardSocket;
+// SignalR uses its Node WebSocket dependency during Vite SSR component tests.
+const require = createRequire(import.meta.url);
+const signalRRequire = createRequire(require.resolve('@microsoft/signalr'));
+const websocketModule = signalRRequire.resolve('ws');
+const realWebSocket = signalRRequire('ws');
+require.cache[websocketModule].exports = DashboardSocket;
+after(() => { require.cache[websocketModule].exports = realWebSocket; });
 beforeEach(() => {
   DashboardSocket.instances = [];
 });
@@ -198,10 +224,7 @@ test('Home shows live hardware availability and opens each module by touch while
   const shortcuts = () => Array.from(container.querySelectorAll('main nav[aria-label="Modules"] button'));
 
   assert.deepEqual(status(), ['Backend: healthy', 'Hardware: unknown']);
-  await act(() => {
-    socket.onopen();
-    socket.receive({}, dashboardUpdate('home', true, 0));
-  });
+  await act(() => socket.accept(dashboardUpdate('home', true, 0)));
   assert.ok(status().includes('Hardware: available'));
   await act(() => socket.receive(dashboardUpdate('home', false, 1)));
   assert.ok(status().includes('Hardware: unavailable'));
@@ -317,15 +340,12 @@ test('Device Settings shows the display timezone and follows simulated hardware 
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   assert.deepEqual(values(), ['Simulated', 'Connected', zone]);
 
-  await act(() => {
-    socket.onopen();
-    socket.receive({}, dashboardUpdate('device-settings', true, 0));
-  });
+  await act(() => socket.accept(dashboardUpdate('device-settings', true, 0)));
   await act(() => socket.receive(dashboardUpdate('device-settings', false, 1)));
   assert.deepEqual(values(), ['Simulated', 'Disconnected', zone]);
   await act(() => socket.receive(dashboardUpdate('device-settings', true, 2)));
   assert.deepEqual(values(), ['Simulated', 'Connected', zone]);
-  await act(() => socket.onclose());
+  await act(() => socket.disconnect());
   assert.deepEqual(values(), ['Simulated', 'Unknown', zone]);
 });
 
@@ -827,7 +847,7 @@ test('App can retry loading navigation after a failed request', async (t) => {
 });
 
 test('App follows live dashboard updates and replaces stale state once on reconnect', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] });
   const delayedTouch = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
@@ -844,15 +864,15 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const active = () => container.querySelector('nav [aria-current="page"]').textContent;
   const status = () => [...container.querySelectorAll('[role="status"]')].map(node => node.textContent);
   const [strictModeProbe, first] = DashboardSocket.instances;
+  // If the browser completes this upgrade after unmount, SignalR closes it.
+  await act(() => strictModeProbe.accept(dashboardUpdate('productivity', false, 99)));
   assert.equal(strictModeProbe.closed, true);
-  assert.equal(strictModeProbe.onmessage, null);
+  assert.equal(active(), 'Home');
   assert.equal(first.url, 'ws://127.0.0.1:5173/api/dashboard/updates');
 
-  await act(() => {
-    first.onopen();
-    first.receive({}, dashboardUpdate('home', true, 6));
-  });
-  assert.deepEqual(first.sent, ['{"protocol":"json","version":1}\u001e']);
+  await act(() => first.accept(dashboardUpdate('home', true, 6)));
+  assert.equal(first.sent[0], '{"protocol":"json","version":1}\u001e');
+  const firstSendCount = first.sent.length;
   assert.ok(status().includes('Hardware: available'));
   const initialFetchCount = fetch.mock.callCount();
   await act(() => first.receive(dashboardUpdate('spotify', true, 7)));
@@ -863,21 +883,15 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     [playbackPath, playbackPath]);
 
   await act(() => container.querySelector('nav button').click());
-  await act(() => first.onclose());
+  await act(() => first.disconnect());
   assert.ok(status().includes('Dashboard updates interrupted. Reconnecting…'));
   assert.equal(active(), 'Spotify');
-  assert.equal(first.onmessage, null);
-  assert.equal(first.onclose, null);
-  assert.equal(first.onerror, null);
   assert.equal(first.closed, true);
 
   await act(() => t.mock.timers.tick(2_000));
   assert.equal(DashboardSocket.instances.length, 3);
   const second = DashboardSocket.instances.at(-1);
-  await act(() => {
-    second.onopen();
-    second.receive({}, dashboardUpdate('productivity', false, 3));
-  });
+  await act(() => second.accept(dashboardUpdate('productivity', false, 3)));
   assert.equal(active(), 'Productivity');
   assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
 
@@ -892,15 +906,77 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   assert.equal(active(), 'Device Settings');
   assert.deepEqual(status(), ['Connected']);
 
-  await act(() => t.mock.timers.tick(15_000));
-  assert.equal(first.sent.length, 1);
+  await act(async () => { t.mock.timers.tick(15_000); });
+  assert.equal(first.sent.length, firstSendCount);
   assert.equal(second.sent.at(-1), '{"type":6}\u001e');
   await act(() => second.receive({ type: 6 }));
-  await act(() => t.mock.timers.tick(15_000));
+  await act(async () => { t.mock.timers.tick(15_000); });
   assert.equal(second.closed, undefined);
-  await act(() => t.mock.timers.tick(15_000));
+  await act(async () => { t.mock.timers.tick(15_000); });
   assert.ok(status().includes('Dashboard updates interrupted. Reconnecting…'));
-  assert.equal(second.onmessage, null);
+  assert.equal(second.closed, true);
+});
+
+test('Live snapshots retry failed starts and recover after an extended outage', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const { subscribeDashboardUpdates } = await vite.ssrLoadModule('/src/dashboardUpdates.ts');
+  const delivered = [];
+  let interruptions = 0;
+  const dispose = subscribeDashboardUpdates(snapshot => delivered.push(snapshot.revision), () => interruptions++);
+  t.after(dispose);
+  const latest = () => DashboardSocket.instances.at(-1);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  latest().disconnect();
+  await flush();
+  assert.equal(interruptions, 1);
+  assert.deepEqual(delivered, []);
+  t.mock.timers.tick(2_000);
+  await latest().accept(dashboardUpdate('spotify', true, 50));
+  assert.deepEqual(delivered, [50]);
+
+  latest().disconnect();
+  await flush();
+  // Stay offline for 44 seconds, beyond the library's default reconnect schedule.
+  for (let attempt = 0; attempt < 22; attempt++) {
+    t.mock.timers.tick(2_000);
+    latest().disconnect();
+    await flush();
+  }
+  assert.equal(DashboardSocket.instances.length, 24);
+  assert.equal(interruptions, 24);
+  t.mock.timers.tick(2_000);
+  await latest().accept(dashboardUpdate('home', true, 0), dashboardUpdate('spotify', true, 0));
+  latest().receive(dashboardUpdate('spotify', true, 1), dashboardUpdate('home', true, 1));
+  assert.deepEqual(delivered, [50, 0, 1]);
+
+  latest().disconnect();
+  await flush();
+  dispose();
+  t.mock.timers.tick(60_000);
+  assert.equal(DashboardSocket.instances.length, 25);
+  assert.equal(interruptions, 25);
+});
+
+test('Disposing a starting live subscription ignores late snapshots and stops retries', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const { subscribeDashboardUpdates } = await vite.ssrLoadModule('/src/dashboardUpdates.ts');
+  const received = t.mock.fn();
+  const interrupted = t.mock.fn();
+  const dispose = subscribeDashboardUpdates(received, interrupted);
+  const [socket] = DashboardSocket.instances;
+  socket.open();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(socket.sent[0], '{"protocol":"json","version":1}\u001e');
+
+  dispose();
+  socket.receive({}, dashboardUpdate('home', true, 0));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(socket.closed, true);
+  t.mock.timers.tick(60_000);
+  assert.equal(DashboardSocket.instances.length, 1);
+  assert.equal(received.mock.callCount(), 0);
+  assert.equal(interrupted.mock.callCount(), 0);
 });
 
 test('App displays backend health from the relative API endpoint', async (t) => {
@@ -1037,16 +1113,10 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   assert.deepEqual(text(), Array(3).fill('Waiting for output'));
   assert.equal(sockets().length, 1);
   const [first] = sockets();
-  await act(() => {
-    first.onopen();
-    first.receive({}, ledUpdate(0, off, off, off));
-  });
+  await act(() => first.accept(ledUpdate(0, off, off, off)));
   assert.deepEqual(text(), Array(3).fill('Off'));
   const dashboard = DashboardSocket.instances.find(socket => socket.url.endsWith('/api/dashboard/updates'));
-  await act(() => {
-    dashboard.onopen();
-    dashboard.receive({}, dashboardUpdate('spotify', true, 1));
-  });
+  await act(() => dashboard.accept(dashboardUpdate('spotify', true, 1)));
   const fetchCount = fetch.mock.callCount();
   await act(() => first.receive(ledUpdate(1, colors[0], off, off)));
   assert.deepEqual(text(), [rgb[0], 'Off', 'Off']);
@@ -1068,16 +1138,13 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   assert.ok(!panel.querySelector('[role="status"]'));
   assert.deepEqual(text(), Array(3).fill('Off'));
 
-  await act(() => first.onclose());
+  await act(() => first.disconnect());
   assert.match(panel.querySelector('[role="status"]').textContent, /Reconnecting/);
   await act(() => t.mock.timers.tick(2_000));
   assert.equal(sockets().length, 2);
   const second = sockets().at(-1);
-  await act(() => {
-    second.onopen();
-    second.receive({}, ledUpdate(8, colors[2], off, colors[0]), ledUpdate(7, off, off, off));
-    first.receive(ledUpdate(9, off, off, off));
-  });
+  await act(() => second.accept(ledUpdate(8, colors[2], off, colors[0]), ledUpdate(7, off, off, off)));
+  await act(() => first.receive(ledUpdate(9, off, off, off)));
   assert.deepEqual(text(), [rgb[2], 'Off', rgb[0]]);
   assert.deepEqual(swatches(), [rgb[2], '', rgb[0]]);
   assert.ok(!panel.querySelector('[role="status"]'));
@@ -1106,7 +1173,7 @@ test('RGB diagnostics send backend commands and display only applied output', as
   }
 
   assert.equal(button('Set LED 2').disabled, true);
-  await act(() => socket.receive({}, update(0, off, [])));
+  await act(() => socket.accept(update(0, off, [])));
   panel.querySelector('[aria-label="LED 2 colour"]').value = '#123456';
   await click('Set LED 2');
   assert.equal(current.lastElementChild.textContent, 'Off');
@@ -1150,7 +1217,7 @@ test('Hardware updates refresh Spotify without interrupting or repeating a touch
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   const socket = DashboardSocket.instances.find(entry => entry.url.endsWith('/api/dashboard/updates'));
-  await act(() => socket.receive({}, dashboardUpdate('spotify', true, 1, 0)));
+  await act(() => socket.accept(dashboardUpdate('spotify', true, 1, 0)));
   requests.length = 0;
 
   const play = container.querySelector('[aria-label="Playback controls"]').children[1];
@@ -1208,10 +1275,10 @@ test('Simulator shows current mappings and recent events while touch works throu
   const availability = () => Array.from(panel.querySelectorAll('button')).find(button => /simulated hardware|hardware status/.test(button.textContent));
 
   assert.equal(availability().disabled, true);
-  await act(() => {
-    dashboard.receive({}, dashboardUpdate('spotify', true, 1));
-    diagnostics.receive({}, history(2, connect, rotate));
-  });
+  await act(() => Promise.all([
+    dashboard.accept(dashboardUpdate('spotify', true, 1)),
+    diagnostics.accept(history(2, connect, rotate)),
+  ]));
   assert.match(panel.textContent, /Active page · Spotify/);
   assert.deepEqual(descriptions('Effective control mappings'),
     ['Button 1 · Home', 'Button 2 · Next', 'Button 3 · Previous', 'Button 4 · Previous track', 'Encoder clockwise · Raise volume']);
@@ -1241,7 +1308,7 @@ test('Simulator shows current mappings and recent events while touch works throu
     'Press encoder · Start / pause / resume',
   ]);
 
-  await act(() => diagnostics.onclose());
+  await act(() => diagnostics.disconnect());
   assert.match(panel.textContent, /Hardware event updates interrupted/);
   await act(async () => { availability().click(); });
   await act(() => dashboard.receive(dashboardUpdate('productivity', true, 4)));
@@ -1249,7 +1316,7 @@ test('Simulator shows current mappings and recent events while touch works throu
   await act(() => dashboard.receive(dashboardUpdate('productivity', true, 5, 1)));
   assert.equal(container.querySelector('[role="timer"]').textContent, '26:00');
   await act(() => t.mock.timers.tick(2_000));
-  await act(() => socket(diagnosticsPath).receive({}, history(4, disconnect, connect), history(3, rotate, disconnect)));
+  await act(() => socket(diagnosticsPath).accept(history(4, disconnect, connect), history(3, rotate, disconnect)));
   assert.deepEqual(descriptions('Recent hardware events'), ['Hardware connected', 'Hardware disconnected']);
   assert.doesNotMatch(panel.textContent, /Hardware event updates interrupted/);
   assert.match(container.querySelector('main').textContent, /Hardware: available/);

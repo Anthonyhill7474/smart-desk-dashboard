@@ -732,9 +732,12 @@ Set `E2E_CHROME_PATH` to use a specific Chromium executable.
 
 The suite starts temporary Development hosts at 1024 × 600 and verifies touch
 navigation, simulated inputs, focus completion, RGB, simulated disconnect
-and recovery, layout and persisted tasks after a backend restart. It then
-checks a production frontend build against a Production backend for simulator
-and diagnostics gating. It manages its own ports, task directories and cleanup.
+and recovery, and layout. It keeps the browser open through a WebSocket
+interruption and a backend restart, then checks fresh dashboard and simulator
+state, one volume step per encoder input, persisted tasks, and the focus timer
+reset to Ready with its default 25-minute duration. It also checks simulator
+and diagnostics gating with a production frontend build and a Production
+backend. The suite manages its own ports, task directories and cleanup.
 These checks exercise simulated hardware and mock playback. Raspberry Pi
 verification is tracked separately in [Architecture](docs/ARCHITECTURE.md#verification-scope).
 

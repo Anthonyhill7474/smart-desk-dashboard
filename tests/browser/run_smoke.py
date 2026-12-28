@@ -13,8 +13,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from dashboard_scenarios import (
-    VIEWPORT, create_tasks, expect_live_interruption, verify_controls,
-    verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
+    VIEWPORT, create_tasks, expect_active, expect_live_interruption, pause_focus_session_before_restart,
+    verify_controls, verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
 )
 from test_simulator_refinements import verify_development, verify_production
 
@@ -159,11 +159,14 @@ def main():
                 print("PASS: REST touch and live snapshot recovery during a transport interruption", flush=True)
                 create_tasks(page)
                 print("PASS: Task creation, completion, and control layout", flush=True)
+                pause_focus_session_before_restart(page)
 
             expect_live_interruption(page)
+            expect_active(page, "Productivity")
             with dashboard_backend(env, test_data, "restart", backend_url):
                 verify_live_restart(page)
-                print("PASS: Dashboard, hardware history, and LED recovery after backend restart", flush=True)
+                print("PASS: Live navigation, playback, hardware history, LEDs, timer reset, and tasks after backend restart",
+                      flush=True)
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as fresh_context:
                     verify_persisted_tasks(fresh_context.new_page(), url)
                     print("PASS: Task state and Home summary after backend restart", flush=True)

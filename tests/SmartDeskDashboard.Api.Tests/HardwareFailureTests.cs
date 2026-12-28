@@ -15,7 +15,7 @@ namespace SmartDeskDashboard.Api.Tests;
 public class HardwareFailureTests
 {
     [Fact]
-    public async Task InitializationFailureLeavesHostAndTouchModulesUsable()
+    public async Task InitializationFailureLeavesTouchModulesUsableUntilProviderRecovers()
     {
         var provider = new FaultingProvider { FailInitialization = true };
         var directory = Directory.CreateTempSubdirectory();
@@ -31,6 +31,19 @@ public class HardwareFailureTests
             Assert.False(await ReadAvailabilityAsync(client, "/api/dashboard/state", timeout.Token));
             await VerifyTouchActionsAsync(client, timeout.Token);
             Assert.Equal(0, provider.ReadsStarted);
+
+            provider.FailInitialization = false;
+            var state = app.Services.GetRequiredService<DashboardState>();
+            await WaitForAsync(() => provider.ReadsStarted == 1 && state.GetSnapshot().IsHardwareAvailable, timeout.Token);
+            Assert.True(await ReadAvailabilityAsync(client, "/api/settings", timeout.Token));
+            Assert.True(await ReadAvailabilityAsync(client, "/api/dashboard/state", timeout.Token));
+
+            provider.Publish(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed));
+            await WaitForAsync(() => state.GetSnapshot().ActivePageId == "spotify", timeout.Token);
+            var output = app.Services.GetRequiredService<LedOutput>();
+            var runningLight = new LedCommand(LedId.Led3, new RgbColor(0, 96, 255));
+            await WaitForAsync(() => output.GetSnapshot().Contains(runningLight), timeout.Token);
+            Assert.Single(provider.AppliedWrites, write => write == runningLight);
 
             await app.StopAsync(timeout.Token);
         }

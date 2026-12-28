@@ -1124,3 +1124,27 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - Passed: `npm run build`
 - Passed: `npm test`
 - Passed: `npm run test:e2e`
+
+### 2026-12-29 — F039, Verify stabilization and restart recovery
+
+- Status is **ready** for independent verification. Confirmed all seven direct dependencies and all 38 total prerequisites are complete. Extended the existing test suites and documented their scope in the README. The restart fixture retains the frontend origin, open browser page and isolated task directory across backend processes. The timer is paused at a nondefault duration before shutdown so the test can detect stale state as well as unintended timer persistence.
+- Files changed: `tests/browser/dashboard_scenarios.py`, `tests/browser/run_smoke.py`, `tests/SmartDeskDashboard.Api.Tests/HardwareFailureTests.cs`, `README.md`, `.agent/feature_list.json` (F039 status only), and `.agent/progress.md`.
+- From the repository root, `.venv/bin/python scripts/verification.py --feature F039` passed its backend build. Its backend test project compiled, then VSTest aborted before running tests because binding its loopback socket returned `SocketException (13): Permission denied`. The test restore also reported NU1900 for the unreachable NuGet vulnerability advisory endpoint. The verifier stopped before the backend startup/HTTP health, frontend and browser checks.
+- From `frontend/`, `npm run build` passed with two existing SignalR annotation warnings, and `npm test` passed all 43 tests and subtests. `npm run test:e2e` reached Development startup, where Kestrel failed to bind to loopback with `SocketException (13): Permission denied`. Chromium and the browser scenarios did not run. From the root, `.venv/bin/python -c 'import ast; from pathlib import Path; [ast.parse(Path(path).read_text(), filename=path) for path in ("tests/browser/dashboard_scenarios.py", "tests/browser/run_smoke.py")]; print("Browser scenarios parse")'` and `git diff --check` passed.
+- Criterion 1: the Playwright scenario asserts interruption while Productivity remains open, recovery to the backend's fresh Home snapshot, fresh playback, hardware history and LED snapshots, and a single navigation and volume step for each tested input after reconnect. Browser execution awaits the harness.
+- Criterion 2: frontend reconnect and extended-outage tests passed. The Playwright transport-only interruption remains covered. The backend startup-fault regression now checks that touch actions remain usable during the fault and that input, availability and lighting recover. Existing runtime stream and write failure regressions remain in place. Backend test and browser execution await the harness.
+- Criterion 3: the open page checks both persisted task states and the timer's return to Ready with 1,500 seconds configured and 25:00 remaining. The existing fresh-context task check, simulator workflows and Production gating remain in the suite. Browser execution awaits the harness.
+- Criterion 4: the full independent run is pending because this session could not bind loopback ports. Rerun `.venv/bin/python scripts/verification.py --feature F039` with loopback access before the harness marks F039 complete.
+- Criterion 5: the automated hardware tests use simulated or fault-injected providers. Manual owner review of the handoff is separate and was not performed in this session. Future Raspberry Pi verification covers touchscreen and physical controls, RGB output, kiosk and reboot startup, resource usage and network recovery. No physical hardware was exercised.
+
+### Independent verification: F039
+- Result: FAILED
+- Reason: Command '['npm', 'run', 'test:e2e']' returned non-zero exit status 1.
+- Feature returned to pending.
+
+### 2026-12-29 — F039 browser verification follow-up
+
+- Reproduced the Home `aria-current` assertion failure with `npm run test:e2e`. The live restart check verified Home on the new backend, then selected Productivity before the fresh browser context opened. That context joined the same backend process, so the initial REST and SignalR snapshots both reflected Productivity. The frontend accepts the live snapshot and prevents a late REST response from overriding it. The failure came from a test assumption about browser isolation.
+- Updated `tests/browser/dashboard_scenarios.py` to assert Productivity and live hardware availability before tapping Home. Retained the Home health and task summary assertions, the open and completed task checks, and the control layout checks. Application code and feature status stayed as they were. This entry records the change in `.agent/progress.md`.
+- With loopback access, `npm run test:e2e` passed the full simulated browser suite, including the production frontend build and Production simulator and diagnostics gating. `npm test` passed 43 tests and subtests. `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` passed. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` passed 94 tests and reported NU1900 because the NuGet advisory endpoint was unavailable. `git diff --check` passed.
+- Independent F039 verification remains pending. Browser hardware checks used the simulator. Physical hardware and manual acceptance were outside this follow-up.

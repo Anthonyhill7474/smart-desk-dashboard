@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 VIEWPORT = {"width": 1024, "height": 600}
 OPEN_TASK = "Review the dashboard"
 COMPLETED_TASK = "Check the simulator"
+LIVE_INTERRUPTION = "Dashboard updates interrupted. Reconnecting…"
 
 
 def dashboard_navigation(page):
@@ -126,7 +127,7 @@ def verify_controls(page, url):
 
 
 def expect_live_interruption(page):
-    expect(page.get_by_text("Dashboard updates interrupted. Reconnecting…", exact=True)).to_be_visible()
+    expect(page.get_by_text(LIVE_INTERRUPTION, exact=True)).to_be_visible()
 
 
 def verify_transport_recovery(page, url):
@@ -161,6 +162,7 @@ def verify_transport_recovery(page, url):
     interrupted = False
     expect(main.get_by_text("Volume 55%", exact=True)).to_be_visible()
     expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
+    expect(page.get_by_text(LIVE_INTERRUPTION, exact=True)).to_have_count(0)
     touch_page(page, "Productivity")
     rgb = simulator.get_by_role("group", name="RGB output")
     rgb.get_by_label("LED 1 colour").fill("#123456")
@@ -168,20 +170,54 @@ def verify_transport_recovery(page, url):
     expect(rgb.get_by_text("rgb(18, 52, 86)", exact=True)).to_be_visible()
 
 
+def pause_focus_session_before_restart(page):
+    timer = page.get_by_role("region", name="Focus timer")
+    duration = timer.get_by_label("Duration (seconds)")
+    duration.fill("180")
+    timer.get_by_role("button", name="Set duration", exact=True).tap()
+    expect(timer.get_by_role("timer")).to_have_text("3:00")
+    timer.get_by_role("button", name="Start", exact=True).tap()
+    expect(timer.get_by_role("status")).to_have_text("Focusing")
+    timer.get_by_role("button", name="Pause", exact=True).tap()
+    expect(timer.get_by_role("status")).to_have_text("Paused")
+    expect(duration).to_have_value("180")
+
+
 def verify_live_restart(page):
     main = page.get_by_role("main")
     simulator = page.get_by_role("region", name="Hardware simulator")
+    history = simulator.get_by_role("list", name="Recent hardware events")
     expect_active(page, "Home")
+    expect(page.get_by_text(LIVE_INTERRUPTION, exact=True)).to_have_count(0)
+    expect(main.get_by_text("Backend: healthy", exact=True)).to_be_visible()
     expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
-    expect(simulator.get_by_role("list", name="Recent hardware events").get_by_role("listitem")).to_have_count(1)
-    expect(simulator.get_by_role("list", name="Recent hardware events")).to_have_text("Hardware connected")
+    expect(main.get_by_text("1 open task · 1 completed", exact=True)).to_be_visible()
+    expect(history.get_by_role("listitem")).to_have_text(["Hardware connected"])
     rgb = simulator.get_by_role("group", name="RGB output")
     expect(rgb.get_by_text("Off", exact=True)).to_have_count(3)
     expect(rgb.get_by_text("LED 1 · Override", exact=True)).to_have_count(0)
+
     simulator.get_by_role("button", name="Button 2", exact=True).click()
     expect_active(page, "Spotify")
+    expect(main.get_by_role("heading", name="Window Signal", exact=True)).to_be_visible()
+    expect(main.get_by_text("Volume 50%", exact=True)).to_be_visible()
+    simulator.get_by_role("button", name="Rotate clockwise", exact=True).click()
+    expect(main.get_by_text("Volume 55%", exact=True)).to_be_visible()
     simulator.get_by_role("button", name="Button 1", exact=True).click()
     expect_active(page, "Home")
+    expect(history.get_by_text("Button 2 · Pressed", exact=True)).to_have_count(1)
+    expect(history.get_by_text("Encoder · Clockwise", exact=True)).to_have_count(1)
+
+    # Reopen playback after the Home input was processed to check the final volume.
+    touch_page(page, "Spotify")
+    expect(main.get_by_text("Volume 55%", exact=True)).to_be_visible()
+    touch_page(page, "Productivity")
+    timer = main.get_by_role("region", name="Focus timer")
+    expect(timer.get_by_role("status")).to_have_text("Ready")
+    expect(timer.get_by_label("Duration (seconds)")).to_have_value("1500")
+    expect(timer.get_by_role("timer")).to_have_text("25:00")
+    expect(timer.get_by_role("button", name="Start", exact=True)).to_be_enabled()
+    verify_task_rows(main.get_by_role("region", name="Tasks", exact=True))
 
 
 def task_row(tasks, title):
@@ -211,7 +247,10 @@ def create_tasks(page):
 
 def verify_persisted_tasks(page, url):
     page.goto(url, timeout=15_000)
-    expect_active(page, "Home")
+    # The restart scenario leaves the shared backend on Productivity.
+    expect_active(page, "Productivity")
+    expect(page.get_by_role("main").get_by_text("Hardware: available", exact=True)).to_be_visible()
+    touch_page(page, "Home")
     expect(page.get_by_text("Backend: healthy", exact=True)).to_be_visible()
     expect(page.get_by_text("1 open task · 1 completed", exact=True)).to_be_visible()
     touch_page(page, "Productivity")

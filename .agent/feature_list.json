@@ -231,7 +231,7 @@
       "Invalid rotation or click inputs are rejected without dispatching an event.",
       "The encoder controls and injection route are unavailable in Production."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F018",

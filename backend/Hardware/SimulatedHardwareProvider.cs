@@ -42,6 +42,20 @@ internal sealed class SimulatedHardwareProvider : IHardwareProvider
         }
     }
 
+    public bool TryPublishEncoderClick()
+    {
+        lock (gate)
+        {
+            if (!isAvailable || events.Reader.Count > PendingEventLimit - 2)
+                return false;
+
+            // Other writers share the lock, and the reader can only free capacity.
+            events.Writer.TryWrite(new EncoderButtonEvent(InputEdge.Pressed));
+            events.Writer.TryWrite(new EncoderButtonEvent(InputEdge.Released));
+            return true;
+        }
+    }
+
     public async IAsyncEnumerable<HardwareEvent> ReadEventsAsync(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {

@@ -81,7 +81,7 @@ an unavailable provider. The dashboard can start without GPIO or I2C, and
 publishes input and availability events in order. If its queue fills,
 it rejects new input until the consumer catches up.
 
-### Simulated pushbuttons
+### Hardware simulator controls
 
 With the Development launch profile and Vite dev server running, open the
 dashboard to see **Hardware simulator** below the preview. Click or activate
@@ -97,6 +97,13 @@ HTTP 204. Invalid input returns HTTP 400. A provider that cannot accept input
 returns HTTP 503. Both routes return HTTP 404 unless the host runs in
 Development with the simulated provider selected. The panel requires Vite's
 development server and a successful capability check when the page loads.
+
+Use **Rotate clockwise**, **Rotate counter-clockwise**, or **Press encoder**
+in the same panel. Send `POST /api/simulator/encoder` with a JSON body
+containing one case-sensitive action, for example `{"action":"Clockwise"}`.
+`Clockwise` and `CounterClockwise` each emit one rotation event. `Click`
+queues the press and release together in that order. The route uses the
+same HTTP 204, 400, 503, and 404 responses as the button injection route.
 
 ### Hardware event processing
 

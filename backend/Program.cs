@@ -84,6 +84,7 @@ internal partial class Program
                 return Results.NoContent();
             });
             app.MapPost("/api/simulator/buttons", InjectButton);
+            app.MapPost("/api/simulator/encoder", InjectEncoder);
         }
 
         return app;
@@ -106,10 +107,30 @@ internal partial class Program
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown button edge");
 
         var simulator = (SimulatedHardwareProvider)hardware;
-        return simulator.TryPublishInput(new ButtonEvent((ButtonId)input.Button.Value, edge.Value))
+        return SimulatorInputResult(simulator.TryPublishInput(new ButtonEvent((ButtonId)input.Button.Value, edge.Value)));
+    }
+
+    private static IResult InjectEncoder(EncoderInput input, IHardwareProvider hardware)
+    {
+        var simulator = (SimulatedHardwareProvider)hardware;
+        return input.Action switch
+        {
+            nameof(EncoderDirection.Clockwise) => SimulatorInputResult(
+                simulator.TryPublishInput(new EncoderRotationEvent(EncoderDirection.Clockwise))),
+            nameof(EncoderDirection.CounterClockwise) => SimulatorInputResult(
+                simulator.TryPublishInput(new EncoderRotationEvent(EncoderDirection.CounterClockwise))),
+            "Click" => SimulatorInputResult(simulator.TryPublishEncoderClick()),
+            _ => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown encoder action")
+        };
+    }
+
+    private static IResult SimulatorInputResult(bool accepted) =>
+        accepted
             ? Results.NoContent()
             : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Simulator could not accept input");
-    }
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    private sealed record EncoderInput(string? Action);
 
     private sealed record ButtonInput(
         [property: JsonNumberHandling(JsonNumberHandling.Strict)] int? Button,

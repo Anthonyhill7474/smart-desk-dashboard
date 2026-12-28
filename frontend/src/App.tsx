@@ -4,7 +4,7 @@ import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
-import { ButtonSimulator } from './ButtonSimulator';
+import { HardwareSimulator } from './HardwareSimulator';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -81,7 +81,7 @@ export function App() {
           <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
         )}
       </DashboardShell>
-      {import.meta.env.DEV && <ButtonSimulator />}
+      {import.meta.env.DEV && <HardwareSimulator />}
     </>
   );
 }

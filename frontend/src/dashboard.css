@@ -66,6 +66,10 @@ body {
   gap: 0.5rem;
 }
 
+.simulator__buttons + .simulator__buttons {
+  margin-block-start: 0.5rem;
+}
+
 :is(.dashboard, .simulator) button {
   display: inline-flex;
   align-items: center;

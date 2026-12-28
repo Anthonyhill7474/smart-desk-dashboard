@@ -430,3 +430,36 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F017, Simulate the clickable rotary encoder
+
+- Confirmed F016 and all transitive prerequisites F001–F015 are complete. Added clockwise, counter-clockwise and encoder press controls to the existing Development simulator panel. Each activation sends one request to `POST /api/simulator/encoder`. Valid actions use the existing simulated provider and hardware dispatcher. A click queues press and release together, in order, only when both fit in the provider's queue. The same capability check enables the pushbuttons and encoder. The README documents the API. No new configuration or packages were needed.
+- Changed `backend/Program.cs`, `backend/Hardware/SimulatedHardwareProvider.cs`, `frontend/src/App.tsx`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/SimulatedHardwareProviderTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`. Renamed `frontend/src/ButtonSimulator.tsx` to `frontend/src/HardwareSimulator.tsx` and `tests/SmartDeskDashboard.Api.Tests/SimulatorButtonsTests.cs` to `tests/SmartDeskDashboard.Api.Tests/SimulatorInputTests.cs` as they now cover both input types.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the test assembly, reported NU1900 for unreachable NuGet advisory data, then aborted before executing any tests because VSTest could not bind its local communications socket. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which failed to bind with permission denied.
+- From `frontend/`, `npm run build && npm test` passed. Focused runs with `npm test -- --test-name-pattern='five simulator buttons'` and `npm test -- --test-name-pattern='encoder request'` isolated a React act warning in the new test. The final `npm test` passed all 17 tests without warnings after the test resolved the capability check inside an asynchronous act call. From the root, `if rg -n 'simulator/encoder|Rotate counter-clockwise|Press encoder' frontend/dist/assets -g '*.js' -l; then exit 1; else test "$?" -eq 1; fi` confirmed the production bundle omits the encoder controls. `git diff --check` passed.
+- The in-process probe ran the mapped request delegate, simulated provider and dispatcher. A separate runner invoked the compiled provider capacity unit case directly. Both passed. Their temporary sources and outputs are outside the repository. Commands from the root:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f017.M5BU4Q
+  packs_dir=/usr/local/share/dotnet/packs
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R backend/bin/Debug/net10.0/. "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.dll" -out:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" "$probe_dir/F017Probe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.deps.json" "$probe_dir/SmartDeskDashboard.Api.Tests.dll"
+  mkdir "$probe_dir/unit"
+  cp -R "$test_dir/." "$probe_dir/unit/"
+  dotnet "$compiler" -nologo -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/unit/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/unit/ProviderCheck.dll" "$probe_dir/unit/ProviderCheck.cs"
+  dotnet exec --runtimeconfig "$probe_dir/unit/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/unit/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/unit/ProviderCheck.dll"
+  ```
+
+- Criterion 1 passed in the React test and the in-process dispatch check. Each step generated one event in its requested direction, and a click generated a press followed by a release. The provider capacity case confirmed a rejected click left neither edge queued. Criterion 2 passed in process. Invalid actions and payloads returned 400 without dispatch, and an unavailable simulator returned 503. Criterion 3 passed in the frontend component and production bundle checks and in the Production endpoint registration check. The compiled HTTP integration tests for these criteria await loopback access.
+- Status is **ready**. The harness should run VSTest, backend startup and the HTTP health smoke check in its loopback-capable environment. Browser end-to-end infrastructure is scheduled for F032. F017 requires no physical hardware verification.
+
+### Independent verification: F017
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpknpaybir`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

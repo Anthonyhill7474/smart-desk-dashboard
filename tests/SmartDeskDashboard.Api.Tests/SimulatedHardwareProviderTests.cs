@@ -52,6 +52,42 @@ public class SimulatedHardwareProviderTests
     }
 
     [Fact]
+    public async Task EncoderClickQueuesBothEdgesOnlyWhenThereIsRoomForBoth()
+    {
+        await using var provider = new SimulatedHardwareProvider();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var token = timeout.Token;
+        Assert.False(provider.TryPublishEncoderClick());
+        await provider.InitializeAsync(token);
+
+        var rotation = new EncoderRotationEvent(EncoderDirection.Clockwise);
+        for (var index = 0; index < 126; index++)
+            Assert.True(provider.TryPublishInput(rotation));
+        Assert.False(provider.TryPublishEncoderClick());
+
+        await using var events = provider.ReadEventsAsync(token).GetAsyncEnumerator();
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(new HardwareAvailabilityChanged(true), events.Current);
+        Assert.True(provider.TryPublishEncoderClick());
+        Assert.False(provider.TryPublishInput(rotation));
+        await provider.DisposeAsync();
+        Assert.False(provider.TryPublishEncoderClick());
+
+        for (var index = 0; index < 126; index++)
+        {
+            Assert.True(await events.MoveNextAsync());
+            Assert.Equal(rotation, events.Current);
+        }
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(new EncoderButtonEvent(InputEdge.Pressed), events.Current);
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(new EncoderButtonEvent(InputEdge.Released), events.Current);
+        Assert.True(await events.MoveNextAsync());
+        Assert.Equal(new HardwareAvailabilityChanged(false), events.Current);
+        Assert.False(await events.MoveNextAsync());
+    }
+
+    [Fact]
     public async Task SimulatedLedWritesTargetOneLedAndRequireAvailableHardware()
     {
         await using var provider = new SimulatedHardwareProvider();

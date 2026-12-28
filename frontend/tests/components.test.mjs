@@ -41,6 +41,7 @@ function navigationResponse(activePageId) {
 }
 
 const simulatorPath = '/api/simulator/buttons';
+const encoderPath = '/api/simulator/encoder';
 
 class DashboardSocket {
   static instances = [];
@@ -264,10 +265,10 @@ test('App shows five simulator buttons outside the preview and sends ordered edg
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
-  await act(() => capability.resolve(new Response(null, { status: 204 })));
+  await act(async () => { capability.resolve(new Response(null, { status: 204 })); });
   const panel = container.querySelector('.simulator');
   assert.equal(panel, container.querySelector('.dashboard--preview').nextElementSibling);
-  const buttons = Array.from(panel.querySelectorAll('button'));
+  const buttons = Array.from(panel.querySelectorAll('[aria-label="Pushbuttons"] button'));
   const click = button => act(async () => { button.click(); });
   assert.deepEqual(buttons.map(button => button.textContent), ['Button 1', 'Button 2', 'Button 3', 'Button 4', 'Button 5']);
 
@@ -291,6 +292,42 @@ test('App shows five simulator buttons outside the preview and sends ordered edg
   assert.ok(!panel.querySelector('[role="status"]'));
 });
 
+test('App sends one encoder request per step or click and recovers after rejection', async (t) => {
+  const capability = Promise.withResolvers();
+  const inputs = [];
+  let rejectInput = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/navigation') return navigationResponse('spotify');
+    if (url === simulatorPath && options.method !== 'POST') return capability.promise;
+    assert.equal(url, encoderPath);
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers['Content-Type'], 'application/json');
+    inputs.push(JSON.parse(options.body));
+    return new Response(null, { status: rejectInput ? 503 : 204 });
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  assert.ok(!container.querySelector('[aria-label="Rotary encoder"]'));
+  await act(async () => { capability.resolve(new Response(null, { status: 204 })); });
+  const panel = container.querySelector('.simulator');
+  const controls = Array.from(panel.querySelectorAll('[aria-label="Rotary encoder"] button'));
+  assert.deepEqual(controls.map(button => button.textContent),
+    ['Rotate clockwise', 'Rotate counter-clockwise', 'Press encoder']);
+  for (const button of [...controls, controls[0]]) {
+    await act(async () => { button.click(); });
+  }
+  assert.deepEqual(inputs, ['Clockwise', 'CounterClockwise', 'Click', 'Clockwise'].map(action => ({ action })));
+
+  rejectInput = true;
+  await act(async () => { controls[2].click(); });
+  assert.equal(panel.querySelector('[role="status"]').textContent, 'Could not send simulated encoder input. Try again.');
+  assert.ok(controls.every(button => !button.disabled));
+  rejectInput = false;
+  await act(async () => { controls[2].click(); });
+  assert.ok(!panel.querySelector('[role="status"]'));
+  assert.deepEqual(inputs.slice(4), [{ action: 'Click' }, { action: 'Click' }]);
+});
+
 test('App omits the simulator panel when the Production host returns 404', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
@@ -301,6 +338,7 @@ test('App omits the simulator panel when the Production host returns 404', async
   const container = await render(t, App);
   assert.ok(fetch.mock.calls.some(({ arguments: [url] }) => url === simulatorPath));
   assert.ok(!container.querySelector('.simulator'));
+  assert.ok(!container.querySelector('[aria-label="Rotary encoder"]'));
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
 });
 

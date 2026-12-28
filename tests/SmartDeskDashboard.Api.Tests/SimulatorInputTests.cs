@@ -8,9 +8,10 @@ using Xunit;
 
 namespace SmartDeskDashboard.Api.Tests;
 
-public class SimulatorButtonsTests
+public class SimulatorInputTests
 {
     private const string ButtonPath = "/api/simulator/buttons";
+    private const string EncoderPath = "/api/simulator/encoder";
 
     [Fact]
     public async Task OnlyValidButtonEdgesReachTheDispatcherThroughTheSimulatedProvider()
@@ -63,6 +64,63 @@ public class SimulatorButtonsTests
         await app.StopAsync(token);
     }
 
+    [Fact]
+    public async Task OnlyValidEncoderActionsReachTheDispatcherThroughTheSimulatedProvider()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
+        var dispatched = Channel.CreateUnbounded<HardwareEvent>();
+        app.Services.GetRequiredService<HardwareEventDispatcher>().EventDispatched += input =>
+        {
+            if (input is not HardwareAvailabilityChanged)
+                dispatched.Writer.TryWrite(input);
+        };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(app);
+
+        foreach (var invalid in new object[]
+        {
+            new { action = "clockwise" },
+            new { action = "Rotate" },
+            new { action = "Pressed" },
+            new { action = "0" },
+            new { action = 0 },
+            new { action = (string?)null },
+            new { direction = "CounterClockwise" },
+            new { action = "Click", edge = "Released" },
+            new { action = "Clockwise", steps = 2 }
+        })
+        {
+            using var rejection = await client.PostAsJsonAsync(EncoderPath, invalid, token);
+            Assert.Equal(HttpStatusCode.BadRequest, rejection.StatusCode);
+            Assert.Equal("application/problem+json", rejection.Content.Headers.ContentType?.MediaType);
+        }
+
+        // The valid requests follow every rejection in the same provider queue.
+        var rotations = new[] { EncoderDirection.Clockwise, EncoderDirection.CounterClockwise, EncoderDirection.Clockwise };
+        foreach (var direction in rotations)
+        {
+            using var response = await client.PostAsJsonAsync(EncoderPath, new { action = direction.ToString() }, token);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+        using var click = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
+        Assert.Equal(HttpStatusCode.NoContent, click.StatusCode);
+        using var next = await client.PostAsJsonAsync(EncoderPath, new { action = "CounterClockwise" }, token);
+        Assert.Equal(HttpStatusCode.NoContent, next.StatusCode);
+
+        foreach (var direction in rotations)
+            Assert.Equal(new EncoderRotationEvent(direction), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new EncoderButtonEvent(InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new EncoderButtonEvent(InputEdge.Released), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal(new EncoderRotationEvent(EncoderDirection.CounterClockwise), await dispatched.Reader.ReadAsync(token));
+
+        await app.StopAsync(token);
+        Assert.False(dispatched.Reader.TryRead(out _));
+    }
+
     [Theory]
     [InlineData("Production", "Simulated")]
     [InlineData("Development", "Unavailable")]
@@ -79,6 +137,8 @@ public class SimulatorButtonsTests
         Assert.Equal(HttpStatusCode.NotFound, capability.StatusCode);
         using var injection = await client.PostAsJsonAsync(ButtonPath, new { button = 1, edge = "Pressed" }, token);
         Assert.Equal(HttpStatusCode.NotFound, injection.StatusCode);
+        using var encoder = await client.PostAsJsonAsync(EncoderPath, new { action = "Click" }, token);
+        Assert.Equal(HttpStatusCode.NotFound, encoder.StatusCode);
         await app.StopAsync(token);
     }
 

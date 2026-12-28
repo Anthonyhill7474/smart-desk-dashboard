@@ -7,6 +7,10 @@ by a Raspberry Pi 4.
 The project combines full-stack software development, physical
 electronics and autonomous AI-assisted development.
 
+Development done using a created autonomous coding harness which is essentially
+a stateful, iterative AI agent orchestration system for software development.
+Inspired by Anthropic harness https://www.anthropic.com/research/effective-harnesses-for-long-running-agents https://github.com/anthropics/claude-quickstarts/blob/main/autonomous-coding/README.md
+
 ## Features
 
 ### Initial MVP

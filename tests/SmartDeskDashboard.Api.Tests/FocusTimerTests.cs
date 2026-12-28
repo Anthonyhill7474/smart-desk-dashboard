@@ -1,9 +1,82 @@
+using System.Threading.Channels;
+using SmartDeskDashboard.Api.Hardware;
 using Xunit;
 
 namespace SmartDeskDashboard.Api.Tests;
 
 public class FocusTimerTests
 {
+    [Fact]
+    public async Task LightingFollowsTheTimerAndAppliesTheCurrentStateAfterRecovery()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var token = timeout.Token;
+        var clock = new FocusClock();
+        using var timer = new FocusTimer(clock);
+        var dispatcher = new HardwareEventDispatcher(0, new GlobalNavigationControls(new DashboardNavigation()));
+        await using var hardware = new SimulatedHardwareProvider();
+        await hardware.InitializeAsync(token);
+        var updates = Channel.CreateUnbounded<LedOutputSnapshot>();
+        using var output = new LedOutput(hardware, update =>
+        {
+            updates.Writer.TryWrite(update);
+            return Task.CompletedTask;
+        });
+        using var lighting = new FocusTimerLighting(timer, dispatcher, output);
+        await lighting.StartAsync(token);
+        try
+        {
+            var running = new RgbColor(0, 96, 255);
+            var paused = new RgbColor(255, 160, 0);
+            var complete = new RgbColor(0, 255, 64);
+            timer.SetDuration(2);
+            timer.Apply(FocusTimerAction.Start);
+            await AssertNextColor(running);
+            timer.Apply(FocusTimerAction.Pause);
+            await AssertNextColor(paused);
+            timer.Apply(FocusTimerAction.Resume);
+            await AssertNextColor(running);
+            clock.Advance(2_000);
+            await AssertNextColor(complete);
+            timer.Apply(FocusTimerAction.Reset);
+            await AssertNextColor(RgbColor.Off);
+
+            timer.Apply(FocusTimerAction.Start);
+            await AssertNextColor(running);
+            ChangeAvailability(false);
+            var lastApplied = output.GetUpdate();
+            clock.Advance(2_000);
+            Assert.Equal(FocusTimerStatus.Completed, timer.GetSnapshot().Status);
+            Assert.Equal(lastApplied.Revision, output.GetUpdate().Revision);
+            Assert.Equal(running, hardware.GetLedColor(LedId.Led3));
+            ChangeAvailability(true);
+            await AssertNextColor(complete);
+
+            ChangeAvailability(false);
+            timer.Apply(FocusTimerAction.Reset);
+            Assert.Equal(complete, output.GetSnapshot()[2].Color);
+            ChangeAvailability(true);
+            await AssertNextColor(RgbColor.Off);
+        }
+        finally
+        {
+            await lighting.StopAsync(CancellationToken.None);
+        }
+
+        void ChangeAvailability(bool available)
+        {
+            Assert.True(hardware.TrySetAvailability(available));
+            dispatcher.Dispatch(new HardwareAvailabilityChanged(available));
+        }
+
+        async Task AssertNextColor(RgbColor expected)
+        {
+            var update = await updates.Reader.ReadAsync(token);
+            Assert.Equal(new LedCommand(LedId.Led3, expected), update.Leds[2]);
+            Assert.Equal(expected, hardware.GetLedColor(LedId.Led3));
+        }
+    }
+
     [Fact]
     public void ReadsAdvanceTheSameSessionAndPausedTimeDoesNotCount()
     {

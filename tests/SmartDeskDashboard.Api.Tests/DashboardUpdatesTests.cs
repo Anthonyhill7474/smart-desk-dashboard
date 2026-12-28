@@ -201,6 +201,18 @@ public class DashboardUpdatesTests
                 await Apply(index, RgbColor.Off);
                 await AssertSnapshot(connected);
             }
+
+            await ApplyTimerAction("start", new RgbColor(0, 96, 255));
+            await ApplyTimerAction("reset", RgbColor.Off);
+
+            async Task ApplyTimerAction(string action, RgbColor color)
+            {
+                using var response = await client.PostAsync("/api/focus-timer/" + action, null, token);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                expected[2] = new LedCommand(LedId.Led3, color);
+                revision++;
+                await AssertSnapshot(connected);
+            }
         }
 
         await Apply(0, colors[2]);

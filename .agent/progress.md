@@ -702,3 +702,44 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F027, Show focus timer status through RGB output
+
+- Confirmed F019, F024 and all transitive dependencies are complete. Timer transitions write steady blue, amber and green to LED 3 through the existing `LedOutput` service. Reset clears the timer indication. The timer remains hardware-independent, and touch, encoder and deadline changes use the same state. The simulator labels the retained colours during unavailability. Recovery applies the current timer state, including clearing the indication if reset while disconnected. No packages or configuration settings were added.
+- Changed `backend/FocusTimer.cs`, `backend/FocusTimerLighting.cs`, `backend/Program.cs`, `frontend/src/HardwareSimulator.tsx`, `frontend/src/SimulatorLeds.tsx`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `tests/SmartDeskDashboard.Api.Tests/FocusTimerTests.cs`, `tests/SmartDeskDashboard.Api.Tests/SimulatorLedTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed, including all 27 component tests. The first frontend test run counted the Spotify refresh triggered by the initial dashboard connection. The fixture now takes the baseline after that connection. `git diff --check` and the production bundle check below passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the backend and tests with NU1900 for unavailable NuGet advisory data. VSTest aborted before test execution when the sandbox denied the socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, where the sandbox denied the loopback bind.
+- Eight compiled focus timer and LED tests passed in a temporary runner. The compiled F027 HTTP assertions passed through the ASP.NET request pipeline with the simulated provider and hosted workers. The probe also verified the health endpoint returned HTTP 200 and the expected JSON. A separate in-process probe passed SignalR long-poll delivery for start, pause and reset. Commands from the repository root were:
+
+  ```sh
+  if rg -n 'simulator/leds/updates|Colours show the last applied output' frontend/dist/assets -g '*.js' -l
+  then
+    exit 1
+  else
+    test "$?" -eq 1
+  fi
+
+  probe_dir=/tmp/smart-desk-f027.uV0kvz
+  signalr_dir="$probe_dir/signalr"
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/FocusLightingProbe.dll" "$probe_dir/FocusLightingProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/FocusLightingProbe.dll"
+  mkdir "$signalr_dir"
+  cp -R backend/bin/Debug/net10.0/. "$signalr_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$signalr_dir/SmartDeskDashboard.Api.dll" -reference:Api="$signalr_dir/SmartDeskDashboard.Api.dll" -out:"$signalr_dir/SmartDeskDashboard.Api.Tests.dll" "$probe_dir/SignalRLightingProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$signalr_dir/SmartDeskDashboard.Api.runtimeconfig.json" --depsfile "$signalr_dir/SmartDeskDashboard.Api.deps.json" "$signalr_dir/SmartDeskDashboard.Api.Tests.dll"
+  ```
+
+- Criterion 1 passed with a controlled clock. The verified LED values covered running, paused, resumed, completed without a timer read, and reset. Criterion 2 passed in the in-process HTTP and SignalR probes and the React component test. Timer actions and simulated encoder input reached the shared output and provider, LED 1 and LED 2 kept their values, and the component rendered the received RGB values. Criterion 3 passed in the HTTP and controlled-clock tests. Unavailable output retained its last applied colour, and reconnection applied the resumed or completed state or cleared the indication after an offline reset. The React test verified the last-applied label during hardware unavailability.
+- Status is **ready**. The harness should run VSTest including the WebSocket test, verify live Development startup and check HTTP health over loopback. Browser end-to-end infrastructure is scheduled for F032. Verification used simulation. No physical hardware verification was required or performed.
+
+### Independent verification: F027
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpvy1m91_a`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

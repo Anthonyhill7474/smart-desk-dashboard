@@ -381,7 +381,7 @@
       "The simulator shows changes caused by timer actions through the same LED output contract used by providers.",
       "Tests verify the documented precedence on device unavailability and the intended timer indication after recovery."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F028",

@@ -711,6 +711,11 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
     first.receive({}, ledUpdate(0, off, off, off));
   });
   assert.deepEqual(text(), Array(3).fill('Off'));
+  const dashboard = DashboardSocket.instances.find(socket => socket.url.endsWith('/api/dashboard/updates'));
+  await act(() => {
+    dashboard.onopen();
+    dashboard.receive({}, dashboardUpdate('spotify', true, 1));
+  });
   const fetchCount = fetch.mock.callCount();
   await act(() => first.receive(ledUpdate(1, colors[0], off, off)));
   assert.deepEqual(text(), [rgb[0], 'Off', 'Off']);
@@ -720,7 +725,16 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   await act(() => first.receive(ledUpdate(4, colors[0], off, colors[2])));
   assert.deepEqual(text(), [rgb[0], 'Off', rgb[2]]);
   assert.deepEqual(swatches(), [rgb[0], '', rgb[2]]);
-  await act(() => first.receive(ledUpdate(5, off, off, off)));
+  const paused = [255, 160, 0];
+  await act(() => first.receive(ledUpdate(5, colors[0], off, paused)));
+  await act(() => dashboard.receive(dashboardUpdate('spotify', false, 2)));
+  assert.match(panel.querySelector('[role="status"]').textContent, /Hardware unavailable.*last applied/);
+  assert.deepEqual(text(), [rgb[0], 'Off', 'rgb(255, 160, 0)']);
+  await act(() => {
+    dashboard.receive(dashboardUpdate('spotify', true, 3));
+    first.receive(ledUpdate(6, off, off, off));
+  });
+  assert.ok(!panel.querySelector('[role="status"]'));
   assert.deepEqual(text(), Array(3).fill('Off'));
 
   await act(() => first.onclose());
@@ -730,8 +744,8 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   const second = sockets().at(-1);
   await act(() => {
     second.onopen();
-    second.receive({}, ledUpdate(7, colors[2], off, colors[0]), ledUpdate(6, off, off, off));
-    first.receive(ledUpdate(8, off, off, off));
+    second.receive({}, ledUpdate(8, colors[2], off, colors[0]), ledUpdate(7, off, off, off));
+    first.receive(ledUpdate(9, off, off, off));
   });
   assert.deepEqual(text(), [rgb[2], 'Off', rgb[0]]);
   assert.deepEqual(swatches(), [rgb[2], '', rgb[0]]);

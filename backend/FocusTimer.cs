@@ -46,6 +46,7 @@ internal sealed class FocusTimer : IDisposable
     }
 
     internal event Action<FocusTimerSnapshot>? SessionCompleted;
+    internal event Action? StatusChanged;
 
     internal FocusTimerSnapshot GetSnapshot() => Update().Snapshot;
 
@@ -66,10 +67,12 @@ internal sealed class FocusTimer : IDisposable
     {
         FocusTimerSnapshot? completion;
         FocusTimerSnapshot snapshot;
+        bool statusChanged;
         var applied = true;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            var previousStatus = _status;
             var now = _clock.GetTimestamp();
             completion = CompleteIfDue(now);
             if (durationOffset is int offset)
@@ -119,8 +122,11 @@ internal sealed class FocusTimer : IDisposable
             }
 
             snapshot = SnapshotAt(now);
+            statusChanged = snapshot.Status != previousStatus;
         }
 
+        if (statusChanged)
+            StatusChanged?.Invoke();
         PublishCompletion(completion);
         return (snapshot, applied);
     }
@@ -139,6 +145,8 @@ internal sealed class FocusTimer : IDisposable
                 ArmDeadline(RemainingAt(now));
         }
 
+        if (completion is not null)
+            StatusChanged?.Invoke();
         PublishCompletion(completion);
     }
 

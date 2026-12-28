@@ -12,6 +12,76 @@ public class SimulatorLedTests
     private const string LedPath = "/api/simulator/leds";
 
     [Fact]
+    public async Task TimerActionsSetSimulatorOutputThroughTheHardwareProvider()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await app.StartAsync(timeout.Token);
+        using var client = CreateClient(app);
+        await VerifyTimerLighting(client, app.Services, timeout.Token);
+    }
+
+    private static async Task VerifyTimerLighting(HttpClient client, IServiceProvider services, CancellationToken token)
+    {
+        var hardware = Assert.IsType<SimulatedHardwareProvider>(services.GetRequiredService<IHardwareProvider>());
+        var independent = new RgbColor(13, 28, 46);
+        using var write = await client.PutAsJsonAsync(LedPath + "/1", independent, token);
+        Assert.Equal(HttpStatusCode.NoContent, write.StatusCode);
+
+        await ApplyTimerAction("start", FocusTimerStatus.Running);
+        await WaitForColor(new RgbColor(0, 96, 255));
+        using var navigation = await client.PutAsJsonAsync("/api/navigation", new { pageId = "productivity" }, token);
+        Assert.Equal(HttpStatusCode.OK, navigation.StatusCode);
+        using var click = await client.PostAsJsonAsync("/api/simulator/encoder", new { action = "Click" }, token);
+        Assert.Equal(HttpStatusCode.NoContent, click.StatusCode);
+        var paused = new RgbColor(255, 160, 0);
+        await WaitForColor(paused);
+
+        await SetAvailability(false);
+        await ApplyTimerAction("resume", FocusTimerStatus.Running);
+        var disconnected = await ReadColors();
+        Assert.Equal(paused, disconnected[2].Color);
+        Assert.Equal(paused, hardware.GetLedColor(LedId.Led3));
+        await SetAvailability(true);
+        await WaitForColor(new RgbColor(0, 96, 255));
+        await ApplyTimerAction("reset", FocusTimerStatus.Idle);
+        await WaitForColor(RgbColor.Off);
+
+        async Task ApplyTimerAction(string action, FocusTimerStatus status)
+        {
+            using var response = await client.PostAsync("/api/focus-timer/" + action, null, token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(status, (await response.Content.ReadFromJsonAsync<FocusTimerSnapshot>(token))?.Status);
+        }
+
+        async Task SetAvailability(bool available)
+        {
+            using var response = await client.PutAsJsonAsync(
+                "/api/simulator/availability", new { isAvailable = available }, token);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        async Task<LedCommand[]> ReadColors() =>
+            Assert.IsType<LedCommand[]>(await client.GetFromJsonAsync<LedCommand[]>(LedPath, token));
+
+        async Task WaitForColor(RgbColor expected)
+        {
+            var colors = await ReadColors();
+            while (colors[2].Color != expected)
+            {
+                await Task.Delay(10, token);
+                colors = await ReadColors();
+            }
+            Assert.Equal(new LedCommand(LedId.Led1, independent), colors[0]);
+            Assert.Equal(new LedCommand(LedId.Led2, RgbColor.Off), colors[1]);
+            Assert.Equal(new LedCommand(LedId.Led3, expected), colors[2]);
+            foreach (var led in colors)
+                Assert.Equal(led.Color, hardware.GetLedColor(led.Led));
+        }
+    }
+
+    [Fact]
     public async Task SimulatorReadsAndWritesSharedOutputAndRejectsInvalidOrUnavailableWrites()
     {
         await using var app = Program.BuildApplication(

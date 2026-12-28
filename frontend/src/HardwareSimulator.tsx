@@ -96,7 +96,7 @@ export function HardwareSimulator({ activePage, isHardwareAvailable }: Props) {
       {failed && <p role="status">{failed === 'availability'
         ? 'Could not change simulated hardware availability. Try again.'
         : `Could not send simulated ${failed} input. Try again.`}</p>}
-      <SimulatorLeds />
+      <SimulatorLeds isHardwareAvailable={isHardwareAvailable} />
       <SimulatorDiagnostics activePage={activePage} />
     </section>
   );

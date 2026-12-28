@@ -520,6 +520,26 @@ event with the completed snapshot for each session that reaches zero,
 even when no client reads it. HTTP reads continue to show Completed until
 start, reset, or a duration change.
 
+### Focus timer lighting
+
+The focus timer uses LED 3 for a steady indication through the shared RGB
+output. It leaves LEDs 1 and 2 available for other output. The indication
+follows the backend timer across pages and reflects both touch and encoder
+actions.
+
+| Timer state | LED 3 | RGB |
+| --- | --- | --- |
+| Running | Blue | `(0, 96, 255)` |
+| Paused | Amber | `(255, 160, 0)` |
+| Completed | Green | `(0, 255, 64)` |
+| Idle | Clears the timer indication | `(0, 0, 0)` |
+
+Device availability takes precedence over timer lighting. While the provider
+is unavailable, the timer keeps working and the simulator labels its colours
+as the last applied output. On recovery the service applies the current
+timer colour or clears the previous timer indication if the timer is idle.
+Completion appears even if no client is reading the timer.
+
 ### Frontend tests
 
 From `frontend/`, after `npm ci`, run:

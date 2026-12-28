@@ -26,7 +26,7 @@ function isLedSnapshot(value: unknown): value is LedSnapshot {
     && 'led' in entry && entry.led === ledIds[index] && 'color' in entry && isColor(entry.color));
 }
 
-export function SimulatorLeds() {
+export function SimulatorLeds({ isHardwareAvailable }: { isHardwareAvailable?: boolean }) {
   const [snapshot, setSnapshot] = useState<LedSnapshot>();
   const [interrupted, setInterrupted] = useState(false);
 
@@ -37,6 +37,7 @@ export function SimulatorLeds() {
 
   return (
     <div className="simulator__output" role="group" aria-label="RGB output">
+      {isHardwareAvailable === false && <p role="status">Hardware unavailable. Colours show the last applied output.</p>}
       <div className="simulator__leds">
         {ledIds.map((id, index) => {
           const color = snapshot?.leds[index].color;

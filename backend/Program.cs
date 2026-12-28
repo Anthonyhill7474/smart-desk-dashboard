@@ -47,6 +47,7 @@ internal partial class Program
                 clients.All.SendAsync(SimulatorLedHub.SnapshotMessage, snapshot));
         });
         builder.Services.AddHostedService<HardwareProviderLifecycle>();
+        builder.Services.AddHostedService<FocusTimerLighting>();
         // Hosted services stop in reverse order, so the reader stops before provider disposal.
         builder.Services.AddHostedService<HardwareEventConsumer>();
 

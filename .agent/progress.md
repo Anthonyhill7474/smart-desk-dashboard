@@ -743,3 +743,33 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F028, Persist basic local tasks
+
+- Confirmed F007 and its transitive dependencies are complete. Added backend endpoints for listing, creating, completing and removing local tasks. Blank titles return HTTP 400 Problem Details and accepted titles are trimmed. Completing a task twice returns the same completed task.
+- Tasks use a JSON file with a configurable data directory (`Tasks:DataDirectory`). A single backend instance serializes writes and replaces the file after the new list has been flushed. The default directory is the current user's local application data under `SmartDeskDashboard`. The README documents the API, directory setting and one-instance-per-directory setup. No packages, database server or external account are needed.
+- Changed `backend/Program.cs`, `backend/LocalTaskEndpoints.cs`, `backend/LocalTaskStore.cs`, `tests/SmartDeskDashboard.Api.Tests/LocalTaskApiTests.cs`, `tests/SmartDeskDashboard.Api.Tests/LocalTaskStoreTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors after resolving an ambiguous method overload found in the first build. From `frontend/`, `npm run build && npm test` passed with all 27 tests. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the test assembly. It reported NU1900 for the unreachable NuGet advisory feed, then VSTest aborted before executing tests because the sandbox denied its socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, where the sandbox denied the loopback bind.
+- A temporary runner executed the two compiled task store tests and the compiled task HTTP assertions against the ASP.NET request pipeline. It also checked HTTP 200 and the expected health JSON. The HTTP and host recreation assertions passed in Development and Production. Commands for the temporary runner:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f028.UvAHt1
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/TaskProbe.dll" "$probe_dir/TaskProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/TaskProbe.dll"
+  ```
+
+- Criterion 1 passed in process. The API created, listed, completed and removed tasks. Missing, null, empty and whitespace titles returned HTTP 400 without changing the list. Criterion 2 passed in process. A new host built against the same directory restored the incomplete and completed tasks, and the removed task stayed absent. Criterion 3 passed with isolated temporary directories and no database server or external account. Store tests also verified concurrent creates and preservation of unreadable JSON during a failed create.
+- Status is **ready**. The harness should run VSTest and the live Development startup and HTTP smoke checks with loopback access. Browser and physical hardware verification are outside this backend feature.
+
+### Independent verification: F028
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpu9znwblo`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

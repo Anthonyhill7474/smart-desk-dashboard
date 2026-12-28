@@ -540,6 +540,29 @@ as the last applied output. On recovery the service applies the current
 timer colour or clears the previous timer indication if the timer is idle.
 Completion appears even if no client is reading the timer.
 
+### Local task API
+
+The backend stores tasks locally in Development and Production. Each task
+has an `id` (UUID), a `title`, and an `isCompleted` flag.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/tasks` | HTTP 200 with all tasks in creation order, including completed tasks. |
+| `POST /api/tasks` | Accepts a body such as `{"title":"Water the plants"}`. Trims the title and returns the new incomplete task with HTTP 201. |
+| `PUT /api/tasks/{id}/complete` | Returns the completed task with HTTP 200. Repeating the request succeeds with the same task. |
+| `DELETE /api/tasks/{id}` | Removes the task and returns HTTP 204. |
+
+Missing or blank titles return HTTP 400 Problem Details. Completing or removing
+an unknown task returns HTTP 404 Problem Details.
+
+Tasks survive backend restarts in `tasks.json` under the current user's local
+application data directory, in the `SmartDeskDashboard` subdirectory. Set
+`Tasks__DataDirectory` or pass `--Tasks:DataDirectory /absolute/path` to use a
+different directory. Relative paths resolve from the backend content root.
+The backend creates the directory on the first save. Run one backend instance
+per task directory, and use a separate directory for test data. Task API
+integration tests use temporary directories that they remove after each test.
+
 ### Frontend tests
 
 From `frontend/`, after `npm ci`, run:

@@ -395,7 +395,7 @@
       "Recreating the host against the same test data directory preserves created and completed tasks and leaves deleted tasks absent.",
       "Tests use temporary local storage and run without a database server or external account."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F029",

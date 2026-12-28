@@ -24,6 +24,10 @@ internal partial class Program
         builder.Services.AddSingleton<DashboardUpdates>();
         builder.Services.AddSingleton(_ => MockPlayback.CreateDefault(TimeProvider.System));
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
+        var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ??
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");
+        builder.Services.AddSingleton(new LocalTaskStore(
+            Path.GetFullPath(taskDataDirectory, builder.Environment.ContentRootPath)));
         builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
@@ -90,6 +94,7 @@ internal partial class Program
         app.MapHub<DashboardHub>("/api/dashboard/updates");
         app.MapPlayback();
         app.MapFocusTimer();
+        app.MapLocalTasks();
         if (isDevelopment)
         {
             app.MapGet("/api/diagnostics/control-mappings", (PageControls controls, HttpContext context) =>

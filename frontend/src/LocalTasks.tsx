@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react';
+import { completeTask, createTask, getTasks, removeTask, type LocalTask } from './api';
+import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
+
+type TaskError = { message: string; retry: () => void };
+
+export function LocalTasks() {
+  const [tasks, setTasks] = useState<LocalTask[]>();
+  const [title, setTitle] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<TaskError>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getTasks(controller.signal).then(result => {
+      if (!controller.signal.aborted) setTasks(result);
+    }, () => {
+      if (!controller.signal.aborted) setLoadFailed(true);
+    });
+    return () => controller.abort();
+  }, [loadAttempt]);
+
+  async function save(operation: () => Promise<void>, message: string) {
+    setSaving(true);
+    setSaveError(undefined);
+    try {
+      await operation();
+    } catch {
+      setSaveError({ message, retry: () => { void save(operation, message); } });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="local-tasks" aria-labelledby="local-tasks-title">
+      <h2 id="local-tasks-title">Tasks</h2>
+      {loadFailed ? (
+        <ErrorState message="Tasks unavailable." onRetry={() => {
+          setLoadFailed(false);
+          setLoadAttempt(attempt => attempt + 1);
+        }} />
+      ) : !tasks ? (
+        <LoadingState message="Loading tasks…" />
+      ) : (
+        <>
+          <form className="local-tasks__form" onSubmit={event => {
+            event.preventDefault();
+            if (saving || !title.trim()) return;
+            void save(async () => {
+              const task = await createTask(title.trim());
+              setTasks([...tasks, task]);
+              setTitle('');
+            }, 'Could not save the task.');
+          }}>
+            <label htmlFor="local-task-title">Task title</label>
+            <input id="local-task-title" type="text" required disabled={saving} value={title}
+              onInput={event => {
+                setTitle(event.currentTarget.value);
+                setSaveError(undefined);
+              }} />
+            <button type="submit" disabled={saving || !title.trim()}>Add task</button>
+          </form>
+          <div className="local-tasks__feedback">
+            {saving && <LoadingState message="Saving tasks…" />}
+            {saveError && <ErrorState message={saveError.message} onRetry={saveError.retry} />}
+          </div>
+          {tasks.length === 0 ? <EmptyState message="No tasks yet." /> : (
+            <ul className="local-tasks__list" role="list" tabIndex={0} aria-label="Local tasks">
+              {tasks.map(task => (
+                <li key={task.id}>
+                  <div>
+                    <span>{task.title}</span>
+                    {task.isCompleted && <span className="local-tasks__completed">Completed</span>}
+                  </div>
+                  <div className="local-tasks__actions">
+                    {!task.isCompleted && (
+                      <button type="button" disabled={saving} aria-label={`Complete ${task.title}`}
+                        onClick={() => void save(async () => {
+                          const completed = await completeTask(task.id);
+                          setTasks(tasks.map(item => item.id === task.id ? completed : item));
+                        }, 'Could not complete the task.')}>Complete</button>
+                    )}
+                    <button type="button" disabled={saving} aria-label={`Remove ${task.title}`}
+                      onClick={() => void save(async () => {
+                        await removeTask(task.id);
+                        setTasks(tasks.filter(item => item.id !== task.id));
+                      }, 'Could not remove the task.')}>Remove</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -773,3 +773,32 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F029, Build the local task interface
+
+- Confirmed F025, F028 and all transitive dependencies are complete. Added a Tasks panel to Productivity with touch controls to create, complete and remove tasks. The panel reads the saved list when it mounts. Failed saves keep the entered title and offer a retry, and the panel disables its controls during a write to avoid overlapping submissions. Completed tasks remain visible until removed. The task list scrolls independently in a layout that places it beside the timer at 1024 × 600 and stacks the panels on narrower displays. No new packages or configuration are needed.
+- Changed `frontend/src/LocalTasks.tsx`, `frontend/src/ProductivityPage.tsx`, `frontend/src/api.ts`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build && npm test` built successfully. The initial test run surfaced DOM fixture and expected status text mismatches. After correcting the assertions, `npm test` passed all 31 tests and subtests. `git diff --check` passed.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests, warned that the NuGet advisory feed was unreachable, and aborted before execution because the sandbox denied VSTest's socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile, then Kestrel's loopback bind was denied.
+- Rebuilt the existing F028 temporary probe against this session's compiled backend tests. Both task store tests and the task HTTP, host recreation and health assertions passed through the in-process request pipeline in Development and Production. Commands from the repository root:
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f029-api.zrfPhT
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/TaskProbe.dll" /tmp/smart-desk-f028.UvAHt1/TaskProbe.cs
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/TaskProbe.dll"
+  ```
+
+- Criterion 1 passed in React component tests using an API fixture that retained task state across an unmount and fresh mount. The backend probe separately verified persistence across hosts. Criterion 2 passed in component tests for the empty list, failed save, retained title and successful retry. Criterion 3 was reviewed against the CSS for the 1024 × 600 shell, two-column layout, 48-pixel controls and capped task-list height. Browser confirmation remains pending. The browser access host was unavailable, desktop access to Chrome was denied, and `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --no-first-run --no-default-browser-check --user-data-dir=/tmp/smart-desk-f029.DVIjVo/chrome --dump-dom about:blank` aborted before rendering. The browser end-to-end infrastructure is scheduled for F032. No physical hardware verification was required or performed.
+- Status is **ready** for independent verification. Run the backend suite and live health check with loopback access, and follow the README procedure to confirm the populated list at 1024 × 600 in a browser.
+
+### Independent verification: F029
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpkxj7d4q7`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

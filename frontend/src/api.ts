@@ -9,6 +9,15 @@ export class ApiError extends Error {
 }
 
 async function getJson(path: string, resource: string, options: RequestInit): Promise<unknown> {
+  const response = await request(path, resource, options);
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiError('invalid-response', `The backend returned an invalid ${resource.toLowerCase()} response.`);
+  }
+}
+
+async function request(path: string, resource: string, options: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(path, options);
@@ -20,11 +29,7 @@ async function getJson(path: string, resource: string, options: RequestInit): Pr
     throw new ApiError('http', `${resource} request failed (HTTP ${response.status}).`);
   }
 
-  try {
-    return await response.json();
-  } catch {
-    throw new ApiError('invalid-response', `The backend returned an invalid ${resource.toLowerCase()} response.`);
-  }
+  return response;
 }
 
 export async function getHealth(signal?: AbortSignal): Promise<{ status: 'healthy' }> {
@@ -190,4 +195,46 @@ export function setFocusTimerDuration(durationSeconds: number, signal: AbortSign
     body: JSON.stringify({ durationSeconds }),
     signal,
   });
+}
+
+export type LocalTask = { id: string; title: string; isCompleted: boolean };
+const tasksPath = '/api/tasks';
+
+function isLocalTask(task: unknown): task is LocalTask {
+  return typeof task === 'object' && task !== null
+    && 'id' in task && typeof task.id === 'string'
+    && 'title' in task && typeof task.title === 'string'
+    && 'isCompleted' in task && typeof task.isCompleted === 'boolean';
+}
+
+export async function getTasks(signal: AbortSignal): Promise<LocalTask[]> {
+  const body = await getJson(tasksPath, 'Tasks', { signal });
+  if (!Array.isArray(body) || !body.every(isLocalTask)) {
+    throw new ApiError('invalid-response', 'The backend returned an invalid task list.');
+  }
+  return body;
+}
+
+async function requestTask(path: string, options: RequestInit): Promise<LocalTask> {
+  const body = await getJson(path, 'Task', options);
+  if (!isLocalTask(body)) {
+    throw new ApiError('invalid-response', 'The backend returned an invalid task.');
+  }
+  return body;
+}
+
+export function createTask(title: string): Promise<LocalTask> {
+  return requestTask(tasksPath, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+}
+
+export function completeTask(id: string): Promise<LocalTask> {
+  return requestTask(`${tasksPath}/${encodeURIComponent(id)}/complete`, { method: 'PUT' });
+}
+
+export async function removeTask(id: string): Promise<void> {
+  await request(`${tasksPath}/${encodeURIComponent(id)}`, 'Task', { method: 'DELETE' });
 }

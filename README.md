@@ -429,6 +429,16 @@ The page reads the timer once per second while it is running on screen and
 refreshes its state when opened. If a request fails, **Retry** reads the
 current state.
 
+The **Tasks** panel on **Productivity** shows your saved tasks. Enter a task
+title and tap **Add task**. Tap **Complete** to mark it done or **Remove** to
+delete it. Completed tasks stay visible until removed. If adding a task fails,
+the title stays in the field and **Retry** attempts the save again. Reload the
+dashboard and reopen **Productivity** to see the saved list.
+
+At 1024 × 600, add enough tasks to fill the list, then scroll to the last one.
+Check that the sidebar and focus timer controls stay reachable while the list
+scrolls.
+
 From `frontend/`, create a production build:
 
 ```sh

@@ -52,6 +52,7 @@ const trackWithoutArtwork = {
 const initialPlayback = {
   track: trackWithArtwork, progressMs: 0, isPlaying: false, volume: 50, device: 'Demo Desk Speaker',
 };
+const tasksPath = '/api/tasks';
 const focusTimerPath = '/api/focus-timer';
 const initialTimer = { sessionId: 0, status: 'Idle', durationSeconds: 1500, remainingMs: 1_500_000 };
 
@@ -113,6 +114,7 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') {
       return Response.json({ status: 'healthy' });
@@ -170,6 +172,7 @@ test('Home shows live hardware availability and opens each module by touch while
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
@@ -338,6 +341,7 @@ test('Productivity configures the duration and starts, pauses, resumes and reset
     ['/reset', 'POST', { ...configured, sessionId: 1 }],
   ];
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === tasksPath) return Response.json([]);
     const [path, method, response] = expectedRequests.shift();
     assert.equal(url, focusTimerPath + path);
     assert.equal(options.method, method);
@@ -347,12 +351,13 @@ test('Productivity configures the duration and starts, pauses, resumes and reset
   const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
   const container = await render(t, ProductivityPage);
   const duration = container.querySelector('#focus-duration');
-  const durationControls = container.querySelector('fieldset');
+  const durationControls = container.querySelector('.focus-timer fieldset');
+  const timerCalls = () => fetch.mock.calls.filter(({ arguments: [url] }) => url.startsWith(focusTimerPath));
   const button = label => Array.from(container.querySelectorAll('button'))
     .find(node => (node.getAttribute('aria-label') ?? node.textContent) === label);
   const tap = label => act(() => button(label).click());
   const time = () => container.querySelector('[role="timer"]').textContent;
-  const submit = () => act(() => container.querySelector('form').dispatchEvent(
+  const submit = () => act(() => container.querySelector('.focus-timer form').dispatchEvent(
     new window.Event('submit', { bubbles: true, cancelable: true })));
 
   assert.equal(time(), '25:00');
@@ -363,7 +368,7 @@ test('Productivity configures the duration and starts, pauses, resumes and reset
   });
   assert.ok(button('Set duration').disabled);
   await submit();
-  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(timerCalls().length, 1);
   await tap('Add one minute');
   assert.equal(duration.value, '1560');
   assert.equal(button('Set duration').disabled, false);
@@ -377,7 +382,7 @@ test('Productivity configures the duration and starts, pauses, resumes and reset
   assert.match(container.textContent, /Paused/);
   await act(() => t.mock.timers.tick(5_000));
   assert.equal(time(), '25:59');
-  assert.equal(fetch.mock.callCount(), 5);
+  assert.equal(timerCalls().length, 5);
   await tap('Resume');
   assert.match(container.textContent, /Focusing/);
   await tap('Reset');
@@ -396,6 +401,7 @@ test('Productivity reloads elapsed time and persistent completion after navigati
     if (url === '/api/navigation') {
       return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity');
     }
+    if (url === tasksPath) return Response.json([]);
     if (url === `${focusTimerPath}/start`) {
       assert.equal(options.method, 'POST');
       deadline = Date.now() + durationSeconds * 1000;
@@ -437,6 +443,7 @@ test('Productivity reloads timer state after a failed action', async (t) => {
   const running = { ...initialTimer, sessionId: 1, status: 'Running', remainingMs: 1_499_000 };
   let snapshot = initialTimer;
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === tasksPath) return Response.json([]);
     if (url === `${focusTimerPath}/start`) {
       snapshot = running;
       return new Response(null, { status: 503 });
@@ -455,14 +462,127 @@ test('Productivity reloads timer state after a failed action', async (t) => {
   assert.equal(container.querySelector('[role="timer"]').textContent, '24:59');
   assert.equal(button('Pause').disabled, false);
   assert.equal(button('Retry'), undefined);
-  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url),
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url).filter(url => url.startsWith(focusTimerPath)),
     [focusTimerPath, `${focusTimerPath}/start`, focusTimerPath]);
+});
+
+function taskControls(container) {
+  const panel = container.querySelector('[aria-labelledby="local-tasks-title"]');
+  const input = panel.querySelector('#local-task-title');
+  const tap = label => act(() => Array.from(panel.querySelectorAll('button'))
+    .find(button => (button.getAttribute('aria-label') ?? button.textContent) === label).click());
+  return {
+    panel, input, tap,
+    async enterTitle(title) {
+      await act(() => {
+        input.value = title;
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+    },
+    submit: () => act(() => panel.querySelector('form').dispatchEvent(
+      new window.Event('submit', { bubbles: true, cancelable: true }))),
+  };
+}
+
+test('Productivity manages local tasks and restores the saved list on a fresh load', async (t) => {
+  let saved = [{ id: 'old', title: 'Old task', isCompleted: false }];
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, { method = 'GET', body }) => {
+    if (url === focusTimerPath) return Response.json(initialTimer);
+    requests.push([method, url]);
+    if (method === 'GET' && url === tasksPath) return Response.json(saved);
+    if (method === 'POST' && url === tasksPath) {
+      assert.deepEqual(JSON.parse(body), { title: 'Water the plants' });
+      const task = { id: 'new', title: 'Water the plants', isCompleted: false };
+      saved.push(task);
+      return Response.json(task, { status: 201 });
+    }
+    if (method === 'PUT' && url === `${tasksPath}/new/complete`) {
+      saved[1].isCompleted = true;
+      return Response.json(saved[1]);
+    }
+    assert.deepEqual([method, url], ['DELETE', `${tasksPath}/old`]);
+    saved = saved.filter(task => task.id !== 'old');
+    return new Response(null, { status: 204 });
+  });
+  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
+
+  await t.test('create, complete and remove with the task controls', async (step) => {
+    const container = await render(step, ProductivityPage);
+    const { panel, input, enterTitle, submit, tap } = taskControls(container);
+    assert.match(panel.textContent, /Old task/);
+    await enterTitle('  Water the plants  ');
+    await submit();
+    assert.equal(input.value, '');
+    assert.deepEqual(Array.from(panel.querySelectorAll('li span'), span => span.textContent),
+      ['Old task', 'Water the plants']);
+    await tap('Complete Water the plants');
+    assert.match(panel.textContent, /Water the plantsCompleted/);
+    assert.ok(!panel.querySelector('[aria-label="Complete Water the plants"]'));
+    await tap('Remove Old task');
+    assert.doesNotMatch(panel.textContent, /Old task/);
+    assert.deepEqual(requests, [
+      ['GET', tasksPath], ['POST', tasksPath], ['PUT', `${tasksPath}/new/complete`],
+      ['DELETE', `${tasksPath}/old`],
+    ]);
+  });
+
+  await t.test('read persisted tasks when the page mounts again', async (step) => {
+    const container = await render(step, ProductivityPage);
+    const { panel } = taskControls(container);
+    assert.equal(panel.querySelectorAll('li').length, 1);
+    assert.match(panel.querySelector('li').textContent, /Water the plantsCompleted/);
+    assert.ok(!panel.querySelector('[aria-label="Complete Water the plants"]'));
+    assert.deepEqual(requests.at(-1), ['GET', tasksPath]);
+    assert.equal(requests.length, 5);
+  });
+});
+
+test('Productivity shows an empty list and retries a failed save with the original title', async (t) => {
+  let attempts = 0;
+  const retry = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (url, { method, body }) => {
+    if (url === focusTimerPath) return Response.json(initialTimer);
+    assert.equal(url, tasksPath);
+    if (!method) return Response.json([]);
+    assert.equal(method, 'POST');
+    assert.deepEqual(JSON.parse(body), { title: 'Write notes' });
+    if (++attempts === 1) return new Response(null, { status: 503 });
+    return retry.promise;
+  });
+  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
+  const container = await render(t, ProductivityPage);
+  const { panel, input, enterTitle, submit, tap } = taskControls(container);
+
+  assert.match(panel.textContent, /No tasks yet/);
+  await enterTitle('   ');
+  assert.ok(panel.querySelector('[type="submit"]').disabled);
+  await submit();
+  assert.equal(attempts, 0);
+  await enterTitle('Write notes');
+  await submit();
+  assert.match(panel.textContent, /Could not save the task/);
+  assert.equal(input.value, 'Write notes');
+  assert.equal(panel.querySelectorAll('li').length, 0);
+  assert.equal(container.querySelector('.focus-timer__primary').disabled, false);
+
+  await tap('Retry');
+  assert.equal(attempts, 2);
+  assert.ok(input.disabled);
+  await submit();
+  assert.equal(attempts, 2);
+  await act(() => retry.resolve(Response.json(
+    { id: 'notes', title: 'Write notes', isCompleted: false }, { status: 201 })));
+  assert.equal(input.value, '');
+  assert.match(panel.querySelector('li').textContent, /Write notes/);
+  assert.doesNotMatch(panel.textContent, /Could not save|No tasks yet/);
 });
 
 test('App follows the backend snapshot before and after a selection request', async (t) => {
   const selection = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
     return options.method === 'PUT' ? selection.promise : navigationResponse('device-settings');
   });
@@ -507,6 +627,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
@@ -552,7 +673,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     second.receive({}, dashboardUpdate('productivity', false, 3));
   });
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
 
   await act(() => {
     first.receive(dashboardUpdate('spotify', true, 8));
@@ -560,7 +681,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     delayedTouch.resolve(navigationResponse('home'));
   });
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
   await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
   assert.equal(active(), 'Device Settings');
   assert.deepEqual(status(), ['Hardware: available']);
@@ -797,6 +918,7 @@ test('Simulator shows current mappings and recent events while touch works throu
       return Response.json([...mappings, ...contextual]);
     }
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(timer);
     if (url === '/api/navigation' && options.method !== 'PUT') return navigationResponse('spotify');
     assert.equal(options.method, 'PUT');

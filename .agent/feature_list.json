@@ -410,7 +410,7 @@
       "Frontend tests cover an empty list and a failed save with an available retry.",
       "At 1024 × 600, a populated task list keeps navigation and timer controls reachable."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F030",

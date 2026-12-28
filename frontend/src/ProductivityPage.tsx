@@ -4,6 +4,7 @@ import {
   type FocusTimerAction, type FocusTimerSnapshot,
 } from './api';
 import { ErrorState, LoadingState } from './DashboardStates';
+import { LocalTasks } from './LocalTasks';
 import { useControlRefresh } from './useControlRefresh';
 
 type TimerRequest = { action?: FocusTimerAction; durationSeconds?: number };
@@ -31,6 +32,18 @@ function formatRemaining(milliseconds: number) {
 }
 
 export function ProductivityPage({ refreshVersion = 0 }: { refreshVersion?: number }) {
+  return (
+    <section aria-labelledby="productivity-title">
+      <h1 id="productivity-title">Productivity</h1>
+      <div className="productivity__panels">
+        <div><FocusTimer refreshVersion={refreshVersion} /></div>
+        <LocalTasks />
+      </div>
+    </section>
+  );
+}
+
+function FocusTimer({ refreshVersion }: { refreshVersion: number }) {
   const [request, setRequest] = useState<TimerRequest>({});
   const [snapshot, setSnapshot] = useState<FocusTimerSnapshot>();
   const [duration, setDuration] = useState('');
@@ -80,8 +93,7 @@ export function ProductivityPage({ refreshVersion = 0 }: { refreshVersion?: numb
   const canApplyDuration = !durationDisabled && isFocusDuration(seconds) && seconds !== snapshot?.durationSeconds;
 
   return (
-    <section aria-labelledby="productivity-title">
-      <h1 id="productivity-title">Productivity</h1>
+    <>
       {status === 'loading' && !snapshot && <LoadingState message="Loading focus timer…" />}
       {status === 'unavailable' && (
         <ErrorState message="Focus timer unavailable." onRetry={() => requestTimer({})} />
@@ -126,6 +138,6 @@ export function ProductivityPage({ refreshVersion = 0 }: { refreshVersion?: numb
           </form>
         </section>
       )}
-    </section>
+    </>
   );
 }

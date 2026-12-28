@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getHealth } from './api';
+import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
 
 type HealthState = 'loading' | 'healthy' | 'unavailable';
@@ -28,13 +29,15 @@ export function App() {
   }, [health]);
 
   return (
-    <main>
+    <DashboardShell>
       <h1>Smart Desk Dashboard</h1>
-      {health === 'loading' && <LoadingState message="Checking backend health…" />}
-      {health === 'unavailable' && (
-        <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />
-      )}
-      {health === 'healthy' && <p role="status">Backend: {health}</p>}
-    </main>
+      <div className="dashboard__health">
+        {health === 'loading' && <LoadingState message="Checking backend health…" />}
+        {health === 'unavailable' && (
+          <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />
+        )}
+        {health === 'healthy' && <p role="status">Backend: {health}</p>}
+      </div>
+    </DashboardShell>
   );
 }

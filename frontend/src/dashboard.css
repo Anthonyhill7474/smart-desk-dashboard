@@ -1,0 +1,120 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0b0d12;
+  color: #f2f4fa;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  inline-size: 100%;
+  block-size: 100dvh;
+  background: #151923;
+}
+
+.dashboard--preview {
+  max-inline-size: 1024px;
+  max-block-size: 600px;
+}
+
+.dashboard__nav {
+  padding: 1rem;
+  background: #10131b;
+  border-inline-end: 1px solid #292f40;
+  overflow: auto;
+}
+
+.dashboard__nav a,
+.dashboard button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  padding: 0.5rem 1rem;
+  border: 1px solid #475777;
+  border-radius: 0.625rem;
+  background: #26324a;
+  color: #edf2ff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.dashboard__nav a {
+  inline-size: 100%;
+  justify-content: flex-start;
+  border-inline-start: 3px solid #9eb9ff;
+}
+
+.dashboard :is(a, button, main):focus-visible {
+  outline: 2px solid #b8cbff;
+  outline-offset: 3px;
+}
+
+.dashboard main:focus-visible {
+  outline-offset: -3px;
+}
+
+.dashboard__page {
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+.dashboard__page h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.15;
+}
+
+.dashboard__health {
+  padding: 1rem 1.25rem;
+  max-inline-size: 28rem;
+  border: 1px solid #343d53;
+  border-radius: 0.875rem;
+  background: #1c2230;
+  color: #d5dcec;
+}
+
+.dashboard__health p {
+  margin: 0;
+}
+
+.dashboard__health button {
+  margin-block-start: 0.75rem;
+}
+
+@media (max-width: 600px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .dashboard__nav {
+    border-inline-end: 0;
+    border-block-end: 1px solid #292f40;
+  }
+
+  .dashboard__nav a {
+    inline-size: auto;
+  }
+}

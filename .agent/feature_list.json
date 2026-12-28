@@ -102,7 +102,7 @@
       "On a larger development viewport the preview can present a 1024 × 600 dashboard surface.",
       "Primary shell controls remain visible and can be operated by touch without hover."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F009",

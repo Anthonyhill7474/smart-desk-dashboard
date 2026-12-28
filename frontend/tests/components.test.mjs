@@ -28,6 +28,21 @@ const vite = await createServer({
 });
 after(() => vite.close());
 
+test('DashboardShell puts navigation beside a focusable page region in the development preview', async (t) => {
+  const { DashboardShell } = await vite.ssrLoadModule('/src/DashboardShell.tsx');
+  const container = await render(t, () => createElement(DashboardShell, null,
+    createElement('h1', null, 'Page content')));
+  const preview = container.querySelector('.dashboard--preview');
+  const home = preview.querySelector('nav[aria-label="Dashboard"] a');
+  const page = preview.querySelector('main');
+
+  assert.equal(home.textContent, 'Home');
+  assert.equal(home.getAttribute('aria-current'), 'page');
+  assert.equal(home.getAttribute('href'), `#${page.id}`);
+  assert.equal(page.getAttribute('tabindex'), '-1');
+  assert.equal(page.querySelector('h1').textContent, 'Page content');
+});
+
 test('App displays backend health from the relative API endpoint', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () =>
     Response.json({ status: 'healthy' }));

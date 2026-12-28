@@ -216,6 +216,14 @@ BACKEND_URL=http://127.0.0.1:5081 npm run dev
 
 Press Ctrl+C in each terminal to stop its server.
 
+The development server centres a 1024 × 600 dashboard preview when the
+browser viewport is large enough. At exactly 1024 × 600, the dashboard fills
+the viewport. Production builds use the full viewport. To check the layout,
+use the browser's responsive mode at 1024 × 600, then at 1280 × 800. Confirm
+that Home and the page stay within the surface and the document has no
+scrollbars. Tap Home to focus the page. With the backend stopped, tap
+**Retry** to recheck its health.
+
 From `frontend/`, create a production build:
 
 ```sh

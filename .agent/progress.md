@@ -209,3 +209,22 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F008, Build the touchscreen dashboard shell
+
+- Confirmed F005 and its prerequisite F004 are complete. Added a reusable dark frame with a navigation landmark, a native Home link to the focusable page, and a scrollable page region. Preserved the backend health check and Retry action. Multi-page navigation belongs to F009.
+- The development surface is centred and capped at 1024 × 600. Production fills the viewport. The Home link and Retry button have a 48 CSS pixel minimum target in each dimension, a visible focus indicator and no hover requirement. At widths of 600 CSS pixels or below, navigation moves above the page. No new package or runtime setting is required.
+- Changed `frontend/src/DashboardShell.tsx`, `frontend/src/dashboard.css`, `frontend/src/vite-env.d.ts`, `frontend/src/App.tsx`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build` initially reported missing `ImportMeta.env` types. Added the Vite client type reference and reran the command successfully. `npm test` passed all 10 tests, including the shell landmark and Home target test and the existing Retry test. `NODE_ENV=development npm run build -- --outDir /tmp/smart-desk-f008-preview.nFxavd/dev` also passed. A supplemental inline `node --input-type=module` assertion check confirmed that the development JavaScript selects the preview class, the production JavaScript omits it, and the emitted CSS includes the 1024 × 600 cap and 48 × 48 minimum targets.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects and reported NU1900 for unavailable NuGet advisory data. VSTest aborted before running tests because it could not bind its communication socket. `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` reproduced the sandbox restriction. `git diff --check` passed.
+- Criterion 1 is implemented with a viewport-sized grid, a bounded navigation region and separately scrollable page content. Actual browser viewport geometry and scrollbars remain unverified. Criterion 2 passed the development and production bundle checks. Browser measurement of the preview remains unverified. Criterion 3 passed component checks for a native Home target and Retry activation. The emitted target-size rules were checked. Browser touch emulation was unavailable. No physical verification is required for F008.
+- The headless Chrome probe (`'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' --headless --disable-background-networking --user-data-dir="$check_dir" --dump-dom 'data:text/html,<p>Browser available</p>'`, with `check_dir` created under `/tmp`) did not produce output and was interrupted. The computer-use browser host was unavailable. Browser test infrastructure is assigned to F032.
+- Status is **ready**. The harness can run the standard checks in a loopback-capable environment. The README records how to confirm the viewport, preview and touch interaction in a browser. There are no known implementation blockers.
+
+### Independent verification: F008
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpjf8nu9on`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

@@ -62,6 +62,7 @@ export function App() {
   }
 
   const activePage = pages.find(page => page.id === dashboard.activePageId);
+  const isHardwareAvailable = dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined;
 
   return (
     <>
@@ -75,16 +76,23 @@ export function App() {
         {status === 'unavailable' && (
           <ErrorState message="Dashboard navigation unavailable." onRetry={() => requestNavigation()} />
         )}
-        {activePage?.id === 'home' ? <HomePage /> : activePage && <h1>{activePage.label}</h1>}
+        {activePage?.id === 'home' ? (
+          <HomePage
+            pages={pages}
+            navigationPending={status === 'loading'}
+            onSelectPage={requestNavigation}
+            isHardwareAvailable={isHardwareAvailable}
+          />
+        ) : activePage && <h1>{activePage.label}</h1>}
         {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
-        {dashboard.connection === 'connected' && (
+        {activePage?.id !== 'home' && dashboard.connection === 'connected' && (
           <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
         )}
       </DashboardShell>
       {import.meta.env.DEV && (
         <HardwareSimulator
           activePage={activePage?.label}
-          isHardwareAvailable={dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined}
+          isHardwareAvailable={isHardwareAvailable}
         />
       )}
     </>

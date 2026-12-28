@@ -105,7 +105,7 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
-  const buttons = [...container.querySelectorAll('nav button')];
+  const buttons = [...container.querySelectorAll('nav[aria-label="Dashboard"] button')];
   const selected = () => [...container.querySelectorAll('nav [aria-current="page"]')]
     .map(button => button.textContent);
   const heading = () => container.querySelector('main h1').textContent;
@@ -124,6 +124,67 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
   const selections = fetch.mock.calls.flatMap(({ arguments: [url, options] }) =>
     url === '/api/navigation' && options.method === 'PUT' ? [JSON.parse(options.body).pageId] : []);
   assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings', 'home']);
+});
+
+test('Home displays the local date and time and updates both at midnight', async (t) => {
+  const { HomePage } = await vite.ssrLoadModule('/src/HomePage.tsx');
+  const beforeMidnight = new Date(2026, 11, 29, 23, 59, 59);
+  const midnight = new Date(2026, 11, 30);
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: beforeMidnight });
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ status: 'healthy' }));
+
+  const container = await render(t, () => createElement(HomePage, { pages: [] }), { strict: true });
+  const clock = container.querySelector('time');
+  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
+  const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+  const verifyClock = instant => {
+    assert.equal(clock.getAttribute('datetime'), instant.toISOString());
+    assert.equal(clock.querySelector('.home__time').textContent, time.format(instant));
+    assert.equal(clock.querySelector('.home__date').textContent, date.format(instant));
+  };
+
+  verifyClock(beforeMidnight);
+  await act(() => t.mock.timers.tick(1000));
+  verifyClock(midnight);
+});
+
+test('Home shows live hardware availability and opens each module by touch while hardware is unavailable', async (t) => {
+  const selections = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    assert.equal(url, '/api/navigation');
+    const pageId = options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home';
+    if (options.method === 'PUT') selections.push(pageId);
+    return navigationResponse(pageId);
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const [socket] = DashboardSocket.instances;
+  const status = () => Array.from(container.querySelectorAll('.home [role="status"]'), node => node.textContent);
+  const shortcuts = () => Array.from(container.querySelectorAll('main nav[aria-label="Modules"] button'));
+
+  assert.deepEqual(status(), ['Backend: healthy', 'Hardware: unknown']);
+  await act(() => {
+    socket.onopen();
+    socket.receive({}, dashboardUpdate('home', true, 0));
+  });
+  assert.ok(status().includes('Hardware: available'));
+  await act(() => socket.receive(dashboardUpdate('home', false, 1)));
+  assert.ok(status().includes('Hardware: unavailable'));
+  assert.deepEqual(shortcuts().map(button => button.textContent), ['Spotify', 'Productivity', 'Device Settings']);
+
+  let revision = 1;
+  for (const [index, { id, label }] of pages.slice(1).entries()) {
+    const button = shortcuts()[index];
+    assert.equal(button.disabled, false);
+    await act(() => button.click());
+    assert.equal(selections.at(-1), id);
+    await act(() => socket.receive(dashboardUpdate(id, false, ++revision)));
+    assert.equal(container.querySelector('main h1').textContent, label);
+    await act(() => socket.receive(dashboardUpdate('home', false, ++revision)));
+  }
+  assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings']);
 });
 
 test('App follows the backend snapshot before and after a selection request', async (t) => {
@@ -496,7 +557,7 @@ test('HomePage reports unavailable backend health when fetch fails', async (t) =
     throw new TypeError('Network error');
   });
   const { HomePage } = await vite.ssrLoadModule('/src/HomePage.tsx');
-  const container = await render(t, HomePage);
+  const container = await render(t, () => createElement(HomePage, { pages: [] }));
   assert.equal(container.querySelector('[role="status"]')?.textContent, 'Backend health unavailable.');
 });
 
@@ -506,7 +567,7 @@ test('HomePage displays loading during a health check and recovers after a retry
   const fetch = t.mock.method(globalThis, 'fetch', () => retryRequest.promise);
   fetch.mock.mockImplementationOnce(() => firstRequest.promise);
   const { HomePage } = await vite.ssrLoadModule('/src/HomePage.tsx');
-  const container = await render(t, HomePage);
+  const container = await render(t, () => createElement(HomePage, { pages: [] }));
   const message = () => container.querySelector('[role="status"]')?.textContent;
 
   assert.equal(message(), 'Checking backend health…');

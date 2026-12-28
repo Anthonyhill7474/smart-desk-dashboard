@@ -292,7 +292,7 @@
       "Touch links open Spotify, Productivity and Device Settings.",
       "Home displays the detected hardware status and remains readable at 1024 × 600 when hardware is unavailable."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F022",

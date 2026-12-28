@@ -392,6 +392,12 @@ surface. Scroll below the preview to reach the simulator if needed. Tap each
 navigation button and check that
 the selected indicator and page change together.
 
+Home shows the date and a live clock using the browser's locale and timezone.
+The Spotify, Productivity and Device Settings shortcuts use the same touch
+navigation as the sidebar. Home displays backend health and hardware availability
+separately. At 1024 × 600, disconnect the simulated hardware and check that the
+clock, status and all three shortcuts remain visible and the shortcuts still work.
+
 From `frontend/`, create a production build:
 
 ```sh

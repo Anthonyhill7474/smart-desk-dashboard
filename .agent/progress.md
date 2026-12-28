@@ -557,3 +557,19 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F021, Build the Home dashboard
+
+- Confirmed F015 and all its transitive dependencies are complete. Home shows a live date and clock in the browser's locale and timezone. The clock reads the system time every second while Home is mounted. The Spotify, Productivity and Device Settings touch shortcuts use the backend page list and the same navigation callback as the sidebar. Home shows hardware availability from the live dashboard snapshot alongside the existing backend health check and retry. Hardware status displays as unknown when there is no live snapshot. No new packages or configuration settings are required.
+- Changed `frontend/src/App.tsx`, `frontend/src/HomePage.tsx`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build && npm test` passed, including all 21 tests. From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled both projects, reported NU1900 for unreachable NuGet advisory data, and aborted before running tests because VSTest could not bind its communication socket. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile, then Kestrel was denied permission to bind. The live health smoke test could not run. `git diff --check` passed.
+- Criterion 1 passed. The clock-controlled React test verified that the displayed local time and date both advance at midnight. Criterion 2 passed. The touch shortcut test verified the navigation request and destination heading for each of the three modules while hardware was unavailable. For criterion 3, the React test verified unknown, available and unavailable states using dashboard messages. The layout uses the existing 1024 × 600 shell, a single row of shortcuts at that width, and existing 48-pixel minimum button targets. Real-browser readability at that viewport remains unverified. The browser access host was unavailable, native Chrome access was not approved, and `playwright install --list` found no usable browser cache. No physical hardware was required or tested.
+- Status is **ready** for independent verification. The harness should run the backend suite and HTTP smoke test with loopback access. To finish the viewport check, follow the README procedure in a browser at 1024 × 600 with the simulator disconnected. The repeatable browser suite is scheduled for F032.
+
+### Independent verification: F021
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpsd9jn3lr`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

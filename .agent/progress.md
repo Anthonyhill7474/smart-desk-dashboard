@@ -976,3 +976,21 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - R4 persistent focus-timer sessions are deferred. Reset-on-backend-restart is accepted for now; navigation must continue to preserve an active timer.
 - R8 substantial harness improvements remain in the separate generic autonomous development harness project as described above.
 - Physical-provider implementation and physical reliability claims are outside F035-F039. Future on-device checks remain separate and must not be inferred from simulator tests.
+
+### 2026-12-29 — F035, Keep the dashboard available through hardware failures
+
+- Confirmed all four direct dependencies and their prerequisites are complete. Consolidated provider initialization, event reading, reconnect and disposal in one hosted worker. Provider faults report hardware unavailable and retry after a one-second delay. Driver writes return an unavailable result on failure and interrupt the active read so the same worker can reconnect. Shutdown cancels reads and retries and disposes the provider once. The simulator still controls its own ordinary disconnects. The unavailable fallback stays idle.
+- Updated `backend/HardwareEventConsumer.cs`, `backend/Hardware/IHardwareProvider.cs`, `backend/LedOutput.cs`, and `backend/Program.cs`. Removed the superseded `backend/Hardware/HardwareProviderLifecycle.cs`. Added `tests/SmartDeskDashboard.Api.Tests/HardwareFailureTests.cs` and adapted the fixtures in `FocusTimerTests.cs`, `HardwareEventProcessingTests.cs`, and `LedOutputTests.cs` in that test project. Updated `docs/ARCHITECTURE.md`, `.agent/feature_list.json`, and this log.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` and `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed with 39 tests and subtests. `git diff --check` passed.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the backend and tests. NuGet reported NU1900 for unreachable vulnerability data. VSTest aborted before executing tests because the sandbox denied its loopback socket bind. From `frontend/`, `npm run test:e2e` used the repository virtual environment and reached the Development backend, where the sandbox denied Kestrel's bind before the browser started.
+- Criterion 1 has integration assertions for health HTTP 200 with healthy JSON, unavailable settings, and successful playback, timer and task actions after an initialization fault. Criterion 2 covers read and write faults, unavailable state, ongoing touch actions and a focus lighting update after recovery. Criterion 3 covers a failed retry, restored availability, a single reader, and one application of subsequent input and LED output. Criterion 4 covers cancellation of both a live read and an active initialization retry and exactly-once disposal. Criterion 5 has compiled backend unit and in-process host tests alongside the existing simulator and unavailable provider coverage. Runtime results for these backend criteria await independent verification.
+- Status is **ready** for the harness. Run the backend smoke and test suites and the browser suite with loopback access. No physical hardware verification was required or performed.
+
+### Independent verification: F035
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpt1ign4dl`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`
+- Passed: `npm run test:e2e`

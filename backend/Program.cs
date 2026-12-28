@@ -9,7 +9,7 @@ await Program.BuildApplication(args).RunAsync();
 
 internal partial class Program
 {
-    internal static WebApplication BuildApplication(string[] args)
+    internal static WebApplication BuildApplication(string[] args, IHardwareProvider? hardwareProvider = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -37,23 +37,24 @@ internal partial class Program
                 services.GetRequiredService<PageControls>()));
         var useSimulator = isDevelopment &&
             string.Equals(builder.Configuration["Hardware:Provider"], "Simulated", StringComparison.OrdinalIgnoreCase);
-        builder.Services.AddSingleton<IHardwareProvider>(_ => useSimulator
+        IHardwareProvider provider = hardwareProvider ?? (useSimulator
             ? new SimulatedHardwareProvider()
             : new UnavailableHardwareProvider());
+        // The consumer owns provider disposal. Register the instance so DI does not dispose it again.
+        builder.Services.AddSingleton(provider);
+        builder.Services.AddSingleton<HardwareEventConsumer>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<HardwareEventConsumer>());
         builder.Services.AddSingleton(services =>
         {
-            var hardware = services.GetRequiredService<IHardwareProvider>();
+            var hardware = services.GetRequiredService<HardwareEventConsumer>();
             if (!useSimulator)
-                return new LedOutput(hardware);
+                return new LedOutput(hardware.TrySetLedAsync);
 
             var clients = services.GetRequiredService<IHubContext<SimulatorLedHub>>().Clients;
-            return new LedOutput(hardware, snapshot =>
+            return new LedOutput(hardware.TrySetLedAsync, snapshot =>
                 clients.All.SendAsync(SimulatorLedHub.SnapshotMessage, snapshot));
         });
-        builder.Services.AddHostedService<HardwareProviderLifecycle>();
         builder.Services.AddHostedService<FocusTimerLighting>();
-        // Hosted services stop in reverse order, so the reader stops before provider disposal.
-        builder.Services.AddHostedService<HardwareEventConsumer>();
 
         var app = builder.Build();
         app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -70,7 +71,7 @@ internal partial class Program
                     .ExecuteAsync(context.HttpContext)));
 
         app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }));
-        app.MapGet("/api/settings", (IHardwareProvider hardware, HttpContext context) =>
+        app.MapGet("/api/settings", (HardwareEventConsumer hardware, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             return new DeviceSettingsSnapshot(useSimulator ? "simulated" : "unavailable", hardware.IsAvailable);

@@ -5,12 +5,21 @@ namespace SmartDeskDashboard.Api.Tests;
 
 public class LedOutputTests
 {
+    internal static LedOutput CreateOutput(IHardwareProvider provider, Func<LedOutputSnapshot, Task>? publish = null) =>
+        new(async (command, cancellationToken) =>
+        {
+            if (!provider.IsAvailable)
+                return false;
+            await provider.SetLedAsync(command, cancellationToken);
+            return true;
+        }, publish);
+
     [Fact]
     public async Task UpdatingOrTurningOffOneLedPreservesTheOtherColors()
     {
         await using var hardware = new SimulatedHardwareProvider();
         await hardware.InitializeAsync(CancellationToken.None);
-        using var output = new LedOutput(hardware);
+        using var output = CreateOutput(hardware);
         Assert.Equal(3, output.GetSnapshot().Length);
         Assert.All(output.GetSnapshot(), led => Assert.Equal(RgbColor.Off, led.Color));
 
@@ -42,7 +51,7 @@ public class LedOutputTests
         await using var hardware = new SimulatedHardwareProvider();
         await hardware.InitializeAsync(CancellationToken.None);
         var published = new List<LedOutputSnapshot>();
-        using var output = new LedOutput(hardware, snapshot =>
+        using var output = CreateOutput(hardware, snapshot =>
         {
             published.Add(snapshot);
             return Task.CompletedTask;
@@ -72,7 +81,7 @@ public class LedOutputTests
     {
         await using var hardware = new SimulatedHardwareProvider();
         await hardware.InitializeAsync(CancellationToken.None);
-        using var output = new LedOutput(hardware);
+        using var output = CreateOutput(hardware);
         var command = new LedCommand(LedId.Led3, new RgbColor(1, 2, 3));
         Assert.Equal(LedWriteResult.Applied, await output.SetAsync(command, CancellationToken.None));
         var expected = output.GetSnapshot();

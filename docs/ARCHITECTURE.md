@@ -24,12 +24,22 @@ controls arrive through the dashboard hub.
 
 `IHardwareProvider` is the dependency-injected boundary for lifecycle,
 availability, logical input events and LED writes. Application services use
-logical button, encoder and LED IDs. The host initializes the selected provider
-before starting consumers and stops consumers before disposing the provider.
-`LedOutput` sends module colours and simulator overrides through the same
-provider and tracks successfully applied colours. The repository implements
-a simulator and an unavailable fallback. A Raspberry Pi provider can use
-the same contract once the physical integration is approved.
+logical button, encoder and LED IDs. A single hosted worker owns provider
+initialization, the event reader, reconnects and disposal. Initialization,
+stream and LED write failures are logged and report hardware unavailable
+through Device Settings and the dashboard state. Touch actions and host health
+remain available. The worker waits one second between recovery attempts and
+finishes the prior read before reinitializing. Providers must honor cancellation
+and support repeated initialization after a failed attempt or connection.
+Shutdown cancels reads and retry work before disposing the provider.
+
+`LedOutput` sends module colours and simulator overrides through the worker
+and tracks successfully applied colours. After reconnect, the focus timer
+lighting worker refreshes its current indication. Failed commands are reported
+as unavailable and are not replayed. A simulated disconnect is controlled through
+the existing simulator endpoint. The default unavailable fallback stays idle.
+A Raspberry Pi provider can use the same contract once the physical integration
+is approved.
 
 ## Trusted configuration and environment gates
 

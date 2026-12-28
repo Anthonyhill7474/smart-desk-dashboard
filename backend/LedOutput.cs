@@ -10,7 +10,7 @@ internal enum LedWriteResult
 internal sealed record LedOutputSnapshot(long Revision, LedCommand[] Leds, LedId[] OverriddenLeds);
 
 internal sealed class LedOutput(
-    IHardwareProvider hardware, Func<LedOutputSnapshot, Task>? publish = null) : IDisposable
+    Func<LedCommand, CancellationToken, ValueTask<bool>> tryWrite, Func<LedOutputSnapshot, Task>? publish = null) : IDisposable
 {
     private static readonly LedId[] LedIds = [LedId.Led1, LedId.Led2, LedId.Led3];
     private readonly SemaphoreSlim writes = new(1, 1);
@@ -70,16 +70,15 @@ internal sealed class LedOutput(
                     continue;
                 }
 
-                if (!hardware.IsAvailable)
+                var effective = color ?? applicationColors[index];
+                // Once a diagnostic command starts, finish it even if the HTTP client disconnects.
+                if (!await tryWrite(new LedCommand(led, effective),
+                    diagnostic ? CancellationToken.None : cancellationToken))
                 {
                     result = LedWriteResult.Unavailable;
                     break;
                 }
 
-                var effective = color ?? applicationColors[index];
-                // Once a diagnostic command starts, finish it even if the HTTP client disconnects.
-                await hardware.SetLedAsync(new LedCommand(led, effective),
-                    diagnostic ? CancellationToken.None : cancellationToken);
                 lock (snapshotLock)
                 {
                     if (colors[index] != effective || (diagnostic && overrides[index] != color))
@@ -92,10 +91,6 @@ internal sealed class LedOutput(
                     }
                 }
             }
-        }
-        catch (InvalidOperationException) when (!hardware.IsAvailable)
-        {
-            result = LedWriteResult.Unavailable;
         }
         finally
         {

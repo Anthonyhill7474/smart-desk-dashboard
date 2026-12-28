@@ -17,7 +17,7 @@ public class FocusTimerTests
         await using var hardware = new SimulatedHardwareProvider();
         await hardware.InitializeAsync(token);
         var updates = Channel.CreateUnbounded<LedOutputSnapshot>();
-        using var output = new LedOutput(hardware, update =>
+        using var output = LedOutputTests.CreateOutput(hardware, update =>
         {
             updates.Writer.TryWrite(update);
             return Task.CompletedTask;

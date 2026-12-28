@@ -56,17 +56,17 @@ public class HardwareEventProcessingTests
                 action.TrySetResult(navigation.GoHome());
         };
 
-        using var host = new HostBuilder()
+        var host = new HostBuilder()
             .ConfigureServices(services =>
             {
                 services.AddSingleton<IHardwareProvider>(provider);
                 services.AddSingleton(new DashboardState(navigation, dispatcher));
                 services.AddSingleton<DashboardUpdates>();
                 services.AddSignalR();
-                services.AddHostedService<HardwareProviderLifecycle>();
                 services.AddHostedService<HardwareEventConsumer>();
             })
             .Build();
+        await using var hostDisposal = (IAsyncDisposable)host;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await host.StartAsync(timeout.Token);
         try

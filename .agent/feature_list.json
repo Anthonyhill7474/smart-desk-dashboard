@@ -509,7 +509,7 @@
       "Host shutdown cancels active provider reads and retry work and disposes the provider exactly once; automated tests verify cancellation and disposal.",
       "Backend unit and in-process integration tests cover initialization, stream, write and recovery failures while retaining the existing simulated and unavailable providers; no physical hardware is required."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F036",

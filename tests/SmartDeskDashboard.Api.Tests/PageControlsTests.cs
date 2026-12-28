@@ -1,0 +1,162 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.Extensions.DependencyInjection;
+using SmartDeskDashboard.Api.Hardware;
+using Xunit;
+
+namespace SmartDeskDashboard.Api.Tests;
+
+public class PageControlsTests
+{
+    [Fact]
+    public void SpotifyButtonsUseOppositeTrackDirectionsAndRotationClampsVolume()
+    {
+        var navigation = new DashboardNavigation();
+        navigation.SelectPage("spotify");
+        var playback = new MockPlayback(TimeProvider.System,
+            new MockTrack("First", "", "", null, 1000),
+            new MockTrack("Second", "", "", null, 1000),
+            new MockTrack("Third", "", "", null, 1000));
+        using var timer = new FocusTimer(TimeProvider.System);
+        var controls = new PageControls(navigation, new GlobalNavigationControls(navigation), playback, timer);
+
+        Assert.True(controls.Handle(new ButtonEvent(ButtonId.Button4, InputEdge.Pressed)));
+        Assert.Equal("Third", playback.GetSnapshot().Track?.Title);
+        Assert.False(controls.Handle(new ButtonEvent(ButtonId.Button4, InputEdge.Released)));
+        Assert.Equal("Third", playback.GetSnapshot().Track?.Title);
+        Assert.True(controls.Handle(new ButtonEvent(ButtonId.Button5, InputEdge.Pressed)));
+        Assert.Equal("First", playback.GetSnapshot().Track?.Title);
+
+        playback.SetVolume(98);
+        Assert.True(controls.Handle(new EncoderRotationEvent(EncoderDirection.Clockwise)));
+        Assert.Equal(100, playback.GetSnapshot().Volume);
+        playback.SetVolume(2);
+        Assert.True(controls.Handle(new EncoderRotationEvent(EncoderDirection.CounterClockwise)));
+        Assert.Equal(0, playback.GetSnapshot().Volume);
+    }
+
+    [Fact]
+    public async Task SimulatorRoutesToTheActivePageAndUpdatesDiagnostics()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        var dispatched = ObserveInputs(app.Services);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await app.StartAsync(timeout.Token);
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+        {
+            BaseAddress = new Uri(Assert.Single(app.Urls))
+        };
+        await VerifyControls(client, dispatched, timeout.Token);
+    }
+
+    private static ChannelReader<HardwareEvent> ObserveInputs(IServiceProvider services)
+    {
+        var dispatched = Channel.CreateUnbounded<HardwareEvent>();
+        services.GetRequiredService<HardwareEventDispatcher>().EventDispatched += input =>
+        {
+            if (input is not HardwareAvailabilityChanged)
+                dispatched.Writer.TryWrite(input);
+        };
+        return dispatched.Reader;
+    }
+
+    private static async Task VerifyControls(
+        HttpClient client, ChannelReader<HardwareEvent> dispatched, CancellationToken token)
+    {
+        using var selection = await client.PutAsJsonAsync("/api/navigation", new { pageId = "spotify" }, token);
+        Assert.Equal(HttpStatusCode.OK, selection.StatusCode);
+        await AssertMappings("Previous track", "Next track", "Raise volume", "Lower volume", "Play / pause");
+
+        var initialTimer = await ReadTimer();
+        await Rotate(EncoderDirection.Clockwise);
+        Assert.Equal(55, (await ReadPlayback()).Volume);
+        Assert.Equal(initialTimer, await ReadTimer());
+        await Rotate(EncoderDirection.CounterClockwise);
+        Assert.Equal(50, (await ReadPlayback()).Volume);
+        await ClickEncoder();
+        Assert.True((await ReadPlayback()).IsPlaying);
+        await ClickEncoder();
+        Assert.False((await ReadPlayback()).IsPlaying);
+        var playback = await ReadPlayback();
+        await PressButton(ButtonId.Button5);
+        Assert.NotEqual(playback.Track, (await ReadPlayback()).Track);
+        await PressButton(ButtonId.Button4);
+        Assert.Equal(playback.Track, (await ReadPlayback()).Track);
+        playback = await ReadPlayback();
+
+        await PressButton(ButtonId.Button3);
+        var productivity = await ReadDashboard();
+        Assert.Equal("productivity", productivity.ActivePageId);
+        await AssertMappings("Add one minute", "Subtract one minute", "Start / pause / resume");
+
+        await Rotate(EncoderDirection.Clockwise);
+        Assert.Equal(initialTimer.DurationSeconds + 60, (await ReadTimer()).DurationSeconds);
+        Assert.Equal(playback, await ReadPlayback());
+        var adjusted = await ReadDashboard();
+        Assert.Equal(productivity.ControlRevision + 1, adjusted.ControlRevision);
+        Assert.Equal(productivity.Revision + 1, adjusted.Revision);
+        await Rotate(EncoderDirection.CounterClockwise);
+        Assert.Equal(initialTimer.DurationSeconds, (await ReadTimer()).DurationSeconds);
+        await ClickEncoder();
+        var running = await ReadTimer();
+        Assert.Equal(FocusTimerStatus.Running, running.Status);
+        await Rotate(EncoderDirection.Clockwise);
+        Assert.Equal(initialTimer.DurationSeconds, (await ReadTimer()).DurationSeconds);
+        await ClickEncoder();
+        var paused = await ReadTimer();
+        Assert.Equal(FocusTimerStatus.Paused, paused.Status);
+        await Rotate(EncoderDirection.CounterClockwise);
+        Assert.Equal(paused, await ReadTimer());
+        await ClickEncoder();
+        var resumed = await ReadTimer();
+        Assert.Equal(FocusTimerStatus.Running, resumed.Status);
+        Assert.Equal(running.SessionId, resumed.SessionId);
+        Assert.Equal(playback, await ReadPlayback());
+        await PressButton(ButtonId.Button2);
+        Assert.Equal("spotify", (await ReadDashboard()).ActivePageId);
+        await PressButton(ButtonId.Button1);
+        Assert.Equal("home", (await ReadDashboard()).ActivePageId);
+        await AssertMappings();
+        await Rotate(EncoderDirection.Clockwise);
+        Assert.Equal(playback, await ReadPlayback());
+        Assert.Equal(resumed.DurationSeconds, (await ReadTimer()).DurationSeconds);
+
+        async Task AssertMappings(params string[] contextual)
+        {
+            using var response = await client.GetAsync("/api/diagnostics/control-mappings", token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var mappings = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+            Assert.Equal(new[] { "Home", "Previous", "Next" }.Concat(contextual),
+                mappings.EnumerateArray().Select(mapping => mapping.GetProperty("action").GetString()));
+        }
+
+        async Task PressButton(ButtonId button) =>
+            await Inject("buttons", new { button = (int)button, edge = "Pressed" }, new ButtonEvent(button, InputEdge.Pressed));
+
+        async Task Rotate(EncoderDirection direction) =>
+            await Inject("encoder", new { action = direction.ToString() }, new EncoderRotationEvent(direction));
+
+        async Task ClickEncoder() =>
+            await Inject("encoder", new { action = "Click" },
+                new EncoderButtonEvent(InputEdge.Pressed), new EncoderButtonEvent(InputEdge.Released));
+
+        async Task Inject(string control, object body, params HardwareEvent[] inputs)
+        {
+            using var response = await client.PostAsJsonAsync("/api/simulator/" + control, body, token);
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+            foreach (var input in inputs)
+                Assert.Equal(input, await dispatched.ReadAsync(token));
+        }
+
+        async Task<PlaybackSnapshot> ReadPlayback() =>
+            (await client.GetFromJsonAsync<PlaybackSnapshot>("/api/playback", token))!;
+        async Task<FocusTimerSnapshot> ReadTimer() =>
+            (await client.GetFromJsonAsync<FocusTimerSnapshot>("/api/focus-timer", token))!;
+        async Task<DashboardSnapshot> ReadDashboard() =>
+            (await client.GetFromJsonAsync<DashboardSnapshot>("/api/dashboard/state", token))!;
+    }
+}

@@ -4,6 +4,7 @@ import {
   type FocusTimerAction, type FocusTimerSnapshot,
 } from './api';
 import { ErrorState, LoadingState } from './DashboardStates';
+import { useControlRefresh } from './useControlRefresh';
 
 type TimerRequest = { action?: FocusTimerAction; durationSeconds?: number };
 
@@ -29,7 +30,7 @@ function formatRemaining(milliseconds: number) {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
 }
 
-export function ProductivityPage() {
+export function ProductivityPage({ refreshVersion = 0 }: { refreshVersion?: number }) {
   const [request, setRequest] = useState<TimerRequest>({});
   const [snapshot, setSnapshot] = useState<FocusTimerSnapshot>();
   const [duration, setDuration] = useState('');
@@ -74,6 +75,7 @@ export function ProductivityPage() {
   const seconds = Number(duration);
   const stepBase = isFocusDuration(seconds) ? seconds : snapshot?.durationSeconds ?? 1;
   const controlsDisabled = status !== 'ready';
+  useControlRefresh(refreshVersion, status === 'loading', () => requestTimer({}));
   const durationDisabled = controlsDisabled || snapshot?.status === 'Running' || snapshot?.status === 'Paused';
   const canApplyDuration = !durationDisabled && isFocusDuration(seconds) && seconds !== snapshot?.durationSeconds;
 

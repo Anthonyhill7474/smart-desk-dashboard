@@ -16,7 +16,8 @@ internal enum FocusTimerAction
     Start,
     Pause,
     Resume,
-    Reset
+    Reset,
+    Toggle
 }
 
 internal sealed record FocusTimerSnapshot(
@@ -50,6 +51,8 @@ internal sealed class FocusTimer : IDisposable
 
     internal FocusTimerSnapshot Apply(FocusTimerAction action) => Update(action).Snapshot;
 
+    internal void AdjustDuration(int offset) => Update(durationOffset: offset);
+
     // A valid duration can only be applied when no unfinished session exists.
     internal FocusTimerSnapshot? SetDuration(int durationSeconds)
     {
@@ -59,7 +62,7 @@ internal sealed class FocusTimer : IDisposable
     }
 
     private (FocusTimerSnapshot Snapshot, bool Applied) Update(
-        FocusTimerAction? action = null, int? durationSeconds = null)
+        FocusTimerAction? action = null, int? durationSeconds = null, int? durationOffset = null)
     {
         FocusTimerSnapshot? completion;
         FocusTimerSnapshot snapshot;
@@ -69,6 +72,12 @@ internal sealed class FocusTimer : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             var now = _clock.GetTimestamp();
             completion = CompleteIfDue(now);
+            if (durationOffset is int offset)
+            {
+                var adjusted = (int)Math.Clamp((long)_durationSeconds + offset, 1, int.MaxValue);
+                if (adjusted != _durationSeconds)
+                    durationSeconds = adjusted;
+            }
             if (durationSeconds is int duration)
             {
                 applied = _status is FocusTimerStatus.Idle or FocusTimerStatus.Completed;
@@ -77,6 +86,16 @@ internal sealed class FocusTimer : IDisposable
                     _durationSeconds = duration;
                     Reset();
                 }
+            }
+
+            if (action == FocusTimerAction.Toggle)
+            {
+                action = _status switch
+                {
+                    FocusTimerStatus.Running => FocusTimerAction.Pause,
+                    FocusTimerStatus.Paused => FocusTimerAction.Resume,
+                    _ => FocusTimerAction.Start
+                };
             }
 
             switch (action)

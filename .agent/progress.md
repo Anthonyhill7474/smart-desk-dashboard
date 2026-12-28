@@ -673,3 +673,32 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F026, Map page-specific physical controls
+
+- Confirmed F020, F023, F025 and their transitive dependencies are complete. Page controls run through the existing hardware event dispatcher and share the backend playback and focus timer operations with touch. The encoder steps match the touch controls at five volume points or one minute per detent. Volume and duration use the existing API bounds. Contextual press actions ignore release events. The Development diagnostics endpoint uses the dispatch table to describe the current page's controls. The dashboard hub advances a control revision so mounted pages can refresh their current snapshot after hardware input, deferring the read until any pending touch action finishes. No packages or configuration settings were added.
+- Changed `backend/DashboardState.cs`, `backend/FocusTimer.cs`, `backend/HardwareEventDispatcher.cs`, `backend/MockPlayback.cs`, `backend/PageControls.cs`, `backend/Program.cs`, `frontend/src/App.tsx`, `frontend/src/ProductivityPage.tsx`, `frontend/src/SimulatorDiagnostics.tsx`, `frontend/src/SpotifyPage.tsx`, `frontend/src/dashboardUpdates.ts`, `frontend/src/useControlRefresh.ts`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `tests/SmartDeskDashboard.Api.Tests/PageControlsTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build && npm test` passed. All 27 tests passed. From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet build tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the final backend tests with NU1900 because the NuGet advisory feed was unreachable. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` aborted before executing tests because the sandbox denied VSTest's socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, where the sandbox denied the loopback bind.
+- A temporary runner executed the compiled F026 unit test and HTTP integration assertions through the ASP.NET request pipeline with the simulated provider and hosted event consumer. Both passed, as did an in-process HTTP 200 health check with the expected JSON.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f026
+  test_dir=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R "$test_dir/." "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/PageControlsProbe.dll" "$probe_dir/PageControlsProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/PageControlsProbe.dll"
+  ```
+
+- Criterion 1 passed in the compiled unit and in-process integration assertions for both track directions, both volume directions, volume bounds, release handling, and the play/pause toggle. Criterion 2 passed in process for both duration directions, unchanged duration while running or paused, and successive start, pause and resume presses. Criterion 3 passed in process for page isolation with the same clockwise input, global navigation, and diagnostics on Spotify, Productivity and Home. React tests verified that diagnostics refresh on navigation and that hardware updates refresh both pages without repeating a pending touch action.
+- Status is **ready** for independent verification. The harness should run the full VSTest suite, including the live SignalR assertion, and verify startup and HTTP health over loopback. Browser end-to-end infrastructure is scheduled for F032. No physical hardware verification was required or performed.
+
+### Independent verification: F026
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmppaea2ib_`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

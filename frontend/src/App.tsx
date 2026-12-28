@@ -12,6 +12,8 @@ type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
   activePageId?: string;
   isHardwareAvailable?: boolean;
+  controlRevision?: number;
+  refreshVersion?: number;
 };
 
 export function App() {
@@ -22,12 +24,15 @@ export function App() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
   useEffect(() => subscribeDashboardUpdates(snapshot => {
-    pushCount.current++;
-    setDashboard({
+    const received = ++pushCount.current;
+    setDashboard(current => ({
       connection: 'connected',
       activePageId: snapshot.activePageId,
       isHardwareAvailable: snapshot.isHardwareAvailable,
-    });
+      controlRevision: snapshot.controlRevision,
+      refreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
+        ? current.refreshVersion : received,
+    }));
   }, () => {
     setDashboard(current => ({ ...current, connection: 'interrupted' }));
   }), []);
@@ -85,8 +90,8 @@ export function App() {
             onSelectPage={requestNavigation}
             isHardwareAvailable={isHardwareAvailable}
           />
-        ) : activePage?.id === 'spotify' ? <SpotifyPage />
-          : activePage?.id === 'productivity' ? <ProductivityPage />
+        ) : activePage?.id === 'spotify' ? <SpotifyPage refreshVersion={dashboard.refreshVersion} />
+          : activePage?.id === 'productivity' ? <ProductivityPage refreshVersion={dashboard.refreshVersion} />
           : activePage && <h1>{activePage.label}</h1>}
         {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
         {activePage?.id !== 'home' && dashboard.connection === 'connected' && (

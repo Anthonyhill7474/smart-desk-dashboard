@@ -1,12 +1,14 @@
 using SmartDeskDashboard.Api.Hardware;
 
-internal sealed record DashboardSnapshot(string ActivePageId, bool IsHardwareAvailable, long Revision);
+internal sealed record DashboardSnapshot(
+    string ActivePageId, bool IsHardwareAvailable, long Revision, long ControlRevision = 0);
 
 internal sealed class DashboardState(DashboardNavigation navigation, HardwareEventDispatcher dispatcher)
 {
     private readonly Lock gate = new();
     private bool isHardwareAvailable;
     private long revision;
+    private long controlRevision;
 
     public HardwareEventHistory GetHardwareHistory() => dispatcher.GetHistory();
 
@@ -35,12 +37,15 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
         lock (gate)
         {
             var previous = Snapshot(navigation.GetSnapshot().ActivePageId);
-            dispatcher.Dispatch(input);
+            var handledByPage = dispatcher.Dispatch(input);
+            if (handledByPage)
+                controlRevision++;
             if (input is HardwareAvailabilityChanged availability)
                 isHardwareAvailable = availability.IsAvailable;
 
             var activePageId = navigation.GetSnapshot().ActivePageId;
-            var changed = activePageId != previous.ActivePageId || isHardwareAvailable != previous.IsHardwareAvailable;
+            var changed = handledByPage || activePageId != previous.ActivePageId ||
+                isHardwareAvailable != previous.IsHardwareAvailable;
             if (changed)
                 revision++;
 
@@ -48,5 +53,6 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
         }
     }
 
-    private DashboardSnapshot Snapshot(string activePageId) => new(activePageId, isHardwareAvailable, revision);
+    private DashboardSnapshot Snapshot(string activePageId) =>
+        new(activePageId, isHardwareAvailable, revision, controlRevision);
 }

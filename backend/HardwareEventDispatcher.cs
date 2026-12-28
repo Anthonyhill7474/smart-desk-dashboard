@@ -1,8 +1,10 @@
 using SmartDeskDashboard.Api.Hardware;
+using SmartDeskDashboard.Api;
 
 internal sealed record HardwareEventHistory(long Revision, IReadOnlyList<HardwareEvent> Events);
 
-internal sealed class HardwareEventDispatcher(int historyCapacity, GlobalNavigationControls navigationControls)
+internal sealed class HardwareEventDispatcher(
+    int historyCapacity, GlobalNavigationControls navigationControls, PageControls? pageControls = null)
 {
     private readonly Lock historyLock = new();
     private readonly Queue<HardwareEvent> history = new();
@@ -10,9 +12,10 @@ internal sealed class HardwareEventDispatcher(int historyCapacity, GlobalNavigat
 
     public event Action<HardwareEvent>? EventDispatched;
 
-    public void Dispatch(HardwareEvent hardwareEvent)
+    public bool Dispatch(HardwareEvent hardwareEvent)
     {
         navigationControls.Handle(hardwareEvent);
+        var handledByPage = pageControls?.Handle(hardwareEvent) ?? false;
 
         if (historyCapacity > 0)
         {
@@ -27,6 +30,7 @@ internal sealed class HardwareEventDispatcher(int historyCapacity, GlobalNavigat
         }
 
         EventDispatched?.Invoke(hardwareEvent);
+        return handledByPage;
     }
 
     public IReadOnlyList<HardwareEvent> GetRecentEvents() => GetHistory().Events;

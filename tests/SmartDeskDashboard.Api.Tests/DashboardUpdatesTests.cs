@@ -99,14 +99,20 @@ public class DashboardUpdatesTests
         Assert.Equal("productivity", touchUpdate.GetProperty("activePageId").GetString());
 
         var simulator = Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
+        Assert.True(simulator.TryPublishInput(new EncoderRotationEvent(EncoderDirection.Clockwise)));
+        var controlUpdate = await dashboard.ReadUpdateAsync("DashboardState", token);
+        Assert.Equal("productivity", controlUpdate.GetProperty("activePageId").GetString());
+        Assert.Equal(touchUpdate.GetProperty("revision").GetInt64() + 1, controlUpdate.GetProperty("revision").GetInt64());
+        Assert.Equal(1, controlUpdate.GetProperty("controlRevision").GetInt64());
+        await diagnostics.ReadUpdateAsync("HardwareEvent", token,
+            update => update.GetProperty("hardwareEvent").GetProperty("kind").GetString() == "encoderRotation");
+
         Assert.True(simulator.TryPublishInput(new ButtonEvent(ButtonId.Button1, InputEdge.Pressed)));
         var pageUpdate = await dashboard.ReadUpdateAsync("DashboardState", token);
         Assert.Equal("home", pageUpdate.GetProperty("activePageId").GetString());
-        Assert.Equal(touchUpdate.GetProperty("revision").GetInt64() + 1, pageUpdate.GetProperty("revision").GetInt64());
+        Assert.Equal(controlUpdate.GetProperty("revision").GetInt64() + 1, pageUpdate.GetProperty("revision").GetInt64());
 
         var diagnostic = await diagnostics.ReadUpdateAsync("HardwareEvent", token);
-        if (diagnostic.GetProperty("hardwareEvent").GetProperty("kind").GetString() == "availability")
-            diagnostic = await diagnostics.ReadUpdateAsync("HardwareEvent", token);
         var button = diagnostic.GetProperty("hardwareEvent");
         Assert.Equal("button", button.GetProperty("kind").GetString());
         Assert.Equal(1, button.GetProperty("button").GetInt32());

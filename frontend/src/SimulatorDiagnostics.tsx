@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { subscribeSnapshots } from './liveSnapshots';
 
 type History = { revision: number; events: unknown[] };
-type Mapping = { button: number; action: string };
+const encoderLabels = {
+  Clockwise: 'Encoder clockwise',
+  CounterClockwise: 'Encoder counter-clockwise',
+  Press: 'Press encoder',
+};
+type EncoderControl = keyof typeof encoderLabels;
+type Mapping = ({ button: number } | { encoder: EncoderControl }) & { action: string };
 
 function isHistory(value: unknown): value is History {
   return typeof value === 'object' && value !== null
@@ -13,7 +19,8 @@ function isHistory(value: unknown): value is History {
 
 function isMapping(value: unknown): value is Mapping {
   return typeof value === 'object' && value !== null
-    && 'button' in value && typeof value.button === 'number'
+    && (('button' in value && typeof value.button === 'number')
+      || ('encoder' in value && typeof value.encoder === 'string' && Object.hasOwn(encoderLabels, value.encoder)))
     && 'action' in value && typeof value.action === 'string';
 }
 
@@ -56,6 +63,7 @@ export function SimulatorDiagnostics({ activePage }: { activePage?: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    setMappings(undefined);
     async function loadMappings() {
       try {
         const response = await fetch('/api/diagnostics/control-mappings', { signal: controller.signal });
@@ -69,7 +77,7 @@ export function SimulatorDiagnostics({ activePage }: { activePage?: string }) {
     }
     void loadMappings();
     return () => controller.abort();
-  }, [mappingAttempt]);
+  }, [activePage, mappingAttempt]);
 
   return (
     <div className="simulator__diagnostics">
@@ -84,7 +92,10 @@ export function SimulatorDiagnostics({ activePage }: { activePage?: string }) {
       )}
       {mappings && (
         <ul aria-label="Effective control mappings">
-          {mappings.map(({ button, action }) => <li key={button}>Button {button} · {action}</li>)}
+          {mappings.map(mapping => {
+            const control = 'button' in mapping ? `Button ${mapping.button}` : encoderLabels[mapping.encoder];
+            return <li key={control}>{control} · {mapping.action}</li>;
+          })}
         </ul>
       )}
       <h3>Recent hardware events</h3>

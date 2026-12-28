@@ -23,29 +23,29 @@ internal sealed class MockPlayback(TimeProvider clock, params MockTrack[] tracks
             return SnapshotAt(clock.GetTimestamp());
     }
 
-    internal PlaybackSnapshot Play()
+    internal PlaybackSnapshot Play() => SetPlaying(true);
+
+    internal PlaybackSnapshot Pause() => SetPlaying(false);
+
+    internal PlaybackSnapshot Toggle() => SetPlaying(null);
+
+    private PlaybackSnapshot SetPlaying(bool? playing)
     {
         lock (_gate)
         {
             var now = clock.GetTimestamp();
             var progress = ProgressAt(now);
-            if (_tracks.Length > 0 && _startedAt is null)
+            if (!(playing ?? (_startedAt is null)))
+            {
+                _progressMs = progress;
+                _startedAt = null;
+            }
+            else if (_tracks.Length > 0 && _startedAt is null)
             {
                 _progressMs = progress == _tracks[_trackIndex].DurationMs ? 0 : progress;
                 _startedAt = now;
             }
 
-            return SnapshotAt(now);
-        }
-    }
-
-    internal PlaybackSnapshot Pause()
-    {
-        lock (_gate)
-        {
-            var now = clock.GetTimestamp();
-            _progressMs = ProgressAt(now);
-            _startedAt = null;
             return SnapshotAt(now);
         }
     }
@@ -60,10 +60,19 @@ internal sealed class MockPlayback(TimeProvider clock, params MockTrack[] tracks
             return null;
 
         lock (_gate)
-        {
-            _volume = volume.Value;
-            return SnapshotAt(clock.GetTimestamp());
-        }
+            return UpdateVolume(volume.Value);
+    }
+
+    internal PlaybackSnapshot AdjustVolume(int offset)
+    {
+        lock (_gate)
+            return UpdateVolume((int)Math.Clamp((long)_volume + offset, 0, 100));
+    }
+
+    private PlaybackSnapshot UpdateVolume(int volume)
+    {
+        _volume = volume;
+        return SnapshotAt(clock.GetTimestamp());
     }
 
     private PlaybackSnapshot Move(int step)

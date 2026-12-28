@@ -87,8 +87,8 @@ beforeEach(() => {
   DashboardSocket.instances = [];
 });
 
-function dashboardUpdate(activePageId, isHardwareAvailable, revision) {
-  return { type: 1, target: 'DashboardState', arguments: [{ activePageId, isHardwareAvailable, revision }] };
+function dashboardUpdate(activePageId, isHardwareAvailable, revision, controlRevision) {
+  return { type: 1, target: 'DashboardState', arguments: [{ activePageId, isHardwareAvailable, revision, controlRevision }] };
 }
 
 test('DashboardShell puts navigation beside a focusable page region in the development preview', async (t) => {
@@ -739,20 +739,59 @@ test('Simulator indicators follow live RGB snapshots and recover after disconnec
   assert.equal(fetch.mock.callCount(), fetchCount);
 });
 
+test('Hardware updates refresh Spotify without interrupting or repeating a touch action', async (t) => {
+  const pendingTouch = Promise.withResolvers();
+  let playback = initialPlayback;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === '/api/navigation') return navigationResponse('spotify');
+    requests.push(url);
+    if (url === playbackPath) return Response.json(playback);
+    assert.equal(url, playbackPath + '/play');
+    return pendingTouch.promise;
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const socket = DashboardSocket.instances.find(entry => entry.url.endsWith('/api/dashboard/updates'));
+  await act(() => socket.receive({}, dashboardUpdate('spotify', true, 1, 0)));
+  requests.length = 0;
+
+  const play = container.querySelector('[aria-label="Playback controls"]').children[1];
+  await act(() => play.click());
+  playback = { ...initialPlayback, volume: 55, isPlaying: true };
+  await act(() => socket.receive(dashboardUpdate('spotify', true, 2, 1)));
+  assert.deepEqual(requests, [playbackPath + '/play']);
+  await act(async () => { pendingTouch.resolve(Response.json({ ...initialPlayback, isPlaying: true })); });
+  assert.deepEqual(requests, [playbackPath + '/play', playbackPath]);
+  assert.match(container.querySelector('main').textContent, /Volume 55%/);
+});
+
 test('Simulator shows current mappings and recent events while touch works through hardware disconnection', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const capability = Promise.withResolvers();
   const requests = [];
   let rejectAvailability = true;
+  let activePage = 'spotify';
+  let timer = initialTimer;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return capability.promise;
-    if (url === mappingsPath) return Response.json(mappings);
+    if (url === mappingsPath) {
+      const contextual = activePage === 'spotify'
+        ? [{ button: 4, action: 'Previous track' }, { encoder: 'Clockwise', action: 'Raise volume' }]
+        : [{ encoder: 'Clockwise', action: 'Add one minute' }, { encoder: 'Press', action: 'Start / pause / resume' }];
+      return Response.json([...mappings, ...contextual]);
+    }
     if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === focusTimerPath) return Response.json(timer);
     if (url === '/api/navigation' && options.method !== 'PUT') return navigationResponse('spotify');
     assert.equal(options.method, 'PUT');
     const body = JSON.parse(options.body);
     requests.push([url, body]);
-    if (url === '/api/navigation') return navigationResponse(body.pageId);
+    if (url === '/api/navigation') {
+      activePage = body.pageId;
+      return navigationResponse(activePage);
+    }
     assert.equal(url, '/api/simulator/availability');
     return new Response(null, { status: rejectAvailability ? 503 : 204 });
   });
@@ -777,7 +816,8 @@ test('Simulator shows current mappings and recent events while touch works throu
     diagnostics.receive({}, history(2, connect, rotate));
   });
   assert.match(panel.textContent, /Active page · Spotify/);
-  assert.deepEqual(descriptions('Effective control mappings'), ['Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next']);
+  assert.deepEqual(descriptions('Effective control mappings'),
+    ['Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next', 'Button 4 · Previous track', 'Encoder clockwise · Raise volume']);
   assert.deepEqual(descriptions('Recent hardware events'), ['Encoder · Counter-clockwise', 'Hardware connected']);
   assert.equal(availability().textContent, 'Disconnect simulated hardware');
   await act(async () => { availability().click(); });
@@ -799,12 +839,18 @@ test('Simulator shows current mappings and recent events while touch works throu
   await act(() => dashboard.receive(dashboardUpdate('productivity', false, 3)));
   assert.equal(container.querySelector('main h1').textContent, 'Productivity');
   assert.match(panel.textContent, /Active page · Productivity/);
-  assert.deepEqual(descriptions('Effective control mappings'), ['Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next']);
+  assert.deepEqual(descriptions('Effective control mappings'), [
+    'Button 1 · Home', 'Button 2 · Previous', 'Button 3 · Next', 'Encoder clockwise · Add one minute',
+    'Press encoder · Start / pause / resume',
+  ]);
 
   await act(() => diagnostics.onclose());
   assert.match(panel.textContent, /Hardware event updates interrupted/);
   await act(async () => { availability().click(); });
   await act(() => dashboard.receive(dashboardUpdate('productivity', true, 4)));
+  timer = { ...initialTimer, durationSeconds: 1560, remainingMs: 1_560_000 };
+  await act(() => dashboard.receive(dashboardUpdate('productivity', true, 5, 1)));
+  assert.equal(container.querySelector('[role="timer"]').textContent, '26:00');
   await act(() => t.mock.timers.tick(2_000));
   await act(() => socket(diagnosticsPath).receive({}, history(4, disconnect, connect), history(3, rotate, disconnect)));
   assert.deepEqual(descriptions('Recent hardware events'), ['Hardware connected', 'Hardware disconnected']);

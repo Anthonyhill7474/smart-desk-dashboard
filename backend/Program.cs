@@ -19,6 +19,7 @@ internal partial class Program
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddSingleton<DashboardNavigation>();
         builder.Services.AddSingleton<GlobalNavigationControls>();
+        builder.Services.AddSingleton<PageControls>();
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
         builder.Services.AddSingleton(_ => MockPlayback.CreateDefault(TimeProvider.System));
@@ -28,7 +29,8 @@ internal partial class Program
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
         ArgumentOutOfRangeException.ThrowIfNegative(historyCapacity);
         builder.Services.AddSingleton(services =>
-            new HardwareEventDispatcher(historyCapacity, services.GetRequiredService<GlobalNavigationControls>()));
+            new HardwareEventDispatcher(historyCapacity, services.GetRequiredService<GlobalNavigationControls>(),
+                services.GetRequiredService<PageControls>()));
         var useSimulator = isDevelopment &&
             string.Equals(builder.Configuration["Hardware:Provider"], "Simulated", StringComparison.OrdinalIgnoreCase);
         builder.Services.AddSingleton<IHardwareProvider>(_ => useSimulator
@@ -89,7 +91,11 @@ internal partial class Program
         app.MapFocusTimer();
         if (isDevelopment)
         {
-            app.MapGet("/api/diagnostics/control-mappings", (GlobalNavigationControls controls) => controls.Mappings);
+            app.MapGet("/api/diagnostics/control-mappings", (PageControls controls, HttpContext context) =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return controls.GetEffectiveMappings();
+            });
             app.MapHub<HardwareDiagnosticsHub>("/api/diagnostics/hardware-events");
         }
         if (useSimulator)

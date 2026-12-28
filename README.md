@@ -106,9 +106,9 @@ queues the press and release together in that order. The route uses the
 same HTTP 204, 400, 503, and 404 responses as the button injection route.
 
 The panel shows the active dashboard page, its effective control mappings,
-and the recent logical events with the newest first. The current global
-mappings apply to every page. The event list uses the backend's configured
-history limit and refreshes from the backend when the connection recovers.
+and the recent logical events with the newest first. The mappings update
+when the page changes. The event list uses the backend's configured history
+limit and refreshes from the backend when the connection recovers.
 
 Use **Disconnect simulated hardware** and **Reconnect simulated hardware**
 to test recovery. The same controls are available over
@@ -164,17 +164,28 @@ to a non-negative integer at startup to change the limit. Zero disables
 retention. The oldest entry is dropped when the history fills, and snapshots
 are ordered oldest to newest. History is disabled in Production.
 
-### Global navigation controls
+### Physical control mappings
 
 Button 1 opens Home, button 2 selects the previous page, and button 3 selects
 the next page. These mappings apply on every dashboard page and use the same
 backend navigation state as touch. Previous and Next wrap at the ends of the
-page list. Button releases leave the active page unchanged.
+page list.
 
-In Development, `GET /api/diagnostics/control-mappings` returns the global
-mappings as a JSON array. Each entry has a numeric `button` (1–3) and a string
-`action` (`Home`, `Previous`, or `Next`). The route returns HTTP 404 in
-Production.
+| Active page | Button 4 | Button 5 | Encoder clockwise | Encoder counter-clockwise | Encoder press |
+| --- | --- | --- | --- | --- | --- |
+| Spotify | Previous track | Next track | Raise volume by 5 | Lower volume by 5 | Play or pause |
+| Productivity | Unassigned | Unassigned | Add one minute | Subtract one minute | Start, pause, or resume |
+
+The encoder clamps volume to 0–100 and duration to the timer API's valid
+range. Duration changes apply while the timer is idle or complete.
+Button and encoder releases are recorded as events. Actions run on button
+or encoder press, or on each rotation step.
+
+In Development, `GET /api/diagnostics/control-mappings` returns a JSON array
+for the active page. Each entry has an `action` string and either a numeric
+`button` or an `encoder` value of `Clockwise`, `CounterClockwise`, or
+`Press`. The array begins with the three global mappings and includes the
+active page's mappings. The route returns HTTP 404 in Production.
 
 ### Real-time dashboard updates
 
@@ -185,10 +196,12 @@ part of the ASP.NET Core shared framework.
 
 - Connect to `/api/dashboard/updates` in any environment. The `DashboardState`
   message carries one object, for example
-  `{"activePageId":"home","isHardwareAvailable":true,"revision":2}`.
+  `{"activePageId":"home","isHardwareAvailable":true,"revision":2,"controlRevision":0}`.
   The hub sends a snapshot on connection and broadcasts another when the page
   changes through touch or hardware, or when the provider reports a change in
-  availability.
+  availability. A mapped page input advances both revisions and broadcasts
+  another snapshot. The browser uses `controlRevision` to refresh the active
+  Spotify or Productivity page from its API.
 - `GET /api/dashboard/state` returns the same snapshot with `Cache-Control:
   no-store`. The revision increases with state changes during each backend run
   and resets on restart. The server sends current state on connect without

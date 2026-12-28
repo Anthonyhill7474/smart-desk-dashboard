@@ -366,7 +366,7 @@
       "On Productivity, encoder rotation adjusts the timer duration when adjustable and successive presses start, pause and resume.",
       "An integration test switches pages and verifies the same encoder input invokes only the newly active page's mapped action. Global buttons still navigate, and the diagnostic mapping changes with the page."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F027",

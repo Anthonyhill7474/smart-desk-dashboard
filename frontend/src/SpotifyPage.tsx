@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getPlayback, sendPlaybackAction, setPlaybackVolume, type PlaybackAction, type PlaybackSnapshot } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
+import { useControlRefresh } from './useControlRefresh';
 
 type PlaybackRequest = { action?: PlaybackAction; volume?: number };
 
@@ -21,7 +22,7 @@ function PlaybackArtwork({ url }: { url: string | null }) {
   );
 }
 
-export function SpotifyPage() {
+export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number }) {
   const [request, setRequest] = useState<PlaybackRequest>({});
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -72,6 +73,7 @@ export function SpotifyPage() {
   }
 
   const controlsDisabled = status !== 'ready';
+  useControlRefresh(refreshVersion, status === 'loading', () => requestPlayback({}));
 
   return (
     <section aria-labelledby="spotify-title">

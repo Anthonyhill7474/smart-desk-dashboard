@@ -1040,3 +1040,54 @@ F035-F038 are independently grounded in existing completed prerequisites; no art
 - Passed: `npm run build`
 - Passed: `npm test`
 - Passed: `npm run test:e2e`
+
+### 2026-12-29 — F038, Review and standardize the SignalR browser client
+
+- Confirmed F014, F015 and F032 are complete, along with all their transitive dependencies, for 18 prerequisites in total. Recorded the client comparison and production baseline before implementation. Changed only the F038 status in `.agent/feature_list.json` and appended this entry to `.agent/progress.md`.
+- The existing shared client in `frontend/src/liveSnapshots.ts` opens a same-origin WebSocket directly. On open it sends the version 1 JSON handshake. It parses text frames delimited by U+001E, consumes the handshake response, dispatches validated type 1 snapshots for the requested target, and treats a handshake error, invalid frame, type 7 close, or socket error or close as an interruption. It sends a type 6 ping every 15 seconds from socket open. A 30-second receive timeout starts when the connection attempt begins and resets after valid messages. It retries after two seconds indefinitely and clears socket handlers and timers on disposal.
+- The server sends current dashboard, diagnostic history and LED snapshots on their respective hub connections. Each new socket resets the client's revision filter so the browser can accept a lower revision after a restart. Within a socket, equal and older revisions are discarded. The app refreshes the active module's REST data on recovery. Touch navigation uses REST during interruption when HTTP is reachable, and a newer hub snapshot supersedes a pending REST page response.
+- The official `@microsoft/signalr` browser client manages the JSON handshake, record framing, keepalive and timeout. It negotiates transport by default and can skip negotiation with WebSockets explicitly selected. Its default keepalive and server inactivity intervals are 15 and 30 seconds. Automatic reconnect is opt-in and its default policy uses four delays of 0, 2, 10 and 30 seconds. Matching the dashboard's indefinite recovery would require an explicit retry policy plus retry for initial start failures. Register handlers before starting because the hubs send snapshots on connect. The dashboard would still own validation, per-connection revision reset, REST touch behavior and subscription cleanup. The documented browser package connects to the existing ASP.NET Core hubs as JavaScript. Verification of the selected production bundle remains pending. [Microsoft SignalR JavaScript client](https://learn.microsoft.com/en-us/aspnet/core/signalr/javascript-client?view=aspnetcore-10.0), [Microsoft SignalR configuration](https://learn.microsoft.com/en-us/aspnet/core/signalr/configuration?view=aspnetcore-10.0)
+- From `frontend/`, `npm run build` passed and emitted one production JavaScript asset, `dist/assets/index-U_ikeJkh.js`. The baseline is 246,274 bytes uncompressed and 75,768 bytes gzip. The exact measurement command, run from `frontend/` after the build, was the following:
+
+  ```sh
+  node --input-type=module -e 'import fs from "node:fs"; import { gzipSync } from "node:zlib"; const data = fs.readFileSync("dist/assets/index-U_ikeJkh.js"); console.log(data.length, gzipSync(data).length);'
+  ```
+
+- From `frontend/`, `npm test` passed all 41 existing tests and subtests. The reconnect component test covers the initial handshake and hardware-driven update, accepts a lower revision on a replacement socket, rejects stale and duplicate revisions, and checks previous socket cleanup and inactivity timeout. The selected client's extended outage and live backend restart cases remain to be verified. Backend builds and tests and Playwright were not run in this review-only session.
+- Criterion 1 is documented above. Criterion 2 is blocked on explicit owner approval of the client choice, with no package installation or client changes made. Criterion 3 has baseline unit coverage only. Criterion 4 has a measured baseline and awaits the owner-approved budget, selected implementation and after measurement. Criterion 5 awaits the selected implementation's unit and Playwright regression results. No physical hardware verification was required or performed.
+- Status is **blocked**. Approve either retaining the custom browser client or adopting the official client, and specify the maximum added gzip JavaScript bytes. Then implement and test the selected approach, measure the production delta against that budget, and hand off as **ready** once the acceptance criteria permit.
+
+### 2026-12-29 — F038 owner approval and harness handoff
+
+- The owner approved adopting the official `@microsoft/signalr` JavaScript client for F038. The approval covers replacing custom browser protocol handling while preserving public behavior, hardware-driven dashboard and simulator updates, automatic reconnection, authoritative backend state resynchronization, and cleanup. Keep all existing acceptance criteria and regression coverage. Use the approved client as the only new direct dependency needed for the migration and verify that the browser build needs no native component or separate runtime service. This approval is scoped to F038.
+- Microsoft documents the npm client for ASP.NET Core 10 SignalR hubs. The existing `net10.0` backend uses `AddSignalR` and standard JSON hub endpoints, with dashboard, hardware history and LED snapshots sent on connect. The supported client and server APIs are compatible. Verify the selected package version against all three running hubs in Playwright and preserve the existing Development and Production endpoint gates. [ASP.NET Core 10 SignalR JavaScript client](https://learn.microsoft.com/en-us/aspnet/core/signalr/javascript-client?view=aspnetcore-10.0) · [ASP.NET Core 10 SignalR configuration](https://learn.microsoft.com/en-us/aspnet/core/signalr/configuration?view=aspnetcore-10.0)
+- Let SignalR manage the handshake, framing, keepalive and inactivity timeout. Register handlers before `start()`. Cover both initial-start failures and retries after a connection has been established, including recovery after an outage longer than SignalR's default retry window. Reset the revision filter before the new connection's initial snapshot can arrive, accept its lower revision after a backend restart, and continue rejecting stale or duplicate revisions within a connection. Preserve active-module REST refresh and touch navigation when HTTP is reachable during a live transport interruption. Cancel pending start retries, stop the connection and suppress late callbacks on disposal.
+- Keep the existing frontend, backend and browser regressions. Add focused lifecycle coverage in the existing frontend test suite for startup failure, extended outage, reconnection, fresh snapshots after restart, one delivery per update, timeout handling and cleanup during start and retry. Extend the existing Playwright suite to confirm real hub interoperability, hardware-driven updates, REST touch actions during an interruption and authoritative resynchronization in an already-open dashboard. Keep the browser coverage scoped to F038 client recovery. F039's milestone-level verification remains a separate feature.
+- The approved increase is **30,000 bytes** over the **75,768-byte** gzipped baseline, for a maximum total of **105,768 bytes** of gzipped production JavaScript. From `frontend/`, run `npm run build` and measure every emitted production `.js` file under `dist` with Node's default `gzipSync`, as in the original single-file measurement. Sum the per-file gzip byte counts if the build emits multiple assets. Record the asset paths, raw and gzip sizes, totals and gzip delta. This command reproduced the original single asset at 246,274 raw bytes and 75,768 gzip bytes and exits with a failure status if a future build exceeds the approved limit.
+
+  ```sh
+  node --input-type=module -e '
+    import { readdirSync, readFileSync } from "node:fs";
+    import { join } from "node:path";
+    import { gzipSync } from "node:zlib";
+    const files = readdirSync("dist", { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile() && entry.name.endsWith(".js"));
+    if (!files.length) throw new Error("No production JavaScript assets found");
+    let raw = 0;
+    let gzip = 0;
+    for (const file of files) {
+      const path = join(file.parentPath, file.name);
+      const data = readFileSync(path);
+      const compressed = gzipSync(data).length;
+      raw += data.length;
+      gzip += compressed;
+      console.log(path, data.length, compressed);
+    }
+    console.log("Total", raw, gzip, "gzip delta", gzip - 75768);
+    if (gzip > 105768) process.exitCode = 1;
+  '
+  ```
+
+- If the measured build exceeds 105,768 gzip bytes, record the result, set F038 to **blocked**, and stop for further owner approval. The existing independent verifier runs builds, tests, a health smoke check and Playwright. The coding session must enforce the bundle budget before handing F038 off as **ready**. Only the harness may mark F038 **complete**, after independent verification passes.
+- F038 moves from **blocked** to **pending** because the owner resolved the architectural decision. This restores `.agent/feature_list.json` to the version at `HEAD`. The harness's `load_features()` and `get_next_feature()` confirmed F038 is next, all 18 prerequisites are complete and no feature is awaiting verification. From `frontend/`, `npm run build`, the baseline measurement above and `npm test` passed, with 41 existing tests and subtests. `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` and `git diff --check` passed. `.venv/bin/python scripts/autonomous_agent.py --help` confirmed single-session support. The client migration, live interoperability, recovery coverage, post-migration bundle measurement and independent verification remain open.
+- For owner review, `.agent/progress.md` is the only uncommitted change and the harness has not been launched. After reviewing and committing this file to satisfy the harness's clean-worktree check, run `.venv/bin/python scripts/autonomous_agent.py --max-iterations 1` from the repository root. The existing selector assigns F038, and the one-session limit stops the run before F039. The command leaves the implementation available for review as a working-tree diff.

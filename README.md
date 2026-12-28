@@ -674,24 +674,24 @@ and a separate endpoint that throws the controlled exception. The test
 environment must allow local loopback sockets. No separately running server,
 fixed port, physical hardware or credentials are required.
 
-### Browser end-to-end smoke test
+### Browser end-to-end suite
 
-The smoke test needs Node.js 24, the .NET 10 SDK, Python 3.9 or newer with
+The browser suite needs Node.js 24, the .NET 10 SDK, Python 3.9 or newer with
 Playwright installed, and a local Chromium runtime. From the repository root,
 set up a test environment and install the browser:
 
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python3 -m pip install playwright==1.56.0
+python3 -m pip install -r requirements.txt
 python3 -m playwright install chromium
 ```
 
 If Playwright's Chromium is absent, the test tries installed Google Chrome.
 Set `E2E_CHROME_PATH` to use a specific Chrome or Chromium executable.
 The test environment must allow loopback sockets and headless Chromium.
-Keep the Python environment active when running the command or the independent
-verification harness.
+The browser command uses the repository's `.venv`. Activate it before running
+the independent verification harness.
 
 ```sh
 cd frontend
@@ -700,10 +700,17 @@ npm run test:e2e
 ```
 
 The command starts the Development backend with simulated hardware and Vite
-on temporary loopback ports. It isolates local task storage in a temporary
-directory, opens Home at 1024 × 600, and clicks its Spotify shortcut in the
-browser. The runner stops both servers and removes the temporary data when it
-finishes, including after a test failure or Ctrl+C.
+on temporary loopback ports. At 1024 × 600 it checks touch navigation, all five
+buttons, both encoder directions and the encoder click. It also checks focus
+timer completion, independent RGB colours, disconnect and recovery, and the
+size and placement of dashboard controls. It creates tasks in temporary
+storage and verifies their state and the Home summary after a backend
+restart. The final check serves a temporary production build against a
+Production backend and checks that simulator controls, injection routes, and
+developer diagnostics are unavailable. The runner closes the browser, stops
+the servers and removes temporary data on completion, failure or Ctrl+C.
+The suite uses simulated hardware and mock playback and requires no external
+credentials.
 
 ## Python Environment and Browser Testing
 
@@ -744,7 +751,7 @@ cd ..
 From the repository root:
 
 ```bash
-python3 scripts/verification.py --feature F032
+python3 scripts/verification.py --feature F033
 ```
 
 Independent verification runs without invoking Codex and does not consume AI tokens.

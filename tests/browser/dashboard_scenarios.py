@@ -1,0 +1,161 @@
+"""Touch, simulated input, and storage workflows at the dashboard resolution."""
+
+from playwright.sync_api import expect
+
+
+VIEWPORT = {"width": 1024, "height": 600}
+OPEN_TASK = "Review the dashboard"
+COMPLETED_TASK = "Check the simulator"
+
+
+def dashboard_navigation(page):
+    return page.get_by_role("navigation", name="Dashboard", exact=True)
+
+
+def expect_active(page, name):
+    expect(dashboard_navigation(page).get_by_role("button", name=name, exact=True)).to_have_attribute(
+        "aria-current", "page",
+    )
+    heading = "Smart Desk Dashboard" if name == "Home" else name
+    expect(page.get_by_role("main").get_by_role("heading", name=heading, exact=True)).to_be_visible()
+
+
+def touch_page(page, name):
+    dashboard_navigation(page).get_by_role("button", name=name, exact=True).tap()
+    expect_active(page, name)
+
+
+def expect_controls_fit(page, *groups):
+    # Simulator interaction can scroll the document below the device preview.
+    page.evaluate("window.scrollTo(0, 0)")
+    for group in groups:
+        expect(group).to_be_visible()
+        controls = group.locator("button, input")
+        assert controls.count() > 0
+        for control in controls.all():
+            expect(control).to_be_visible()
+            box = control.bounding_box()
+            label = control.get_attribute("aria-label") or control.text_content() or control.get_attribute("id")
+            assert box is not None, f"{label} has no layout box"
+            assert box["width"] >= 48 and box["height"] >= 48, f"{label} is too small: {box}"
+            assert (
+                0 <= box["x"] <= VIEWPORT["width"] - box["width"]
+                and 0 <= box["y"] <= VIEWPORT["height"] - box["height"]
+            ), f"{label} falls outside the 1024 × 600 viewport: {box}"
+            expect(control).to_be_in_viewport(ratio=0.99)
+
+
+def verify_controls(page, url):
+    page.goto(url, timeout=15_000)
+    main = page.get_by_role("main")
+    nav = dashboard_navigation(page)
+    simulator = page.get_by_role("region", name="Hardware simulator")
+    modules = main.get_by_role("navigation", name="Modules", exact=True)
+
+    def press(name):
+        simulator.get_by_role("button", name=name, exact=True).click()
+
+    expect_active(page, "Home")
+    expect(main.get_by_text("Backend: healthy", exact=True)).to_be_visible()
+    expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
+    assert page.locator(".dashboard--preview").evaluate(
+        "(element) => [element.clientWidth, element.clientHeight]"
+    ) == [VIEWPORT["width"], VIEWPORT["height"]]
+    expect_controls_fit(page, nav, modules)
+
+    modules.get_by_role("button", name="Spotify", exact=True).tap()
+    expect_active(page, "Spotify")
+    expect(main.get_by_role("heading", name="Window Signal", exact=True)).to_be_visible()
+    expect_controls_fit(page, main.get_by_role("group", name="Playback controls"),
+                        main.get_by_role("group", name="Volume controls"))
+
+    press("Button 5")
+    expect(main.get_by_role("heading", name="Paper Antenna", exact=True)).to_be_visible()
+    press("Button 4")
+    expect(main.get_by_role("heading", name="Window Signal", exact=True)).to_be_visible()
+    expect(main.get_by_text("Volume 50%", exact=True)).to_be_visible()
+    press("Rotate clockwise")
+    expect(main.get_by_text("Volume 55%", exact=True)).to_be_visible()
+    press("Rotate counter-clockwise")
+    expect(main.get_by_text("Volume 50%", exact=True)).to_be_visible()
+    press("Press encoder")
+    expect(main.get_by_text("Playing · Demo Desk Speaker", exact=True)).to_be_visible()
+    press("Press encoder")
+    expect(main.get_by_text("Paused · Demo Desk Speaker", exact=True)).to_be_visible()
+
+    press("Button 2")
+    expect_active(page, "Productivity")
+    timer = main.get_by_role("region", name="Focus timer")
+    duration = timer.get_by_label("Duration (seconds)")
+    expect(duration).to_have_value("1500")
+    expect_controls_fit(page, timer.get_by_role("group", name="Session controls"),
+                        timer.get_by_role("group", name="Duration controls"))
+    press("Rotate clockwise")
+    expect(duration).to_have_value("1560")
+    press("Rotate counter-clockwise")
+    expect(duration).to_have_value("1500")
+    press("Press encoder")
+    expect(timer.get_by_role("status")).to_have_text("Focusing")
+    press("Press encoder")
+    expect(timer.get_by_role("status")).to_have_text("Paused")
+    press("Press encoder")
+    expect(timer.get_by_role("status")).to_have_text("Focusing")
+    timer.get_by_role("button", name="Reset", exact=True).tap()
+    expect(timer.get_by_role("status")).to_have_text("Ready")
+
+    press("Button 3")
+    expect_active(page, "Spotify")
+    press("Button 1")
+    expect_active(page, "Home")
+
+    touch_page(page, "Device Settings")
+    expect(main.get_by_text("Simulated", exact=True)).to_be_visible()
+    expect(main.get_by_role("status")).to_have_text("Connected")
+    press("Disconnect simulated hardware")
+    expect(main.get_by_role("status")).to_have_text("Disconnected")
+    touch_page(page, "Spotify")
+    expect(main.get_by_text("Hardware: unavailable", exact=True)).to_be_visible()
+    main.get_by_role("button", name="Next", exact=True).tap()
+    expect(main.get_by_role("heading", name="Paper Antenna", exact=True)).to_be_visible()
+    press("Reconnect simulated hardware")
+    expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
+    touch_page(page, "Device Settings")
+    expect(main.get_by_role("status")).to_have_text("Connected")
+    press("Button 1")
+    expect_active(page, "Home")
+
+
+def task_row(tasks, title):
+    return tasks.get_by_role("listitem").filter(has_text=title)
+
+
+def verify_task_rows(tasks):
+    expect(tasks.get_by_role("listitem")).to_have_count(2)
+    expect(task_row(tasks, OPEN_TASK).get_by_role("button", name=f"Complete {OPEN_TASK}")).to_be_visible()
+    expect(task_row(tasks, COMPLETED_TASK).get_by_text("Completed", exact=True)).to_be_visible()
+
+
+def create_tasks(page):
+    tasks = page.get_by_role("region", name="Tasks", exact=True)
+    expect(tasks.get_by_text("No tasks yet.", exact=True)).to_be_visible()
+    expect_controls_fit(page, tasks)
+    title_input = tasks.get_by_label("Task title")
+    for title in (OPEN_TASK, COMPLETED_TASK):
+        title_input.fill(title)
+        tasks.get_by_role("button", name="Add task", exact=True).tap()
+        expect(tasks.get_by_text(title, exact=True)).to_be_visible()
+
+    task_row(tasks, COMPLETED_TASK).get_by_role("button", name=f"Complete {COMPLETED_TASK}").tap()
+    verify_task_rows(tasks)
+    expect_controls_fit(page, tasks)
+
+
+def verify_persisted_tasks(page, url):
+    page.goto(url, timeout=15_000)
+    expect_active(page, "Home")
+    expect(page.get_by_text("Backend: healthy", exact=True)).to_be_visible()
+    expect(page.get_by_text("1 open task · 1 completed", exact=True)).to_be_visible()
+    touch_page(page, "Productivity")
+    tasks = page.get_by_role("region", name="Tasks", exact=True)
+    verify_task_rows(tasks)
+    expect_controls_fit(page, tasks)

@@ -1,4 +1,4 @@
-"""Orchestrate the standalone Development browser smoke test."""
+"""Run browser workflows against isolated Development and Production hosts."""
 
 import os
 import re
@@ -10,7 +10,10 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import sync_playwright
+
+from dashboard_scenarios import VIEWPORT, create_tasks, verify_controls, verify_persisted_tasks
+from test_simulator_refinements import verify_development, verify_production
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,68 +67,101 @@ def run_server(name, command, cwd, env, log_path, ready_pattern):
             stop_server(process)
 
 
-def verify_navigation(browser, url):
-    with browser.new_context(viewport={"width": 1024, "height": 600}) as context:
-        page = context.new_page()
-        page.goto(url, timeout=15_000)
-        main = page.get_by_role("main")
-        navigation = page.get_by_role("navigation", name="Dashboard", exact=True)
+@contextmanager
+def dashboard_server(env, test_data, stage, production_assets=None):
+    production = production_assets is not None
+    environment = "Production" if production else "Development"
+    backend = [
+        "dotnet", "run", "--project", "backend/SmartDeskDashboard.Api.csproj",
+        *(["--no-launch-profile"] if production else ["--launch-profile", "Development"]),
+        "--", "--environment", environment, "--urls", "http://127.0.0.1:0",
+        "--Tasks:DataDirectory", str(test_data / ("production-tasks" if production else "tasks")),
+        "--Hardware:Provider", "Simulated",
+        "--Logging:LogLevel:Microsoft.Hosting.Lifetime", "Information",
+    ]
+    backend_env = {
+        **env,
+        "ASPNETCORE_ENVIRONMENT": environment,
+        "DOTNET_ENVIRONMENT": environment,
+        "DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE": "false",
+    }
+    with run_server(f"{stage} backend", backend, ROOT, backend_env, test_data / f"{stage}-backend.log",
+                    rf"Now listening on: {LOOPBACK_URL}") as backend_url:
+        port = str(frontend_port())
+        frontend_env = {**env, "BACKEND_URL": backend_url}
+        if production:
+            # Serve the built assets with the same-origin HTTP and WebSocket API proxy.
+            frontend = ["node", "--input-type=module", "-e", """
+                import { preview } from 'vite';
+                const server = await preview({
+                  build: { outDir: process.argv[1] },
+                  preview: {
+                    host: '127.0.0.1',
+                    port: Number(process.argv[2]),
+                    strictPort: true,
+                    proxy: { '/api': { target: process.env.BACKEND_URL, ws: true } },
+                  },
+                });
+                server.printUrls();
+            """, str(production_assets), port]
+        else:
+            frontend = [
+                "node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
+                "--port", port, "--strictPort", "--clearScreen", "false",
+            ]
+            frontend_env["NODE_ENV"] = "development"
+        with run_server(f"{stage} frontend", frontend, FRONTEND, frontend_env,
+                        test_data / f"{stage}-frontend.log", rf"Local:\s+{LOOPBACK_URL}") as url:
+            yield url
 
-        expect(main.get_by_role("heading", name="Smart Desk Dashboard", exact=True)).to_be_visible()
-        expect(main.get_by_text("Backend: healthy", exact=True)).to_be_visible()
-        expect(navigation.get_by_role("button", name="Home", exact=True)).to_have_attribute("aria-current", "page")
-        assert page.locator(".dashboard--preview").evaluate(
-            "(element) => [element.clientWidth, element.clientHeight]"
-        ) == [1024, 600]
-        expect(page.get_by_role("region", name="Hardware simulator", exact=True)).to_be_visible()
 
-        modules = main.get_by_role("navigation", name="Modules", exact=True)
-        modules.get_by_role("button", name="Spotify", exact=True).click(timeout=10_000)
-        expect(main.get_by_role("heading", name="Spotify", exact=True)).to_be_visible()
-        expect(navigation.get_by_role("button", name="Spotify", exact=True)).to_have_attribute("aria-current", "page")
+@contextmanager
+def launch_browser():
+    with sync_playwright() as playwright:
+        chromium = playwright.chromium
+        options = {"chromium_sandbox": True, "timeout": 20_000}
+        if os.environ.get("E2E_CHROME_PATH"):
+            options["executable_path"] = os.environ["E2E_CHROME_PATH"]
+        elif not Path(chromium.executable_path).is_file():
+            options["channel"] = "chrome"
+
+        browser = chromium.launch(**options)
+        try:
+            yield browser
+        finally:
+            browser.close()
 
 
 def main():
     env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"}
     with tempfile.TemporaryDirectory(prefix="smart-desk-e2e-") as directory:
         test_data = Path(directory)
-        backend = [
-            "dotnet", "run", "--project", "backend/SmartDeskDashboard.Api.csproj",
-            "--launch-profile", "Development", "--",
-            "--urls", "http://127.0.0.1:0",
-            "--Tasks:DataDirectory", str(test_data / "tasks"),
-            "--Hardware:Provider", "Simulated",
-            "--Logging:LogLevel:Microsoft.Hosting.Lifetime", "Information",
-        ]
-        backend_env = {
-            **env,
-            "DOTNET_ENVIRONMENT": "Development",
-            "DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE": "false",
-        }
-        with run_server("Backend", backend, ROOT, backend_env, test_data / "backend.log",
-                        rf"Now listening on: {LOOPBACK_URL}") as backend_url:
-            frontend = [
-                "node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
-                "--port", str(frontend_port()), "--strictPort", "--clearScreen", "false",
-            ]
-            frontend_env = {**env, "BACKEND_URL": backend_url, "NODE_ENV": "development"}
-            with run_server("Frontend", frontend, FRONTEND, frontend_env, test_data / "frontend.log",
-                            rf"Local:\s+{LOOPBACK_URL}") as frontend_url:
-                with sync_playwright() as playwright:
-                    chromium = playwright.chromium
-                    launch_options = {"chromium_sandbox": True, "timeout": 20_000}
-                    if os.environ.get("E2E_CHROME_PATH"):
-                        launch_options["executable_path"] = os.environ["E2E_CHROME_PATH"]
-                    elif not Path(chromium.executable_path).is_file():
-                        launch_options["channel"] = "chrome"
+        with dashboard_server(env, test_data, "development") as url, launch_browser() as browser:
+            with browser.new_context(viewport=VIEWPORT, has_touch=True) as context:
+                page = context.new_page()
+                verify_controls(page, url)
+                print("PASS: Touch, contextual simulated controls, and hardware recovery", flush=True)
+                verify_development(page, url)
+                print("PASS: Focus completion and independent RGB output", flush=True)
+                create_tasks(page)
+                print("PASS: Task creation, completion, and control layout", flush=True)
 
-                    browser = chromium.launch(**launch_options)
-                    try:
-                        verify_navigation(browser, frontend_url)
-                    finally:
-                        browser.close()
+        with dashboard_server(env, test_data, "restart") as url, launch_browser() as browser:
+            with browser.new_context(viewport=VIEWPORT, has_touch=True) as context:
+                verify_persisted_tasks(context.new_page(), url)
+                print("PASS: Task state and Home summary after backend restart", flush=True)
 
-    print("PASS: Home opens at 1024 × 600 and pointer input opens Spotify.", flush=True)
+        production_assets = test_data / "production-dist"
+        production_env = {**env, "NODE_ENV": "production"}
+        subprocess.run(["npm", "run", "build", "--", "--outDir", str(production_assets)],
+                       cwd=FRONTEND, env=production_env, check=True)
+        with dashboard_server(production_env, test_data, "production", production_assets) as url, \
+                launch_browser() as browser:
+            with browser.new_context(viewport=VIEWPORT) as context:
+                verify_production(context.new_page(), url)
+                print("PASS: Production excludes simulator and developer diagnostics", flush=True)
+
+    print("PASS: Simulated dashboard browser suite at 1024 × 600", flush=True)
 
 
 def terminate(signum, _frame):

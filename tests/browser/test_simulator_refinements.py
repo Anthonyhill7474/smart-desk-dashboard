@@ -54,14 +54,27 @@ def verify_development(page, url):
     page.get_by_label("Duration (seconds)").fill("1")
     timer_action("Set duration")
     timer_action("Start")
+    timer = page.get_by_role("region", name="Focus timer")
+    expect(timer.get_by_role("status")).to_have_text("Focus session complete")
     output(3, "rgb(0, 255, 64)")
 
     colors = [("#123456", "rgb(18, 52, 86)"), ("#fa7234", "rgb(250, 114, 52)"), ("#008aef", "rgb(0, 138, 239)")]
     for index, (hex_color, display) in enumerate(colors, 1):
         rgb.get_by_label(f"LED {index} colour").fill(hex_color)
         button(f"Set LED {index}").click()
+
+    for index, (_, display) in enumerate(colors, 1):
         output(index, display)
         expect(leds.nth(index - 1)).to_contain_text("Override")
+
+    snapshot = page.request.get(f"{url}/api/simulator/leds")
+    assert snapshot.ok
+    assert snapshot.json() == [
+        {"led": index, "color": {
+            "red": int(color[1:3], 16), "green": int(color[3:5], 16), "blue": int(color[5:7], 16),
+        }}
+        for index, (color, _) in enumerate(colors, 1)
+    ]
 
     button("Turn LED 2 off").click()
     output(1, colors[0][1])
@@ -89,14 +102,28 @@ def verify_development(page, url):
 def verify_production(page, url):
     page.goto(url)
     expect(page.get_by_role("heading", name="Smart Desk Dashboard", exact=True)).to_be_visible()
+    expect(page.get_by_text("Backend: healthy", exact=True)).to_be_visible()
+    expect(page.get_by_text("Hardware: unavailable", exact=True)).to_be_visible()
     expect(page.get_by_role("region", name="Hardware simulator")).to_have_count(0)
-    assert page.request.get(f"{url}/api/health").status == 200
-    path = f"{url}/api/simulator/leds"
-    assert page.request.get(path).status == 404
-    assert page.request.put(f"{path}/1", data={"red": 1, "green": 2, "blue": 3}).status == 404
-    assert page.request.put(f"{path}/all-off").status == 404
-    assert page.request.delete(f"{path}/overrides").status == 404
-    assert page.request.post(f"{path}/updates/negotiate?negotiateVersion=1").status == 404
+    expect(page.locator(".dashboard--preview")).to_have_count(0)
+
+    requests = [
+        ("GET", "/simulator/buttons", None),
+        ("POST", "/simulator/buttons", {"button": 1, "edge": "Pressed"}),
+        ("POST", "/simulator/encoder", {"action": "Click"}),
+        ("PUT", "/simulator/availability", {"isAvailable": True}),
+        ("GET", "/simulator/leds", None),
+        ("PUT", "/simulator/leds/1", {"red": 1, "green": 2, "blue": 3}),
+        ("PUT", "/simulator/leds/all-off", None),
+        ("DELETE", "/simulator/leds/overrides", None),
+        ("POST", "/simulator/leds/updates/negotiate?negotiateVersion=1", None),
+        ("GET", "/diagnostics/control-mappings", None),
+        ("POST", "/diagnostics/hardware-events/negotiate?negotiateVersion=1", None),
+    ]
+    for method, path, data in requests:
+        response = page.request.fetch(f"{url}/api{path}", method=method, data=data)
+        assert response.status == 404, f"{method} {path} returned {response.status}"
+        assert response.headers["content-type"].startswith("application/problem+json")
 
 
 def main():

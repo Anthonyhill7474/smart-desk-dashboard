@@ -880,3 +880,25 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Result: FAILED
 - Reason: Command '['npm', 'run', 'test:e2e']' returned non-zero exit status 1.
 - Feature returned to pending.
+
+### 2026-12-29 — F033, Verify the simulated dashboard end to end
+
+- Confirmed F026, F027, F029, F030, F031, F032, and all transitive dependencies are marked complete in the feature list. Extended the existing browser command and reused the RGB regression checks. The command uses the repository-local Python environment, temporary loopback hosts, and isolated storage. The restarted Development backend uses the initial run's task directory and a new browser context. Production uses separate storage, a temporary Vite build, and an explicit simulated-provider setting to test that Production ignores that setting.
+- Changed `tests/browser/dashboard_scenarios.py`, `tests/browser/run_smoke.py`, `tests/browser/test_simulator_refinements.py`, `frontend/package.json`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`. Application code, dependencies and the independent harness needed no changes.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` passed all 39 tests and subtests. Also from `frontend/`, `asset_dir=$(mktemp -d /tmp/smart-desk-f033-assets.XXXXXX) && NODE_ENV=production npm run build -- --outDir "$asset_dir" && test -s "$asset_dir/index.html" && ! rg -q 'Hardware simulator|dashboard--preview' "$asset_dir/assets" -g '*.js'` passed. The production bundle excluded the simulator and preview markers.
+- `.venv/bin/python -m py_compile tests/browser/run_smoke.py tests/browser/dashboard_scenarios.py tests/browser/test_simulator_refinements.py` and `git diff --check` passed. An inline `PYTHONPATH=tests/browser .venv/bin/python -` probe verified the three stages' configuration, Development storage reuse, Production storage isolation, proxy targets and reverse cleanup order. A real subprocess probe in the same invocation verified reaping after both success and an injected failure.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests and reported NU1900 for the unreachable NuGet advisory feed. VSTest aborted before executing tests because the sandbox denied its loopback bind. From `frontend/`, `npm run test:e2e` loaded the Development launch profile and reached Kestrel. Kestrel's loopback bind was denied before Vite or Chromium started.
+- Criterion 1 is implemented with Playwright touch and simulator assertions for global navigation, all five buttons, both encoder directions and the encoder click in Spotify and Productivity. Criterion 2 is implemented with assertions for timer completion, the three separate backend-applied RGB values and their rendered swatches, and touch actions during disconnect and after recovery. Live runs for both criteria remain pending.
+- Criterion 3 is implemented with browser assertions for open and completed task persistence after a backend restart, the Home summary, key controls' geometry at 1024 × 600, and Production gating of simulator UI, injection and diagnostic routes. Production bundle inspection passed and live checks remain pending. For criterion 4, both builds and the frontend tests passed. Backend and browser suite results remain pending due to the sandbox's loopback restriction.
+- Status is **ready** for independent verification. Run the harness with loopback access and the documented browser runtime. Physical hardware verification was outside this feature and no physical results were recorded.
+
+### Independent verification: F033
+- Result: FAILED
+- Reason: Command '['npm', 'run', 'test:e2e']' returned non-zero exit status 1.
+- Feature returned to pending.
+
+### 2026-12-29 — RGB browser assertion repair
+
+- Updated `tests/browser/test_simulator_refinements.py` to compare the HTTP response directly with the expected ordered array of all three LED IDs and RGB colours. A live GET confirmed the array shape. The `leds` field belongs to the SignalR update payload.
+- `npm run test:e2e` passed with bundled Chromium, including the frontend production build. The installed Chrome override timed out at launch. `npm test` passed 39 tests and subtests. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test ../tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --filter FullyQualifiedName~SimulatorLedTests` built the backend and passed all five tests with NU1900 for the unreachable NuGet advisory feed. Python compilation and `git diff --check` passed.
+- Verification used simulated hardware. Feature statuses were left as recorded.

@@ -145,7 +145,7 @@
       "Provider startup and shutdown set availability, and cancellation or disposal terminates event reading cleanly.",
       "The default Production host can start and report unavailable hardware without opening GPIO or I2C."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F012",

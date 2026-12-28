@@ -68,6 +68,20 @@ Each LED command addresses one logical LED (1–3) and carries red, green,
 and blue values from 0 to 255. `RgbColor.Off` sets all three channels to
 zero. The backend contract tests use an in-memory fake provider.
 
+### Hardware provider configuration
+
+The backend's Development launch profile sets `Hardware__Provider=Simulated`.
+When running without a launch profile, set `Hardware__Provider=Simulated`
+and select the Development environment to enable the same provider. The
+backend selects the provider at startup from its configuration.
+
+Production, and Development with a missing or unrecognised setting, use
+an unavailable provider. The dashboard can start without GPIO or I2C, and
+`GET /api/health` continues to report backend liveness. The simulator
+publishes input and availability events in order. If its queue fills,
+it rejects new input until the consumer catches up. Simulation input is
+currently exercised in process by the backend tests.
+
 ## Repository Structure
 
     smart-desk-dashboard/
@@ -304,7 +318,7 @@ curl -i http://127.0.0.1:5080/api/health
 
 `GET /api/health` returns HTTP 200 with `Content-Type: application/json` and
 body `{"status":"healthy"}`. It reports backend liveness in both Development
-and Production and requires no hardware provider or external account.
+and Production and works with unavailable hardware and without an external account.
 Press Ctrl+C to stop the host.
 
 ### API errors

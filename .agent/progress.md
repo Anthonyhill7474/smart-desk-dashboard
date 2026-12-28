@@ -271,3 +271,27 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F011, Register the simulated hardware provider
+
+- Confirmed F010 and its transitive dependencies F002 and F001 are complete. Registered one provider instance per backend host. The Development launch profile sets `Hardware__Provider=Simulated`. Production and unrecognised or unset Development selections resolve an unavailable provider. The host initialises and disposes the selected instance. Simulation keeps LED writes in memory and rejects new input when its bounded event queue fills. A reserved slot lets shutdown report disconnection after queued input.
+- Changed `backend/Program.cs`, `backend/Properties/launchSettings.json`, `backend/Hardware/HardwareProviderLifecycle.cs`, `backend/Hardware/SimulatedHardwareProvider.cs`, `backend/Hardware/UnavailableHardwareProvider.cs`, `tests/SmartDeskDashboard.Api.Tests/HardwareProviderHostTests.cs`, `tests/SmartDeskDashboard.Api.Tests/SimulatedHardwareProviderTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects with a NU1900 warning for unavailable NuGet advisory data. VSTest aborted before running tests because its loopback communication socket could not bind. `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` confirmed the bind restriction. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the profile and reached Kestrel, which failed to bind with permission denied. HTTP smoke verification awaits the harness.
+- From `frontend/`, `npm run build` and `npm test` passed. All 13 frontend tests passed. `git diff --check` passed.
+- A temporary runner called the three F011 simulator unit methods and the three F011 host configuration cases directly. Invocations with normal configuration reload stalled when building the host and were interrupted. All six cases passed with the following command, which disables configuration file watching for the probe:
+
+  ```sh
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$check_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$check_dir/SmartDeskDashboard.Api.Tests.deps.json" "$check_dir/F011Trace.dll"
+  ```
+
+  Here `check_dir` was the temporary copy of the test output. The executable was compiled with the SDK compiler using `dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -reference:"$runtime_dir/System.Private.CoreLib.dll" -reference:"$runtime_dir/System.Runtime.dll" -reference:"$runtime_dir/System.Console.dll" -reference:"$check_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$check_dir/F011Trace.dll" "$check_dir/F011Trace.cs"`. The first runner used the corresponding `F011Check` filenames without per-case output. `runtime_dir` was the installed .NET 10 runtime directory.
+- Criterion 1 has compiled Development host coverage for DI and ordered button and encoder events. Direct tests verified FIFO delivery across disposal and queue saturation. Criterion 2 passed direct checks for initialisation, availability, cancellation and disposal. Host-driven start and stop assertions await the harness. For criterion 3, the Production selection check passed directly, and the default Production startup and unavailable snapshot test compiled. Full host startup awaits the harness. No physical hardware or browser verification was required for F011.
+- Status is **ready**. There are no known implementation blockers. The harness should run backend startup, the health smoke check and the full VSTest suite with loopback access.
+
+### Independent verification: F011
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp5fvmmy1z`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

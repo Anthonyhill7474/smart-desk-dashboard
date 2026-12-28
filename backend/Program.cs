@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Routing;
+using SmartDeskDashboard.Api.Hardware;
 
 await Program.BuildApplication(args).RunAsync();
 
@@ -14,6 +15,12 @@ internal partial class Program
         });
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddSingleton<DashboardNavigation>();
+        var useSimulator = builder.Environment.IsDevelopment() &&
+            string.Equals(builder.Configuration["Hardware:Provider"], "Simulated", StringComparison.OrdinalIgnoreCase);
+        builder.Services.AddSingleton<IHardwareProvider>(_ => useSimulator
+            ? new SimulatedHardwareProvider()
+            : new UnavailableHardwareProvider());
+        builder.Services.AddHostedService<HardwareProviderLifecycle>();
 
         var app = builder.Build();
         app.UseExceptionHandler(new ExceptionHandlerOptions

@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+
+# Node.js
+node_modules/
+dist/
+coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# IDE
+.vscode/
+.idea/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Agent runtime logs
+.agent/logs/
+
+# Temporary files
+*.log
+tmp/

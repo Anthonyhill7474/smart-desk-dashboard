@@ -9,7 +9,7 @@
       "The host starts on a loopback address with no hardware or external service credentials.",
       "The README records the SDK prerequisite and a working command to start the backend."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F002",

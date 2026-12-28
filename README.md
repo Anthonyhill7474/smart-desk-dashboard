@@ -184,9 +184,20 @@ The agent does not automatically commit or push changes.
 
 ## Running the Application
 
-Application startup, dependency installation and test
-commands will be documented here once the frontend
-and backend have been scaffolded.
+### Backend
+
+Install the .NET 10 SDK and run these commands from the repository root:
+
+```sh
+dotnet build backend/SmartDeskDashboard.Api.csproj
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development
+```
+
+The development profile listens on `http://127.0.0.1:5080`. Startup is
+confirmed when the terminal prints `Now listening on: http://127.0.0.1:5080`.
+The initial host has no routes, so an HTTP request to `/` returns `404`.
+Press Ctrl+C to stop the host. No connected hardware or external service
+credentials are required.
 
 ## Documentation
 
@@ -212,7 +223,7 @@ The initializer will also generate:
 
 ## Project Status
 
-Early development. Hardware procurement completed;
-application implementation and physical assembly pending.
+Early development. The initial backend host is available for local development.
+Hardware procurement is complete and physical assembly is pending.
 
 This is a personal engineering and learning project.

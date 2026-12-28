@@ -81,3 +81,13 @@ The pending owner review is the gate for the first autonomous coding run. No add
 - Application builds, tests and physical verification await implementation. The open item is owner review of the plan and the first-run checkpoint.
 
 For each later coding session, record its date, feature ID, files changed, exact verification commands and outcomes, and unresolved issues. Update the feature status after its acceptance criteria pass.
+
+### 2026-12-28 — F001, Initialise backend application
+
+- Added a minimal ASP.NET Core host targeting `net10.0`, with no package references, routes, hardware integrations, or external services. Chose `127.0.0.1:5080` for the HTTP Development launch profile. F001 has no feature dependencies.
+- Files changed are `backend/SmartDeskDashboard.Api.csproj`, `backend/Program.cs`, `backend/Properties/launchSettings.json`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- `dotnet --info` confirmed SDK 10.0.402 on macOS ARM64. `dotnet build backend/SmartDeskDashboard.Api.csproj` succeeded with zero warnings and zero errors.
+- `dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development` and `dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development` both loaded the launch profile but produced no startup confirmation before being stopped with Ctrl+C. `lsof -nP -iTCP:5080 -sTCP:LISTEN` found no listener, and `curl --noproxy '*' --silent --show-error --max-time 5 --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:5080/` exited 7 because it could not connect.
+- `python3 -c 'import socket; s = socket.socket(); print("Socket created", flush=True); s.bind(("127.0.0.1", 0)); print("Loopback bound", flush=True); s.listen()'` created a socket and failed at the loopback bind with `PermissionError: [Errno 1] Operation not permitted`.
+- Acceptance criterion 1 passed. Criterion 2 remains unverified because this session cannot bind a loopback socket. For criterion 3, the README records the SDK prerequisite, launch command and expected output, and successful startup with that command remains unverified. No backend test suite or frontend project exists at this stage. No physical verification was required.
+- Status is **blocked**. Continue in a local environment that permits loopback binds. Run the README startup command and confirm the listening address, then repeat the HTTP check and confirm `404` before marking F001 complete.

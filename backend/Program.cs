@@ -29,6 +29,7 @@ internal partial class Program
                 ? MockPlayback.CreateDefault(TimeProvider.System)
                 : new UnavailablePlaybackProvider());
         builder.Services.AddSingleton<Playback>();
+        builder.Services.AddSingleton<SpotifyIntegrationStatus>();
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
         var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");
@@ -80,6 +81,11 @@ internal partial class Program
         {
             context.Response.Headers.CacheControl = "no-store";
             return new DeviceSettingsSnapshot(useSimulator ? "simulated" : "unavailable", hardware.IsAvailable);
+        });
+        app.MapGet("/api/settings/integrations", (SpotifyIntegrationStatus spotify, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return spotify.GetSnapshot();
         });
         app.MapGet("/api/navigation", (DashboardNavigation navigation, HttpContext context) =>
         {

@@ -1251,3 +1251,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: `npm run build`
 - Passed: `npm test`
 - Passed: `npm run test:e2e`
+
+### 2026-12-29 — F041 Expose non-sensitive integration status
+
+- Status is **ready** for independent verification. F030 and all 21 direct and transitive prerequisites are complete.
+- Device Settings now loads a separate, uncached, read-only Spotify connection status from `GET /api/settings/integrations`. It reads the status on entry and offers a manual refresh. The response allows only the `spotify` field and six fixed state values. Spotify is the only integration shown at this stage. `Spotify__Enabled=true` or `--Spotify:Enabled true` opts into the status source and reports Configured until a source is registered. Missing or disabled configuration reports Disconnected. The status source reads local state, independently of mock playback. A source exception produces Error and logs a fixed warning.
+- Files changed: `backend/Program.cs`, `backend/SpotifyIntegrationStatus.cs`, `frontend/src/api.ts`, `frontend/src/DeviceSettingsPage.tsx`, `frontend/src/IntegrationStatusPanel.tsx`, `tests/SmartDeskDashboard.Api.Tests/IntegrationStatusApiTests.cs`, `frontend/tests/components.test.mjs`, `tests/browser/dashboard_scenarios.py`, `README.md`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From the root, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the test project, then VSTest aborted before executing tests because its loopback bind returned `SocketException (13): Permission denied`. The test command also reported NU1900 for the unreachable NuGet advisory endpoint.
+- From `frontend/`, the final `npm run build` passed with two existing SignalR package annotation warnings and `npm test` passed all 44 tests and subtests. The initial component run found three selector or expectation mismatches after introducing the second status region. Updated the tests to recognize the two regions while retaining the hardware assertions. `npm run test:e2e` stopped before launching Chromium because Kestrel's loopback bind returned `SocketException (13): Permission denied`.
+- From the root, `git diff --check` and `.venv/bin/python -c "import ast; from pathlib import Path; ast.parse(Path('tests/browser/dashboard_scenarios.py').read_text())"` passed. A repository-local Python check confirmed the dependency tree and that F041's status is the only feature list change.
+- Criterion 1: the frontend tests passed for all six states, request loading, unrecognized data, and a failed response. Fixtures verify that credentials, tokens, private URLs and response bodies do not appear in the panel. Backend checks for all six values and an invalid source value compiled and await execution.
+- Criterion 2: backend HTTP tests cover missing and disabled configuration and a throwing fake status source. They then check health, touch navigation, local task creation and retrieval, and simulated input dispatch. The tests compiled and await execution.
+- Criterion 3: frontend tests verified the read-only panel and independent refresh. Backend tests assert the exact JSON allowlist, no-store header, ignored query parameters and write rejection. Playwright checks the default status and refresh control at 1024 × 600 while preserving the simulated hardware disconnect and reconnect checks. Backend and browser execution await the harness.
+- Remaining verification: run `.venv/bin/python scripts/verification.py --feature F041` with loopback access. No implementation blocker was identified. Test coverage uses a fake Spotify status source and simulated hardware. Live Spotify and physical hardware verification were outside this feature.
+
+### Independent verification: F041
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpxh8yhbx1`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`
+- Passed: `npm run test:e2e`

@@ -68,6 +68,20 @@ export async function getDeviceSettings(signal: AbortSignal): Promise<DeviceSett
   return { hardwareProvider: body.hardwareProvider, isHardwareAvailable: body.isHardwareAvailable };
 }
 
+const spotifyConnectionStates = ['disconnected', 'configured', 'loading', 'available', 'stale', 'error'] as const;
+type SpotifyConnectionState = typeof spotifyConnectionStates[number];
+export type IntegrationStatusSnapshot = { spotify: SpotifyConnectionState };
+
+export async function getIntegrationStatus(signal: AbortSignal): Promise<IntegrationStatusSnapshot> {
+  const body = await getJson('/api/settings/integrations', 'Integration status', { signal });
+  const spotify = typeof body === 'object' && body !== null && 'spotify' in body
+    ? spotifyConnectionStates.find(state => state === body.spotify) : undefined;
+  if (spotify === undefined) {
+    throw new ApiError('invalid-response', 'The backend returned an invalid integration status response.');
+  }
+  return { spotify };
+}
+
 function isDashboardPage(page: unknown): page is DashboardPage {
   return typeof page === 'object' && page !== null
     && 'id' in page && typeof page.id === 'string'

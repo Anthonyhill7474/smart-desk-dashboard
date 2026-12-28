@@ -12,7 +12,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 | Home | Composes the clock, backend and hardware status, navigation shortcuts, and playback and task summaries from the existing APIs. |
 | Spotify | The playback API and page controls use the same injected `IPlaybackProvider`. The default `MockPlayback` fixtures need no account. |
 | Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
-| Device Settings | Displays a read-only provider and availability snapshot with the browser timezone. |
+| Device Settings | Displays read-only hardware and integration status with the browser timezone. |
 | Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
 
 Touch invokes REST actions. Simulated input enters through
@@ -62,8 +62,8 @@ recent configured number of diagnostic events.
 ## Trusted configuration and environment gates
 
 Provider and storage choices are startup configuration controlled by the
-operator. Browser requests to Device Settings can only read the provider and
-availability summary. Use the Development launch profile on loopback for
+operator. Browser requests to Device Settings can only read the hardware and
+integration summaries. Use the Development launch profile on loopback for
 simulator work.
 
 | Setting or gate | Behavior |
@@ -72,6 +72,7 @@ simulator work.
 | `Hardware__Provider=Simulated` | Selects simulated hardware only in Development. Any other selection, a missing value, or Production uses the unavailable fallback. |
 | `Hardware__EventHistoryCapacity` | Sets the Development history limit, default 100. Zero disables retention. |
 | `Playback__Provider` or `--Playback:Provider` | Omit or select `Mock` for local playback in both environments. `Unavailable` and unrecognized values select the fallback that returns HTTP 503 for playback operations. |
+| `Spotify__Enabled=true` or `--Spotify:Enabled true` | Enables Spotify connection status in Device Settings. With no status source, it reports configured. The default reports disconnected. |
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
@@ -91,10 +92,17 @@ be supplied.
 | REST surface | Contract |
 | --- | --- |
 | `GET /api/health`, `GET /api/settings` | Health reports host liveness. Settings separately reports `hardwareProvider` and `isHardwareAvailable`. |
+| `GET /api/settings/integrations` | Returns an uncached snapshot with one allowlisted `spotify` state in Development and Production. |
 | `GET /api/navigation`, `PUT /api/navigation` | List pages and select a page by `pageId`. Returns the selected page and ordered page list. |
 | `GET /api/dashboard/state` | Reads the current dashboard snapshot, with the same shape as the dashboard hub. |
 | `/api/playback`, `/api/focus-timer`, `/api/tasks` | Read and change the module state. Request bodies and response fields are documented in the [README](../README.md#mock-playback-api). |
 | `/api/simulator/*`, `/api/diagnostics/control-mappings` | Inject logical inputs, set availability, inspect or override RGB, and read effective mappings with the gates above. See the [simulator API](../README.md#hardware-simulator-controls) and [RGB API](../README.md#rgb-output). |
+
+Spotify status reads a local snapshot through the service-specific
+`ISpotifyStatusSource` when one is registered. The settings path performs no
+provider I/O and serializes only the allowlisted state. A failed source read
+logs a fixed warning and returns `error`. The browser fetches integration and
+hardware settings independently.
 
 SignalR publishes JSON messages over same-origin WebSockets. The official
 JavaScript client manages the handshake, framing, keepalive and inactivity

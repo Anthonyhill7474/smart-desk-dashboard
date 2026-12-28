@@ -616,7 +616,7 @@
       "Missing configuration or a failed fake integration does not prevent health, navigation, tasks or the simulator from functioning.",
       "Device Settings displays status using an explicit response allowlist and remains read-only for provider credentials."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F042",

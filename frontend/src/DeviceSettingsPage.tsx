@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getDeviceSettings, type DeviceSettingsSnapshot } from './api';
 import { ErrorState, LoadingState } from './DashboardStates';
+import { IntegrationStatusPanel } from './IntegrationStatusPanel';
 
 type DeviceSettingsPageProps = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -35,9 +36,9 @@ export function DeviceSettingsPage({ connection, isHardwareAvailable }: DeviceSe
       <dl className="device-settings">
         <dt>Hardware provider</dt>
         <dd>{snapshot ? (snapshot.hardwareProvider === 'simulated' ? 'Simulated' : 'Unavailable') : 'Unknown'}</dd>
-        <dt>Hardware connection</dt>
+        <dt id="hardware-connection-label">Hardware connection</dt>
         <dd>
-          <span role="status">
+          <span role="status" aria-labelledby="hardware-connection-label">
             {hardwareAvailable === undefined ? 'Unknown' : hardwareAvailable ? 'Connected' : 'Disconnected'}
           </span>
         </dd>
@@ -51,6 +52,7 @@ export function DeviceSettingsPage({ connection, isHardwareAvailable }: DeviceSe
           setAttempt(current => current + 1);
         }} />
       )}
+      <IntegrationStatusPanel />
     </section>
   );
 }

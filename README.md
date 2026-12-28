@@ -688,6 +688,27 @@ With the simulator running, use **Disconnect simulated hardware** and
 **Reconnect simulated hardware** while the page is open. The connection
 state updates live and the provider remains **Simulated**.
 
+The **Integrations** panel shows Spotify connection status separately from
+hardware and local mock playback. It reads status when Device Settings opens
+and when you tap **Refresh integration status**.
+
+`GET /api/settings/integrations` is read-only and returns only `spotify`
+with one of these values, using `Cache-Control: no-store`.
+
+| Value | Meaning |
+| --- | --- |
+| `disconnected` | The integration is disabled or has no active connection. |
+| `configured` | The integration is enabled and connection status has yet to be reported. |
+| `loading` | The integration is obtaining its first result. |
+| `available` | The integration reports current data. |
+| `stale` | The integration reports last-known data that is out of date. |
+| `error` | The integration or its status source reported a failure. |
+
+Spotify status defaults to **Disconnected**. For local status testing, set
+`Spotify__Enabled=true` or pass `--Spotify:Enabled true` at startup to see
+**Configured**. This switch controls the status surface only. Mock playback
+continues to use its own provider selection.
+
 ### API errors
 
 The backend uses `application/problem+json` for request binding failures,

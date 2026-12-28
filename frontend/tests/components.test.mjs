@@ -63,6 +63,8 @@ function corruptedTasksResponse() {
 }
 const settingsPath = '/api/settings';
 const initialSettings = { hardwareProvider: 'simulated', isHardwareAvailable: true };
+const integrationsPath = '/api/settings/integrations';
+const initialIntegrations = { spotify: 'disconnected' };
 const focusTimerPath = '/api/focus-timer';
 const initialTimer = { sessionId: 0, status: 'Idle', durationSeconds: 1500, remainingMs: 1_500_000 };
 
@@ -149,6 +151,7 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
@@ -208,6 +211,7 @@ test('Home shows live hardware availability and opens each module by touch while
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
@@ -330,13 +334,14 @@ test('Device Settings shows the display timezone and follows simulated hardware 
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     assert.equal(url, '/api/navigation');
     return navigationResponse('device-settings');
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   const [socket] = DashboardSocket.instances;
-  const values = () => Array.from(container.querySelectorAll('main dd'), node => node.textContent);
+  const values = () => Array.from(container.querySelectorAll('main > section > dl dd'), node => node.textContent);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   assert.deepEqual(values(), ['Simulated', 'Connected', zone]);
 
@@ -352,6 +357,7 @@ test('Device Settings shows the display timezone and follows simulated hardware 
 test('Device Settings can retry an invalid response and shows unavailable hardware', async (t) => {
   let attempts = 0;
   t.mock.method(globalThis, 'fetch', async url => {
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     assert.equal(url, settingsPath);
     return Response.json(++attempts === 1
       ? { hardwareProvider: 'unsupported', isHardwareAvailable: false }
@@ -360,9 +366,57 @@ test('Device Settings can retry an invalid response and shows unavailable hardwa
   const { DeviceSettingsPage } = await vite.ssrLoadModule('/src/DeviceSettingsPage.tsx');
   const container = await render(t, () => createElement(DeviceSettingsPage, { connection: 'connecting' }));
   assert.match(container.textContent, /Device settings unavailable/);
-  await act(() => container.querySelector('button').click());
-  const values = Array.from(container.querySelectorAll('dd'), node => node.textContent);
+  await act(() => Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Retry').click());
+  const values = Array.from(container.querySelectorAll('section[aria-labelledby="device-settings-heading"] > dl dd'),
+    node => node.textContent);
   assert.deepEqual(values, ['Unavailable', 'Disconnected', Intl.DateTimeFormat().resolvedOptions().timeZone]);
+});
+
+test('Device Settings presents only allowlisted integration states and can refresh independently', async (t) => {
+  const privateFields = {
+    clientSecret: 'test-only-secret', token: 'test-only-token',
+    url: 'https://private.example.test/test-path', responseBody: 'test-only-body',
+  };
+  let respond;
+  const fetchStatus = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === settingsPath) return Response.json(initialSettings);
+    assert.equal(url, integrationsPath);
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.body, undefined);
+    return new Promise(resolve => { respond = resolve; });
+  });
+  const { DeviceSettingsPage } = await vite.ssrLoadModule('/src/DeviceSettingsPage.tsx');
+  const container = await render(t, () => createElement(DeviceSettingsPage, { connection: 'connecting' }));
+  const panel = container.querySelector('section[aria-labelledby="integration-status-heading"]');
+  const status = () => panel.querySelector('[role="status"]').textContent;
+  const refresh = panel.querySelector('button');
+  assert.equal(status(), 'Loading…');
+  assert.equal(refresh.disabled, true);
+  assert.match(container.textContent, /Simulated/);
+  assert.match(panel.textContent, /Spotify/);
+
+  const states = [
+    ['configured', 'Configured'], ['disconnected', 'Disconnected'], ['loading', 'Loading…'],
+    ['available', 'Available'], ['stale', 'Stale'], ['error', 'Error'],
+  ];
+  for (const [state, label] of states) {
+    await act(() => respond(Response.json({ spotify: state, ...privateFields })));
+    assert.equal(status(), label);
+    assert.equal(refresh.disabled, false);
+    for (const value of Object.values(privateFields)) assert.ok(!container.textContent.includes(value));
+    await act(() => refresh.click());
+    assert.equal(status(), 'Loading…');
+  }
+
+  await act(() => respond(Response.json({ spotify: privateFields.url, ...privateFields })));
+  assert.equal(status(), 'Status unavailable');
+  assert.ok(!container.textContent.includes(privateFields.url));
+  await act(() => refresh.click());
+  await act(() => respond(Response.json(privateFields, { status: 500 })));
+  assert.equal(status(), 'Status unavailable');
+  for (const value of Object.values(privateFields)) assert.ok(!container.textContent.includes(value));
+  assert.equal(fetchStatus.mock.calls.filter(call => call.arguments[0] === settingsPath).length, 1);
+  assert.equal(panel.querySelectorAll('input').length, 0);
 });
 
 test('Spotify renders playback and updates it through the touch controls', async (t) => {
@@ -555,6 +609,7 @@ test('Productivity reloads elapsed time and persistent completion after navigati
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === '/api/navigation') {
       return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity');
     }
@@ -742,6 +797,7 @@ test('Task storage corruption allows timer, navigation and playback actions and 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === '/api/navigation') {
       return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity');
     }
@@ -807,6 +863,7 @@ test('App follows the backend snapshot before and after a selection request', as
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
     return options.method === 'PUT' ? selection.promise : navigationResponse('device-settings');
@@ -852,6 +909,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
@@ -904,7 +962,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
   await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
   assert.equal(active(), 'Device Settings');
-  assert.deepEqual(status(), ['Connected']);
+  assert.deepEqual(status(), ['Connected', 'Disconnected']);
 
   await act(async () => { t.mock.timers.tick(15_000); });
   assert.equal(first.sent.length, firstSendCount);

@@ -90,6 +90,7 @@ export function App() {
             navigationPending={status === 'loading'}
             onSelectPage={requestNavigation}
             isHardwareAvailable={isHardwareAvailable}
+            refreshVersion={dashboard.refreshVersion}
           />
         ) : activePage?.id === 'spotify' ? <SpotifyPage refreshVersion={dashboard.refreshVersion} />
           : activePage?.id === 'productivity' ? <ProductivityPage refreshVersion={dashboard.refreshVersion} />

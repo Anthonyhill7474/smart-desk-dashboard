@@ -411,6 +411,13 @@ navigation as the sidebar. Home displays backend health and hardware availabilit
 separately. At 1024 × 600, disconnect the simulated hardware and check that the
 clock, status and all three shortcuts remain visible and the shortcuts still work.
 
+The Home shortcuts show the current mock track, artist and play state under
+**Spotify**, and open and completed local task counts under **Productivity**.
+Home reads both summaries when opened, and refreshes playback when the current
+track ends or dashboard control updates arrive. At 1024 × 600, check that both
+summaries, the clock, and device status are visible together without scrolling
+the preview. The development simulator remains below the preview.
+
 Open **Spotify** at 1024 × 600 to check the fixture artwork, track details,
 progress, device and volume. Tap **Play** and **Pause** to check that the
 position advances and then holds. **Previous** and **Next** switch fixtures,

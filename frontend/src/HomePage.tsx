@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getHealth, type DashboardPage } from './api';
-import { ErrorState, LoadingState } from './DashboardStates';
+import { getHealth, getPlayback, getTasks, type DashboardPage, type LocalTask, type PlaybackSnapshot } from './api';
+import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 
 type HealthState = 'loading' | 'healthy' | 'unavailable';
 
@@ -9,6 +9,7 @@ type HomePageProps = {
   navigationPending: boolean;
   onSelectPage: (pageId: string) => void;
   isHardwareAvailable?: boolean;
+  refreshVersion?: number;
 };
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -30,7 +31,70 @@ function HomeClock() {
   );
 }
 
-export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAvailable }: HomePageProps) {
+function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
+  const [playback, setPlayback] = useState<PlaybackSnapshot | 'unavailable'>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let trackEnd: ReturnType<typeof setTimeout> | undefined;
+
+    async function readPlayback() {
+      try {
+        const snapshot = await getPlayback(controller.signal);
+        if (controller.signal.aborted) return;
+        setPlayback(snapshot);
+        if (snapshot.isPlaying && snapshot.track && snapshot.progressMs < snapshot.track.durationMs) {
+          trackEnd = setTimeout(readPlayback, snapshot.track.durationMs - snapshot.progressMs);
+        }
+      } catch {
+        if (!controller.signal.aborted) setPlayback('unavailable');
+      }
+    }
+
+    void readPlayback();
+    return () => {
+      controller.abort();
+      clearTimeout(trackEnd);
+    };
+  }, [refreshVersion]);
+
+  if (!playback) return <LoadingState message="Loading playback…" />;
+  if (playback === 'unavailable') return <ErrorState message="Playback unavailable." />;
+  if (!playback.track) return <EmptyState message="No track is playing." />;
+
+  const { track, isPlaying } = playback;
+  return (
+    <>
+      <p className="home__track">{track.title}</p>
+      <p className="home__track">{track.artist}</p>
+      <p>{isPlaying ? 'Playing' : 'Paused'}</p>
+    </>
+  );
+}
+
+function TaskSummary() {
+  const [tasks, setTasks] = useState<LocalTask[] | 'unavailable'>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getTasks(controller.signal).then(result => {
+      if (!controller.signal.aborted) setTasks(result);
+    }, () => {
+      if (!controller.signal.aborted) setTasks('unavailable');
+    });
+    return () => controller.abort();
+  }, []);
+
+  if (!tasks) return <LoadingState message="Loading tasks…" />;
+  if (tasks === 'unavailable') return <ErrorState message="Tasks unavailable." />;
+  if (tasks.length === 0) return <EmptyState message="No tasks yet." />;
+
+  const completed = tasks.filter(task => task.isCompleted).length;
+  const open = tasks.length - completed;
+  return <p>{open} open {open === 1 ? 'task' : 'tasks'} · {completed} completed</p>;
+}
+
+export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0 }: HomePageProps) {
   const [health, setHealth] = useState<HealthState>('loading');
 
   useEffect(() => {
@@ -59,9 +123,13 @@ export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAva
       <HomeClock />
       <nav className="home__modules" aria-label="Modules">
         {pages.filter(page => page.id !== 'home').map(({ id, label }) => (
-          <button key={id} type="button" disabled={navigationPending} onClick={() => onSelectPage(id)}>
-            {label}
-          </button>
+          <div key={id} className="home__module">
+            <button type="button" disabled={navigationPending} onClick={() => onSelectPage(id)}>
+              {label}
+            </button>
+            {id === 'spotify' && <PlaybackSummary refreshVersion={refreshVersion} />}
+            {id === 'productivity' && <TaskSummary />}
+          </div>
         ))}
       </nav>
       <div className="home__status">

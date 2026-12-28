@@ -187,7 +187,7 @@ test('Home shows live hardware availability and opens each module by touch while
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   const [socket] = DashboardSocket.instances;
-  const status = () => Array.from(container.querySelectorAll('.home [role="status"]'), node => node.textContent);
+  const status = () => Array.from(container.querySelectorAll('.home__status [role="status"]'), node => node.textContent);
   const shortcuts = () => Array.from(container.querySelectorAll('main nav[aria-label="Modules"] button'));
 
   assert.deepEqual(status(), ['Backend: healthy', 'Hardware: unknown']);
@@ -211,6 +211,89 @@ test('Home shows live hardware availability and opens each module by touch while
     await act(() => socket.receive(dashboardUpdate('home', false, ++revision)));
   }
   assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings']);
+});
+
+test('Home shows the latest playback state and task counts when returning from a module', async (t) => {
+  let playback = initialPlayback;
+  let tasks = [
+    { id: '1', title: 'Read the spec', isCompleted: true },
+    { id: '2', title: 'Take notes', isCompleted: false },
+  ];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === playbackPath) return Response.json(playback);
+    if (url === tasksPath) return Response.json(tasks);
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    assert.equal(url, '/api/navigation');
+    return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const shortcuts = () => container.querySelector('nav[aria-label="Modules"]');
+  const homeButton = container.querySelector('nav[aria-label="Dashboard"] button');
+
+  assert.match(shortcuts().textContent, /Window Signal.*Copper Meridian.*Paused/);
+  assert.match(shortcuts().textContent, /1 open task · 1 completed/);
+  await act(() => shortcuts().querySelector('button').click());
+  assert.equal(container.querySelector('main h1').textContent, 'Spotify');
+
+  playback = { ...initialPlayback, track: trackWithoutArtwork, isPlaying: true };
+  tasks = tasks.map(task => ({ ...task, isCompleted: true }));
+  await act(() => homeButton.click());
+
+  assert.match(shortcuts().textContent, /Paper Antenna.*Marble Current.*Playing/);
+  assert.match(shortcuts().textContent, /0 open tasks · 2 completed/);
+});
+
+test('Home refreshes playback at the end of the current track', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let playback = { ...initialPlayback, isPlaying: true, progressMs: trackWithArtwork.durationMs - 1000 };
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === playbackPath) return Response.json(playback);
+    assert.equal(url, '/api/health');
+    return Response.json({ status: 'healthy' });
+  });
+  const { HomePage } = await vite.ssrLoadModule('/src/HomePage.tsx');
+  const container = await render(t, () => createElement(HomePage, { pages: [pages[1]] }));
+  const summary = container.querySelector('.home__module');
+  assert.match(summary.textContent, /Playing/);
+
+  playback = { ...playback, isPlaying: false, progressMs: trackWithArtwork.durationMs };
+  await act(() => t.mock.timers.tick(1000));
+  assert.match(summary.textContent, /Paused/);
+});
+
+test('Home keeps clock, status and shortcuts visible when a summary is empty or unavailable', async (t) => {
+  const { HomePage } = await vite.ssrLoadModule('/src/HomePage.tsx');
+  for (const playbackFails of [false, true]) {
+    await t.test(playbackFails ? 'playback unavailable and tasks empty' : 'playback empty and tasks unavailable', async t => {
+      t.mock.method(globalThis, 'fetch', async url => {
+        if (url === playbackPath) {
+          return playbackFails ? new Response(null, { status: 503 }) :
+            Response.json({ ...initialPlayback, track: null, device: null });
+        }
+        if (url === tasksPath) {
+          if (playbackFails) return Response.json([]);
+          throw new TypeError('Network error');
+        }
+        assert.equal(url, '/api/health');
+        return Response.json({ status: 'healthy' });
+      });
+      const selected = [];
+      const container = await render(t, () => createElement(HomePage, {
+        pages, isHardwareAvailable: false, onSelectPage: id => selected.push(id),
+      }));
+      const modules = container.querySelector('nav[aria-label="Modules"]');
+      assert.match(modules.textContent, playbackFails ? /Playback unavailable\./ : /No track is playing\./);
+      assert.match(modules.textContent, playbackFails ? /No tasks yet\./ : /Tasks unavailable\./);
+      assert.ok(container.querySelector('time[datetime]')?.textContent);
+      assert.match(container.querySelector('.home__status').textContent, /Backend: healthy.*Hardware: unavailable/);
+      const buttons = Array.from(modules.querySelectorAll('button'));
+      assert.deepEqual(buttons.map(button => button.textContent), pages.slice(1).map(page => page.label));
+      for (const button of buttons) await act(() => button.click());
+      assert.deepEqual(selected, pages.slice(1).map(page => page.id));
+    });
+  }
 });
 
 test('Device Settings shows the display timezone and follows simulated hardware availability', async (t) => {
@@ -749,14 +832,18 @@ test('App follows live dashboard updates and replaces stale state once on reconn
 test('App displays backend health from the relative API endpoint', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
-    return url === '/api/navigation' ? navigationResponse('home') : Response.json({ status: 'healthy' });
+    if (url === '/api/navigation') return navigationResponse('home');
+    if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === tasksPath) return Response.json([]);
+    assert.equal(url, '/api/health');
+    return Response.json({ status: 'healthy' });
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   assert.equal(container.querySelector('main h1')?.textContent, 'Smart Desk Dashboard');
-  assert.equal(container.querySelector('[role="status"]')?.textContent, 'Backend: healthy');
-  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url).filter(url => url !== simulatorPath),
-    ['/api/navigation', '/api/health']);
+  assert.match(container.querySelector('.home__status').textContent, /Backend: healthy/);
+  const healthRequests = fetch.mock.calls.filter(({ arguments: [url] }) => url === '/api/health');
+  assert.equal(healthRequests.length, 1);
 });
 
 test('App shows five simulator buttons outside the preview and sends ordered edges', async (t) => {

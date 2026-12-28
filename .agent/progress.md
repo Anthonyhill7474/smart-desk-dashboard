@@ -831,3 +831,27 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F031, Add Home summaries from local modules
+
+- Confirmed F021, F023, F029 and all transitive dependencies are complete. Home uses the existing playback and task APIs to show track, artist, play state, and open and completed task counts beneath the corresponding module shortcuts. Both summaries load independently when Home opens. Playback also refreshes at the end of a track and on dashboard control refreshes. The clock, backend health, hardware availability and module navigation remain available during summary failures.
+- Changed `frontend/src/App.tsx`, `frontend/src/HomePage.tsx`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`. The implementation uses existing APIs, navigation and dependencies, with no new configuration.
+- From `frontend/`, `npm run build && npm test` passed, and the final `npm test` run passed all 38 tests and subtests. From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the tests with NU1900 for unreachable NuGet advisory data. VSTest aborted before test execution because the sandbox denied its socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile, then Kestrel was denied the loopback bind. Live HTTP health could not be checked.
+- Criterion 1 passed in component tests covering playback and task counts, navigation through the module shortcuts, reloading summary values on return to Home, and refreshing playback at track end. Criterion 2 passed in component tests covering empty playback and unavailable tasks, and unavailable playback and empty tasks. In both cases the clock, backend and hardware status, and all shortcuts remained visible in the component tree and the shortcuts accepted input.
+- For criterion 3, CSS review confirmed the three shortcuts share one row at the target dimensions under default browser sizing. The summary text is limited to three playback lines and a task count, and long track or artist names truncate within their cell. A browser check remains pending. Browser discovery reported that its access host was unavailable. The local Chrome check also produced no DOM and was interrupted. The exact command was:
+
+  ```sh
+  profile_dir=$(mktemp -d /tmp/smart-desk-f031-chrome.XXXXXX)
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --disable-crash-reporter --no-first-run --no-default-browser-check --user-data-dir="$profile_dir" --dump-dom about:blank
+  ```
+
+- Status is **ready**. The harness should run VSTest and the live Development startup and HTTP health checks with loopback access. Confirm the 1024 × 600 layout using the README preview procedure in a browser-enabled environment. Automated verification used API fixtures and simulated hardware updates. No physical hardware verification was required or performed.
+
+### Independent verification: F031
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpys6x27lv`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

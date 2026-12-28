@@ -441,7 +441,7 @@
       "Tests verify meaningful empty or unavailable summary states while the clock, device status and module navigation remain visible.",
       "The summaries fit in the 1024 × 600 preview without document-level scrolling."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F032",

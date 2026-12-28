@@ -43,7 +43,30 @@ body {
   overflow: auto;
 }
 
-.dashboard button {
+#root:has(> .simulator) {
+  align-content: center;
+  gap: 1rem;
+  padding-block-end: 1rem;
+}
+
+.simulator {
+  inline-size: min(100%, 1024px);
+  padding: 1rem;
+  background: #151923;
+}
+
+.simulator h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+}
+
+.simulator__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+:is(.dashboard, .simulator) button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -73,7 +96,7 @@ body {
   border-inline-start: 3px solid #9eb9ff;
 }
 
-.dashboard :is(a, button, main):focus-visible {
+:is(.dashboard, .simulator) :is(a, button, main):focus-visible {
   outline: 2px solid #b8cbff;
   outline-offset: 3px;
 }

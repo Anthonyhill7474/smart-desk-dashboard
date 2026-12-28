@@ -79,8 +79,24 @@ Production, and Development with a missing or unrecognised setting, use
 an unavailable provider. The dashboard can start without GPIO or I2C, and
 `GET /api/health` continues to report backend liveness. The simulator
 publishes input and availability events in order. If its queue fills,
-it rejects new input until the consumer catches up. Simulation input is
-currently exercised in process by the backend tests.
+it rejects new input until the consumer catches up.
+
+### Simulated pushbuttons
+
+With the Development launch profile and Vite dev server running, open the
+dashboard to see **Hardware simulator** below the preview. Click or activate
+**Button 1** through **Button 5** with the keyboard. Each activation sends
+an ordered press and release to the simulated provider. Navigation updates
+through the existing dashboard connection.
+
+`GET /api/simulator/buttons` returns HTTP 204 when the host exposes button
+simulation. Send `POST /api/simulator/buttons` with a JSON body such as
+`{"button":3,"edge":"Pressed"}`. Button IDs are integers 1 through 5 and the
+case-sensitive edges are `Pressed` and `Released`. Each accepted edge returns
+HTTP 204. Invalid input returns HTTP 400. A provider that cannot accept input
+returns HTTP 503. Both routes return HTTP 404 unless the host runs in
+Development with the simulated provider selected. The panel requires Vite's
+development server and a successful capability check when the page loads.
 
 ### Hardware event processing
 
@@ -314,8 +330,9 @@ The development server centres a 1024 × 600 dashboard preview when the
 browser viewport is large enough. At exactly 1024 × 600, the dashboard fills
 the viewport. Production builds use the full viewport. To check the layout,
 use the browser's responsive mode at 1024 × 600, then at 1280 × 800. Confirm
-that all four navigation buttons and the page stay within the surface and
-the document has no scrollbars. Tap each navigation button and check that
+that all four navigation buttons and the page stay within the dashboard
+surface. Scroll below the preview to reach the simulator if needed. Tap each
+navigation button and check that
 the selected indicator and page change together.
 
 From `frontend/`, create a production build:

@@ -217,7 +217,7 @@
       "Integration tests exercise both press and release for each button through the provider and reject invalid button IDs or edges without dispatching an event.",
       "A Production-host test confirms the panel is absent and the button injection route is unavailable."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F017",

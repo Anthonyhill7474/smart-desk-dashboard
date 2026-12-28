@@ -4,6 +4,7 @@ import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
+import { ButtonSimulator } from './ButtonSimulator';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -63,21 +64,24 @@ export function App() {
   const activePage = pages.find(page => page.id === dashboard.activePageId);
 
   return (
-    <DashboardShell
-      pages={pages}
-      activePageId={activePage?.id}
-      navigationPending={status === 'loading'}
-      onSelectPage={requestNavigation}
-    >
-      {status === 'loading' && !activePage && <LoadingState message="Loading dashboard pages…" />}
-      {status === 'unavailable' && (
-        <ErrorState message="Dashboard navigation unavailable." onRetry={() => requestNavigation()} />
-      )}
-      {activePage?.id === 'home' ? <HomePage /> : activePage && <h1>{activePage.label}</h1>}
-      {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
-      {dashboard.connection === 'connected' && (
-        <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
-      )}
-    </DashboardShell>
+    <>
+      <DashboardShell
+        pages={pages}
+        activePageId={activePage?.id}
+        navigationPending={status === 'loading'}
+        onSelectPage={requestNavigation}
+      >
+        {status === 'loading' && !activePage && <LoadingState message="Loading dashboard pages…" />}
+        {status === 'unavailable' && (
+          <ErrorState message="Dashboard navigation unavailable." onRetry={() => requestNavigation()} />
+        )}
+        {activePage?.id === 'home' ? <HomePage /> : activePage && <h1>{activePage.label}</h1>}
+        {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
+        {dashboard.connection === 'connected' && (
+          <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
+        )}
+      </DashboardShell>
+      {import.meta.env.DEV && <ButtonSimulator />}
+    </>
   );
 }

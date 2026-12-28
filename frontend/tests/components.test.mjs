@@ -40,6 +40,8 @@ function navigationResponse(activePageId) {
   return Response.json({ activePageId, pages });
 }
 
+const simulatorPath = '/api/simulator/buttons';
+
 class DashboardSocket {
   static instances = [];
 
@@ -91,6 +93,7 @@ test('DashboardShell puts navigation beside a focusable page region in the devel
 
 test('App starts on Home and opens all four slots with the navigation buttons', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === '/api/health') {
       return Response.json({ status: 'healthy' });
     }
@@ -122,8 +125,10 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
 
 test('App follows the backend snapshot before and after a selection request', async (t) => {
   const selection = Promise.withResolvers();
-  t.mock.method(globalThis, 'fetch', async (_url, options) =>
-    options.method === 'PUT' ? selection.promise : navigationResponse('device-settings'));
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    return options.method === 'PUT' ? selection.promise : navigationResponse('device-settings');
+  });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   const selected = () => container.querySelector('nav [aria-current="page"]').textContent;
@@ -143,8 +148,12 @@ test('App follows the backend snapshot before and after a selection request', as
 });
 
 test('App can retry loading navigation after a failed request', async (t) => {
-  const fetch = t.mock.method(globalThis, 'fetch', async () => navigationResponse('spotify'));
-  fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+  let navigationRequests = 0;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (navigationRequests++ === 0) return new Response(null, { status: 503 });
+    return navigationResponse('spotify');
+  });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
 
@@ -158,6 +167,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const delayedTouch = Promise.withResolvers();
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
     return options.method === 'PUT' ? delayedTouch.promise : navigationResponse('home');
@@ -225,13 +235,73 @@ test('App follows live dashboard updates and replaces stale state once on reconn
 });
 
 test('App displays backend health from the relative API endpoint', async (t) => {
-  const fetch = t.mock.method(globalThis, 'fetch', async url =>
-    url === '/api/navigation' ? navigationResponse('home') : Response.json({ status: 'healthy' }));
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    return url === '/api/navigation' ? navigationResponse('home') : Response.json({ status: 'healthy' });
+  });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   assert.equal(container.querySelector('main h1')?.textContent, 'Smart Desk Dashboard');
   assert.equal(container.querySelector('[role="status"]')?.textContent, 'Backend: healthy');
-  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), ['/api/navigation', '/api/health']);
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url).filter(url => url !== simulatorPath),
+    ['/api/navigation', '/api/health']);
+});
+
+test('App shows five simulator buttons outside the preview and sends ordered edges', async (t) => {
+  const capability = Promise.withResolvers();
+  const firstPress = Promise.withResolvers();
+  const inputs = [];
+  let rejectInput = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/navigation') return navigationResponse('spotify');
+    assert.equal(url, simulatorPath);
+    if (options.method !== 'POST') return capability.promise;
+    assert.equal(options.headers['Content-Type'], 'application/json');
+    inputs.push(JSON.parse(options.body));
+    if (inputs.length === 1) return firstPress.promise;
+    if (rejectInput) return new Response(null, { status: 503 });
+    return new Response(null, { status: 204 });
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  await act(() => capability.resolve(new Response(null, { status: 204 })));
+  const panel = container.querySelector('.simulator');
+  assert.equal(panel, container.querySelector('.dashboard--preview').nextElementSibling);
+  const buttons = Array.from(panel.querySelectorAll('button'));
+  const click = button => act(async () => { button.click(); });
+  assert.deepEqual(buttons.map(button => button.textContent), ['Button 1', 'Button 2', 'Button 3', 'Button 4', 'Button 5']);
+
+  await click(buttons[0]);
+  assert.deepEqual(inputs, [{ button: 1, edge: 'Pressed' }]);
+  assert.ok(buttons.every(button => button.disabled));
+  await act(async () => { firstPress.resolve(new Response(null, { status: 204 })); });
+  for (const button of buttons.slice(1)) {
+    await click(button);
+  }
+  assert.deepEqual(inputs, [1, 2, 3, 4, 5].flatMap(button =>
+    ['Pressed', 'Released'].map(edge => ({ button, edge }))));
+
+  rejectInput = true;
+  await click(buttons[0]);
+  assert.equal(inputs.length, 11);
+  assert.equal(panel.querySelector('[role="status"]').textContent, 'Could not send simulated button input. Try again.');
+  assert.ok(buttons.every(button => !button.disabled));
+  rejectInput = false;
+  await click(buttons[0]);
+  assert.ok(!panel.querySelector('[role="status"]'));
+});
+
+test('App omits the simulator panel when the Production host returns 404', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    assert.equal(url, '/api/navigation');
+    return navigationResponse('spotify');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  assert.ok(fetch.mock.calls.some(({ arguments: [url] }) => url === simulatorPath));
+  assert.ok(!container.querySelector('.simulator'));
+  assert.equal(container.querySelector('main h1').textContent, 'Spotify');
 });
 
 test('HomePage reports unavailable backend health when fetch fails', async (t) => {

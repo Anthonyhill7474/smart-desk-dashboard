@@ -402,3 +402,31 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F016, Simulate five physical pushbuttons
+
+- Confirmed F012, F015 and their transitive dependencies are complete. Added five labelled controls below the dashboard preview. A click or keyboard activation sends Pressed and then Released, waiting for the press response before sending the release. The panel reports rejected input and can accept another activation.
+- The frontend checks backend capability on page load in Vite Development. The backend registers the capability and injection routes only when Development uses the simulated provider. The injection route validates numeric button IDs and case-sensitive edge names before queuing a logical event through the existing provider. No new packages or configuration settings were needed.
+- Changed `backend/Program.cs`, `frontend/src/App.tsx`, `frontend/src/ButtonSimulator.tsx`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/SimulatorButtonsTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build && npm test` passed. A final `npm test` after adjusting the test fixture's asynchronous React assertions passed all 16 tests without act warnings. From the repository root, `rg -n 'simulator/buttons|Hardware simulator' frontend/dist/assets -g '*.js'; test "$?" -eq 1` confirmed the production JavaScript bundle omits the simulator.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` and `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled both projects, reported NU1900 for unavailable NuGet advisory data, and aborted before executing tests because VSTest could not bind its communication socket. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which could not bind the loopback port.
+- The temporary in-process probe invoked the mapped request delegates and ran the real provider lifecycle and event consumer. It passed the capability response, rejection of invalid button IDs and edges, dispatch of all ten valid edges in order, and the absence of both routes on host configurations without simulation. It ran outside the repository with these commands from the repository root.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f016.wshrBK
+  packs_dir=/usr/local/share/dotnet/packs
+  cp -R backend/bin/Debug/net10.0/. "$probe_dir/"
+  dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.dll" -out:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" "$probe_dir/F016Probe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.deps.json" "$probe_dir/SmartDeskDashboard.Api.Tests.dll"
+  ```
+
+- Criterion 1 passed in the React component test, which checks all five labels and the panel's position as a sibling of the preview. Criterion 2 passed in process, including rejection without dispatch. The corresponding HTTP integration test compiled and awaits loopback access. For criterion 3, the React app hid the panel with a Production-style HTTP 404 response, and the in-process Production host had neither route registered even when configured with the simulated provider. The live Production GET and POST assertions compiled and await loopback access.
+- Status is **ready**. `git diff --check` passed. The harness should run backend startup, the health smoke check and VSTest with loopback access. Browser end-to-end infrastructure is scheduled for F032. This feature requires no physical hardware verification.
+
+### Independent verification: F016
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpic_n7160`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

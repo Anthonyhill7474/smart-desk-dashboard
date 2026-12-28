@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Routing;
 using SmartDeskDashboard.Api.Hardware;
@@ -75,9 +76,42 @@ internal partial class Program
             app.MapGet("/api/diagnostics/control-mappings", (GlobalNavigationControls controls) => controls.Mappings);
             app.MapHub<HardwareDiagnosticsHub>("/api/diagnostics/hardware-events");
         }
+        if (useSimulator)
+        {
+            app.MapGet("/api/simulator/buttons", (HttpContext context) =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.NoContent();
+            });
+            app.MapPost("/api/simulator/buttons", InjectButton);
+        }
 
         return app;
     }
 
     private sealed record PageSelection(string? PageId);
+
+    private static IResult InjectButton(ButtonInput input, IHardwareProvider hardware)
+    {
+        if (input.Button is not (>= (int)ButtonId.Button1 and <= (int)ButtonId.Button5))
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown button ID");
+
+        InputEdge? edge = input.Edge switch
+        {
+            nameof(InputEdge.Pressed) => InputEdge.Pressed,
+            nameof(InputEdge.Released) => InputEdge.Released,
+            _ => null
+        };
+        if (edge is null)
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown button edge");
+
+        var simulator = (SimulatedHardwareProvider)hardware;
+        return simulator.TryPublishInput(new ButtonEvent((ButtonId)input.Button.Value, edge.Value))
+            ? Results.NoContent()
+            : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Simulator could not accept input");
+    }
+
+    private sealed record ButtonInput(
+        [property: JsonNumberHandling(JsonNumberHandling.Strict)] int? Button,
+        string? Edge);
 }

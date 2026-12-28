@@ -55,6 +55,19 @@ The simulated and physical hardware providers share the
 same application contracts, allowing development and
 testing on macOS before deployment to the Raspberry Pi.
 
+### Hardware contracts
+
+The C# `IHardwareProvider` in `backend/Hardware/` defines asynchronous
+initialisation, disposal, an availability snapshot, and an ordered event
+stream for one application consumer. Events carry button IDs 1–5 and their
+press or release edges, encoder steps in either direction, encoder press
+and release, and availability changes. These IDs identify dashboard
+controls independently of GPIO assignments.
+
+Each LED command addresses one logical LED (1–3) and carries red, green,
+and blue values from 0 to 255. `RgbColor.Off` sets all three channels to
+zero. The backend contract tests use an in-memory fake provider.
+
 ## Repository Structure
 
     smart-desk-dashboard/

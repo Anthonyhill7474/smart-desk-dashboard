@@ -247,3 +247,27 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F010, Define hardware abstraction contracts
+
+- Confirmed F002 and its prerequisite F001 are complete. Added an internal C# provider interface with asynchronous initialisation and disposal, an availability snapshot, one ordered cancellable event stream, and a command to set an individual LED. The logical event types distinguish button edges, encoder rotation and click edges, and availability changes. Off is RGB (0, 0, 0). The contracts require no packages or runtime configuration. Provider registration is assigned to F011.
+- Changed `backend/Hardware/IHardwareProvider.cs`, `backend/Hardware/HardwareEvent.cs`, `backend/Hardware/LedCommand.cs`, `tests/SmartDeskDashboard.Api.Tests/HardwareContractTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects and reported NU1900 for unavailable NuGet advisory metadata. VSTest aborted before executing tests because the sandbox denied its communications socket bind.
+- As a supplemental check, copied the test output to a temporary directory and compiled a small runner that calls both contract test methods. The first compiler invocation lacked the core library reference. The following commands passed after adding it. Here `f010_sdk` and `f010_runtime` are the installed .NET 10 SDK and Microsoft.NETCore.App runtime paths, and `f010_check` is the temporary output directory.
+
+  ```sh
+  dotnet "$f010_sdk/Roslyn/bincore/csc.dll" -nologo -reference:"$f010_runtime/System.Private.CoreLib.dll" -reference:"$f010_runtime/System.Runtime.dll" -reference:"$f010_runtime/System.Console.dll" -reference:"$f010_check/SmartDeskDashboard.Api.Tests.dll" -out:"$f010_check/ContractCheck.dll" "$f010_check/ContractCheck.cs"
+  dotnet exec --runtimeconfig "$f010_check/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$f010_check/SmartDeskDashboard.Api.Tests.deps.json" "$f010_check/ContractCheck.dll"
+  ```
+
+- From `frontend/`, `npm run build` passed and `npm test` passed all 13 tests. `git diff --check` passed.
+- Criterion 1 passed in the direct contract run for press and release on all five button IDs, both rotation directions, encoder press and release, and both availability transitions. Criterion 2 passed for setting three distinct colours and turning each LED off independently. Criterion 3 passed through the interface with the in-memory fake, including initialisation, input and output, disposal and completion of the event stream. Browser and physical hardware verification were outside F010.
+- Status is **ready**. There are no known implementation blockers. The harness should run standard backend startup, health and VSTest verification in its loopback-capable environment before advancing to F011.
+
+### Independent verification: F010
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpdprg7lgn`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

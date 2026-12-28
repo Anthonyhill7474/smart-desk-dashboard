@@ -131,7 +131,7 @@
       "LED commands address LEDs 1 through 3 independently and represent RGB colour and off.",
       "A contract test uses a fake provider to exercise input, output and lifecycle without any GPIO or I2C library."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F011",

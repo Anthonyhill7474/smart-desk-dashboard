@@ -335,7 +335,7 @@
       "Paused time is excluded from elapsed time, remaining time never goes below zero, and invalid durations are rejected.",
       "Two timer state reads separated by a controlled clock advance report the correct remaining time for the same ongoing session."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F025",

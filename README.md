@@ -464,6 +464,38 @@ fixture list, reset progress to zero, and preserve the play/pause state.
 Volume is an integer from 0 through 100 inclusive. Invalid volume inputs
 and unknown action names return HTTP 400 Problem Details.
 
+### Focus timer API
+
+The backend shares one local focus timer across clients and dashboard pages
+in Development and Production. It starts idle with a 25-minute duration.
+Restarting the backend restores that initial state.
+
+| Request | Effect |
+| --- | --- |
+| `GET /api/focus-timer` | Read the current timer snapshot. |
+| `PUT /api/focus-timer/duration` | Set the duration with a JSON body such as `{"durationSeconds":1500}`. |
+| `POST /api/focus-timer/start` | Start a new session from Idle or Completed. |
+| `POST /api/focus-timer/pause` | Freeze the remaining time of a running session. |
+| `POST /api/focus-timer/resume` | Continue the paused session. |
+| `POST /api/focus-timer/reset` | Return to Idle with the configured duration restored. |
+
+Successful requests return HTTP 200 with `sessionId`, `status`,
+`durationSeconds`, and `remainingMs`. Status is `Idle`, `Running`, `Paused`,
+or `Completed`. The session ID starts at zero and advances on each start.
+It stays the same across reads, pause, resume and reset. Actions that do
+not apply to the current status return the current snapshot.
+
+Duration must be a positive 32-bit integer in seconds. Invalid inputs and
+unknown actions return HTTP 400 Problem Details. A duration change returns
+HTTP 409 during a running or paused session. Changing the duration while
+idle or completed returns the timer to Idle.
+
+The timer uses the backend's monotonic clock. It excludes paused time
+and stops at zero. The backend emits one in-process `SessionCompleted`
+event with the completed snapshot for each session that reaches zero,
+even when no client reads it. HTTP reads continue to show Completed until
+start, reset, or a duration change.
+
 ### Frontend tests
 
 From `frontend/`, after `npm ci`, run:

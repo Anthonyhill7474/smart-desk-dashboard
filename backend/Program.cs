@@ -22,6 +22,7 @@ internal partial class Program
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
         builder.Services.AddSingleton(_ => MockPlayback.CreateDefault(TimeProvider.System));
+        builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
         builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
@@ -85,6 +86,7 @@ internal partial class Program
         });
         app.MapHub<DashboardHub>("/api/dashboard/updates");
         app.MapPlayback();
+        app.MapFocusTimer();
         if (isDevelopment)
         {
             app.MapGet("/api/diagnostics/control-mappings", (GlobalNavigationControls controls) => controls.Mappings);

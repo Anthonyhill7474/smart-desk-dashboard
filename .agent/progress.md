@@ -627,3 +627,30 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-29 — F024, Implement local focus timer state
+
+- Confirmed F007 and all transitive dependencies are complete. The backend owns a shared focus timer with a 25-minute default and positive whole-second durations. State survives navigation and resets on backend restart. Active sessions retain their configured duration until reset or completion. Start, pause, resume, reset and duration changes use the same state in Development and Production. The timer uses a monotonic clock and a one-shot deadline, and emits a single in-process completion event even when no client reads the timer. The REST snapshot retains Completed status until the next start, reset or duration change. No packages or configuration settings were added.
+- Changed `backend/FocusTimer.cs`, `backend/FocusTimerEndpoints.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/FocusTimerTests.cs`, `tests/SmartDeskDashboard.Api.Tests/FocusTimerApiTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings or errors. From `frontend/`, `npm run build && npm test` passed, including all 23 frontend tests. `dotnet build tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the final backend tests and reported NU1900 because the NuGet advisory feed was unreachable. `git diff --check` passed.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the projects and stopped before executing tests because the sandbox denied the VSTest socket bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, where the sandbox denied the loopback bind.
+- A temporary runner invoked all four compiled F024 unit tests and ran the compiled F024 HTTP assertions and health request through the ASP.NET request pipeline in both environments. All passed without sockets.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f024.QDaa1s
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/FocusTimerProbe.dll" "$probe_dir/FocusTimerProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Logging__LogLevel__Default=None dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/FocusTimerProbe.dll"
+  ```
+
+- Criterion 1 passed. The controlled clock verified configuring, starting, pausing, resuming and resetting the timer, plus one completion event per finished session and no event for a cancelled session. Criterion 2 passed. Paused time left the countdown unchanged, elapsed time beyond the deadline produced zero, and invalid durations were rejected in the state and API tests. Criterion 3 passed. Two reads 1,250 ms apart reported 10,000 ms and 8,750 ms for the same session.
+- Status is **ready**. The harness should run the full backend suite and the live startup and HTTP smoke tests with loopback access. No browser or physical hardware verification applies to F024.
+
+### Independent verification: F024
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpjirvyfy9`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

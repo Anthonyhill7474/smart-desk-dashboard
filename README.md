@@ -220,9 +220,9 @@ The development server centres a 1024 × 600 dashboard preview when the
 browser viewport is large enough. At exactly 1024 × 600, the dashboard fills
 the viewport. Production builds use the full viewport. To check the layout,
 use the browser's responsive mode at 1024 × 600, then at 1280 × 800. Confirm
-that Home and the page stay within the surface and the document has no
-scrollbars. Tap Home to focus the page. With the backend stopped, tap
-**Retry** to recheck its health.
+that all four navigation buttons and the page stay within the surface and
+the document has no scrollbars. Tap each navigation button and check that
+the selected indicator and page change together.
 
 From `frontend/`, create a production build:
 
@@ -237,6 +237,22 @@ configured for the development server.
 If the health check fails, the dashboard displays **Backend health unavailable.**
 Select **Retry** to request the health status again. Dashboard modules can use
 the shared loading, empty and error components in `frontend/src/DashboardStates.tsx`.
+
+### Dashboard navigation
+
+The backend starts on Home and keeps one active page in memory for the
+dashboard. The order is Home, Spotify, Productivity, Device Settings.
+The Previous action wraps from Home to Device Settings. The Next action wraps
+from Device Settings to Home. The Home action returns to Home from any page.
+Reloading the browser reads the current backend selection. Restarting the
+backend resets it to Home.
+
+`GET /api/navigation` returns the current snapshot. To select a page, send
+`PUT /api/navigation` with a JSON body such as `{"pageId":"spotify"}`.
+Both successful requests return `activePageId` and the ordered `pages` array,
+whose entries contain `id` and `label`. Page IDs are case-sensitive. An unknown
+ID returns HTTP 400 Problem Details and preserves the active page.
+The navigation buttons and page content reflect the returned snapshot.
 
 ### Frontend tests
 

@@ -1,43 +1,53 @@
 import { useEffect, useState } from 'react';
-import { getHealth } from './api';
+import { getNavigation, selectPage, type NavigationSnapshot } from './api';
 import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
-
-type HealthState = 'loading' | 'healthy' | 'unavailable';
+import { HomePage } from './HomePage';
 
 export function App() {
-  const [health, setHealth] = useState<HealthState>('loading');
+  const [navigation, setNavigation] = useState<NavigationSnapshot>();
+  const [request, setRequest] = useState<{ pageId?: string }>({});
+  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
   useEffect(() => {
-    if (health !== 'loading') {
-      return;
-    }
-
     const controller = new AbortController();
+    const result = request.pageId === undefined
+      ? getNavigation(controller.signal)
+      : selectPage(request.pageId, controller.signal);
 
-    getHealth(controller.signal).then(({ status }) => {
+    result.then(snapshot => {
       if (!controller.signal.aborted) {
-        setHealth(status);
+        setNavigation(snapshot);
+        setStatus('ready');
       }
     }, () => {
       if (!controller.signal.aborted) {
-        setHealth('unavailable');
+        setStatus('unavailable');
       }
     });
 
     return () => controller.abort();
-  }, [health]);
+  }, [request]);
+
+  function requestNavigation(pageId?: string) {
+    setStatus('loading');
+    setRequest({ pageId });
+  }
+
+  const activePage = navigation?.pages.find(page => page.id === navigation.activePageId);
 
   return (
-    <DashboardShell>
-      <h1>Smart Desk Dashboard</h1>
-      <div className="dashboard__health">
-        {health === 'loading' && <LoadingState message="Checking backend health…" />}
-        {health === 'unavailable' && (
-          <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />
-        )}
-        {health === 'healthy' && <p role="status">Backend: {health}</p>}
-      </div>
+    <DashboardShell
+      pages={navigation?.pages ?? []}
+      activePageId={activePage?.id}
+      navigationPending={status === 'loading'}
+      onSelectPage={requestNavigation}
+    >
+      {status === 'loading' && !activePage && <LoadingState message="Loading dashboard pages…" />}
+      {status === 'unavailable' && (
+        <ErrorState message="Dashboard navigation unavailable." onRetry={() => requestNavigation()} />
+      )}
+      {activePage?.id === 'home' ? <HomePage /> : activePage && <h1>{activePage.label}</h1>}
     </DashboardShell>
   );
 }

@@ -1,0 +1,66 @@
+internal sealed record DashboardPage(string Id, string Label);
+
+internal sealed record NavigationSnapshot(string ActivePageId, IReadOnlyList<DashboardPage> Pages);
+
+internal sealed class DashboardNavigation
+{
+    private static readonly IReadOnlyList<DashboardPage> Pages = Array.AsReadOnly<DashboardPage>(
+    [
+        new("home", "Home"),
+        new("spotify", "Spotify"),
+        new("productivity", "Productivity"),
+        new("device-settings", "Device Settings")
+    ]);
+
+    private readonly Lock gate = new();
+    private int activeIndex;
+
+    public NavigationSnapshot GetSnapshot()
+    {
+        lock (gate)
+        {
+            return Snapshot();
+        }
+    }
+
+    public NavigationSnapshot? SelectPage(string? pageId)
+    {
+        lock (gate)
+        {
+            for (var index = 0; index < Pages.Count; index++)
+            {
+                if (Pages[index].Id == pageId)
+                {
+                    activeIndex = index;
+                    return Snapshot();
+                }
+            }
+
+            return null;
+        }
+    }
+
+    public NavigationSnapshot GoHome()
+    {
+        lock (gate)
+        {
+            activeIndex = 0;
+            return Snapshot();
+        }
+    }
+
+    public NavigationSnapshot GoPrevious() => Move(-1);
+
+    public NavigationSnapshot GoNext() => Move(1);
+
+    private NavigationSnapshot Move(int offset)
+    {
+        lock (gate)
+        {
+            activeIndex = (activeIndex + offset + Pages.Count) % Pages.Count;
+            return Snapshot();
+        }
+    }
+
+    private NavigationSnapshot Snapshot() => new(Pages[activeIndex].Id, Pages);
+}

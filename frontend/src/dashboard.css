@@ -34,13 +34,15 @@ body {
 }
 
 .dashboard__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
   padding: 1rem;
   background: #10131b;
   border-inline-end: 1px solid #292f40;
   overflow: auto;
 }
 
-.dashboard__nav a,
 .dashboard button {
   display: inline-flex;
   align-items: center;
@@ -59,9 +61,15 @@ body {
   cursor: pointer;
 }
 
-.dashboard__nav a {
-  inline-size: 100%;
+.dashboard__nav button {
   justify-content: flex-start;
+  flex-shrink: 0;
+  text-align: start;
+  border-inline-start-width: 3px;
+}
+
+.dashboard__nav button[aria-current="page"] {
+  background: #344466;
   border-inline-start: 3px solid #9eb9ff;
 }
 
@@ -110,11 +118,8 @@ body {
   }
 
   .dashboard__nav {
+    flex-direction: row;
     border-inline-end: 0;
     border-block-end: 1px solid #292f40;
-  }
-
-  .dashboard__nav a {
-    inline-size: auto;
   }
 }

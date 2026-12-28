@@ -117,7 +117,7 @@
       "Backend tests verify Home, previous and next navigation against the same ordered set and reject unknown page IDs. Boundary behaviour is documented and tested.",
       "A frontend test verifies that the selected page and navigation indicator follow backend state."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F010",

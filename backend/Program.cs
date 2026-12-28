@@ -13,6 +13,7 @@ internal partial class Program
             ApplicationName = typeof(Program).Assembly.GetName().Name
         });
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+        builder.Services.AddSingleton<DashboardNavigation>();
 
         var app = builder.Build();
         app.UseExceptionHandler(new ExceptionHandlerOptions
@@ -29,6 +30,17 @@ internal partial class Program
                     .ExecuteAsync(context.HttpContext)));
 
         app.MapGet("/api/health", () => Results.Ok(new { status = "healthy" }));
+        app.MapGet("/api/navigation", (DashboardNavigation navigation, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return navigation.GetSnapshot();
+        });
+        app.MapPut("/api/navigation", (PageSelection selection, DashboardNavigation navigation) =>
+            navigation.SelectPage(selection.PageId) is { } snapshot
+                ? Results.Ok(snapshot)
+                : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown page ID"));
         return app;
     }
+
+    private sealed record PageSelection(string? PageId);
 }

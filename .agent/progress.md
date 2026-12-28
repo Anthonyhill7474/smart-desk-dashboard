@@ -228,3 +228,22 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F009, Implement shared dashboard navigation
+
+- Confirmed F007, F008 and their transitive dependencies are complete. Added a backend singleton that owns the active page and the order Home, Spotify, Productivity, Device Settings. Its Home action selects Home. Previous and Next wrap at both ends. The selection resets to Home when the backend restarts.
+- The touchscreen buttons use the GET and PUT navigation snapshots to render the active slot and selected indicator. Home retains its health check and Retry action. The other three slots display their headings. Unknown page IDs return HTTP 400 Problem Details and preserve the selection. The README documents the API, page order and wraparound. The implementation requires no new packages or configuration.
+- Changed `backend/DashboardNavigation.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/DashboardNavigationTests.cs`, `frontend/src/App.tsx`, `frontend/src/DashboardShell.tsx`, `frontend/src/HomePage.tsx`, `frontend/src/api.ts`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- From `frontend/`, `npm run build` and `npm test` passed. All 13 component and API client tests passed. From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled both projects and reported NU1900 for unavailable NuGet advisory metadata. VSTest aborted before running tests because the sandbox denied its communication socket bind.
+- `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` reproduced the bind restriction. `dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the profile and was stopped after producing no listener confirmation. `curl --noproxy '*' --silent --show-error --max-time 5 http://127.0.0.1:5081/api/health` exited 7 without connecting. `git diff --check` passed.
+- Supplemental verification invoked the eight compiled F009 xUnit unit cases directly using `dotnet exec --runtimeconfig "$f009_output/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$f009_output/SmartDeskDashboard.Api.Tests.deps.json" "$f009_output/F009UnitCheck.dll"`. All eight passed. The temporary runner was compiled with SDK 10.0.402's Roslyn compiler and referenced the compiled test assembly. Here `f009_output` is the absolute path to `tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0`. A supplemental endpoint probe started with `dotnet exec --runtimeconfig "$f009_output/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$f009_output/SmartDeskDashboard.Api.Tests.deps.json" "$f009_output/F009EndpointCheck.dll"` produced no result and was interrupted.
+- Criterion 1 passed in the component suite for startup on Home and activating all four touch-sized buttons, with backend startup on Home also covered by a passing unit case. Criterion 2 passed in the direct unit check for page order, Home, Previous, Next, wraparound and invalid IDs. The HTTP integration test compiled and awaits execution. Criterion 3 passed with a mocked backend snapshot for both initial load and the result of a navigation request, including a response that differs from the requested page.
+- Status is **ready**. Independent verification should run the standard backend startup, health smoke and automated tests with loopback access. Live browser and physical hardware verification did not run. Browser end-to-end infrastructure is scheduled for F032. No implementation blocker remains.
+
+### Independent verification: F009
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpa5mnmx_y`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

@@ -188,7 +188,7 @@
       "A client receives an availability update when the provider reports a change.",
       "The development event feed respects server-side environment gating and the update contract is documented."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F015",

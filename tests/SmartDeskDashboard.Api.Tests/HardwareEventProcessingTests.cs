@@ -60,7 +60,9 @@ public class HardwareEventProcessingTests
             .ConfigureServices(services =>
             {
                 services.AddSingleton<IHardwareProvider>(provider);
-                services.AddSingleton(dispatcher);
+                services.AddSingleton(new DashboardState(navigation, dispatcher));
+                services.AddSingleton<DashboardUpdates>();
+                services.AddSignalR();
                 services.AddHostedService<HardwareProviderLifecycle>();
                 services.AddHostedService<HardwareEventConsumer>();
             })

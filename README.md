@@ -108,6 +108,38 @@ mappings as a JSON array. Each entry has a numeric `button` (1–3) and a string
 `action` (`Home`, `Previous`, or `Next`). The route returns HTTP 404 in
 Production.
 
+### Real-time dashboard updates
+
+The backend uses ASP.NET Core SignalR for server-initiated updates over the
+existing same-origin `/api` path. The Vite development proxy forwards both
+HTTP and WebSocket traffic to the configured backend. The SignalR server is
+part of the ASP.NET Core shared framework.
+
+- Connect to `/api/dashboard/updates` in any environment. The `DashboardState`
+  message carries one object, for example
+  `{"activePageId":"home","isHardwareAvailable":true,"revision":2}`.
+  The hub sends a snapshot on connection and broadcasts another when the page
+  changes through touch or hardware, or when the provider reports a change in
+  availability.
+- `GET /api/dashboard/state` returns the same snapshot with `Cache-Control:
+  no-store`. Read it after reconnect if needed. The revision increases with
+  state changes during each backend run and resets on restart. Use the revision
+  to discard older messages that arrive after a newer snapshot, and reset the
+  comparison on a fresh connection. The server sends current state on connect
+  without replaying missed messages.
+- In Development, connect to `/api/diagnostics/hardware-events`. This hub sends
+  a `DashboardState` snapshot on connection, then ordered `HardwareEvent`
+  messages with two fields, `hardwareEvent` and `dashboard`. The `dashboard`
+  field is the state captured after processing that event. The route and its
+  negotiation endpoint return HTTP 404 outside Development.
+
+| `hardwareEvent.kind` | Other fields |
+|---|---|
+| `button` | `button` (1–5), `edge` (`Pressed` or `Released`) |
+| `encoderButton` | `edge` (`Pressed` or `Released`) |
+| `encoderRotation` | `direction` (`Clockwise` or `CounterClockwise`) |
+| `availability` | `isAvailable` (boolean) |
+
 ## Repository Structure
 
     smart-desk-dashboard/

@@ -355,3 +355,32 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F014, Publish hardware and dashboard updates in real time
+
+- Confirmed F013 and its transitive dependencies are complete. Adopted the project specification's preferred SignalR transport. The ASP.NET Core shared framework provides the server, and Vite can forward the hub connections through the existing same-origin proxy. There are no new packages or environment variables.
+- Added a dashboard hub and a REST snapshot for the active page, hardware availability and state revision. The backend captures state after processing hardware actions and broadcasts changes from both hardware and touch. Revisions let clients resolve snapshots and pushes that arrive out of order. A Development-only hub exposes ordered logical events with the dashboard state captured after each event. The README documents paths, message payloads and reconnect semantics.
+- Changed `backend/DashboardState.cs`, `backend/DashboardUpdates.cs`, `backend/HardwareEventConsumer.cs`, `backend/Program.cs`, `frontend/vite.config.ts`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `tests/SmartDeskDashboard.Api.Tests/HardwareEventProcessingTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the application and tests, reported NU1900 for unavailable NuGet advisory data, and aborted before executing tests because VSTest could not bind its local communication socket. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` reached Kestrel, which failed to bind with permission denied. `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` and `python3 -c 'import socket,tempfile; from pathlib import Path; d = tempfile.TemporaryDirectory(dir="/tmp"); s = socket.socket(socket.AF_UNIX); s.bind(str(Path(d.name)/"sock")); s.close()'` confirmed that this session could bind neither loopback nor Unix sockets.
+- From `frontend/`, `npm run build && npm test` passed, including all 13 tests. `git diff --check` passed. Browser end-to-end infrastructure is assigned to F032. No physical hardware testing was required.
+- The temporary probe below directly ran the state revision and event consumer shutdown unit cases, checked mapped endpoints for both environments, and exercised the actual SignalR handshake, JSON messages and simulated provider using in-memory duplex pipes. All checks passed. `F014Probe.cs` was temporary and lives outside the repository.
+
+  ```sh
+  f014_probe=/tmp/smart-desk-f014.8WKdRC
+  f014_tests=tests/SmartDeskDashboard.Api.Tests/bin/Debug/net10.0
+  f014_packs=/usr/local/share/dotnet/packs
+  cp -R "$f014_tests/." "$f014_probe/"
+  dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -nullable:enable -reference:"$(printf '%s,' "$f014_packs"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$f014_packs"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$f014_probe/SmartDeskDashboard.Api.Tests.dll" -out:"$f014_probe/F014Probe.dll" "$f014_probe/F014Probe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$f014_probe/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$f014_probe/SmartDeskDashboard.Api.Tests.deps.json" "$f014_probe/F014Probe.dll"
+  ```
+
+- Criterion 1 passed in process. A connected SignalR client received the simulated button press with the resulting page, and the dashboard hub broadcast the new page. Criterion 2 passed in process when the simulated provider disconnected and the dashboard client received the availability update. Criterion 3 passed endpoint registration checks and the README documents the contract. The corresponding WebSocket integration tests compiled and await execution with loopback access, including the negative Production connection checks.
+- Status is **ready**. The harness should run the standard backend startup and health smoke checks and the full VSTest suite, including both live WebSocket cases. No implementation blockers remain.
+
+### Independent verification: F014
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmp9_x0h08a`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

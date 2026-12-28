@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
-        '^/api(?:/|\\?|$)': BACKEND_URL || 'http://127.0.0.1:5080',
+        '^/api(?:/|\\?|$)': { target: BACKEND_URL || 'http://127.0.0.1:5080', ws: true },
       },
     },
     preview: { proxy: {} },

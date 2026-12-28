@@ -16,6 +16,9 @@ internal partial class Program
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddSingleton<DashboardNavigation>();
         builder.Services.AddSingleton<GlobalNavigationControls>();
+        builder.Services.AddSingleton<DashboardState>();
+        builder.Services.AddSingleton<DashboardUpdates>();
+        builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
         ArgumentOutOfRangeException.ThrowIfNegative(historyCapacity);
@@ -50,13 +53,27 @@ internal partial class Program
             context.Response.Headers.CacheControl = "no-store";
             return navigation.GetSnapshot();
         });
-        app.MapPut("/api/navigation", (PageSelection selection, DashboardNavigation navigation) =>
-            navigation.SelectPage(selection.PageId) is { } snapshot
-                ? Results.Ok(snapshot)
-                : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown page ID"));
+        app.MapPut("/api/navigation", async (PageSelection selection, DashboardState state, DashboardUpdates updates) =>
+        {
+            var (navigation, update) = state.SelectPage(selection.PageId);
+            if (navigation is null)
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Unknown page ID");
+
+            if (update is not null)
+                await updates.PublishStateAsync(update, app.Lifetime.ApplicationStopping);
+
+            return Results.Ok(navigation);
+        });
+        app.MapGet("/api/dashboard/state", (DashboardState state, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return state.GetSnapshot();
+        });
+        app.MapHub<DashboardHub>("/api/dashboard/updates");
         if (isDevelopment)
         {
             app.MapGet("/api/diagnostics/control-mappings", (GlobalNavigationControls controls) => controls.Mappings);
+            app.MapHub<HardwareDiagnosticsHub>("/api/diagnostics/hardware-events");
         }
 
         return app;

@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 using SmartDeskDashboard.Api.Hardware;
 
 await Program.BuildApplication(args).RunAsync();
@@ -19,7 +20,6 @@ internal partial class Program
         builder.Services.AddSingleton<GlobalNavigationControls>();
         builder.Services.AddSingleton<DashboardState>();
         builder.Services.AddSingleton<DashboardUpdates>();
-        builder.Services.AddSingleton<LedOutput>();
         builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
@@ -31,6 +31,16 @@ internal partial class Program
         builder.Services.AddSingleton<IHardwareProvider>(_ => useSimulator
             ? new SimulatedHardwareProvider()
             : new UnavailableHardwareProvider());
+        builder.Services.AddSingleton(services =>
+        {
+            var hardware = services.GetRequiredService<IHardwareProvider>();
+            if (!useSimulator)
+                return new LedOutput(hardware);
+
+            var clients = services.GetRequiredService<IHubContext<SimulatorLedHub>>().Clients;
+            return new LedOutput(hardware, snapshot =>
+                clients.All.SendAsync(SimulatorLedHub.SnapshotMessage, snapshot));
+        });
         builder.Services.AddHostedService<HardwareProviderLifecycle>();
         // Hosted services stop in reverse order, so the reader stops before provider disposal.
         builder.Services.AddHostedService<HardwareEventConsumer>();
@@ -79,6 +89,7 @@ internal partial class Program
         }
         if (useSimulator)
         {
+            app.MapHub<SimulatorLedHub>("/api/simulator/leds/updates");
             app.MapGet("/api/simulator/buttons", (HttpContext context) =>
             {
                 context.Response.Headers.CacheControl = "no-store";

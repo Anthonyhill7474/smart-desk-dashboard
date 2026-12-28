@@ -328,6 +328,69 @@ test('App sends one encoder request per step or click and recovers after rejecti
   assert.deepEqual(inputs.slice(4), [{ action: 'Click' }, { action: 'Click' }]);
 });
 
+test('Simulator indicators follow live RGB snapshots and recover after disconnect', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const capability = Promise.withResolvers();
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === simulatorPath) return capability.promise;
+    assert.equal(url, '/api/navigation');
+    return navigationResponse('spotify');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  await act(async () => { capability.resolve(new Response(null, { status: 204 })); });
+  const panel = container.querySelector('[aria-label="RGB output"]');
+  const indicators = Array.from(panel.querySelectorAll('.simulator__led'));
+  const text = () => indicators.map(node => node.lastElementChild.textContent);
+  const swatches = () => indicators.map(node =>
+    (node.firstElementChild.style.backgroundColor ?? '').replace(/\s+,/g, ','));
+  const sockets = () => DashboardSocket.instances.filter(socket =>
+    socket.url === 'ws://127.0.0.1:5173/api/simulator/leds/updates');
+  const off = [0, 0, 0];
+  const colors = [[255, 64, 0], [8, 200, 4], [20, 40, 255]];
+  const rgb = colors.map(channels => `rgb(${channels.join(', ')})`);
+  function ledUpdate(revision, ...values) {
+    const leds = values.map(([red, green, blue], index) => ({ led: index + 1, color: { red, green, blue } }));
+    return { type: 1, target: 'LedOutput', arguments: [{ revision, leds }] };
+  }
+
+  assert.deepEqual(indicators.map(node => node.children[1].textContent), ['LED 1', 'LED 2', 'LED 3']);
+  assert.deepEqual(text(), Array(3).fill('Waiting for output'));
+  assert.equal(sockets().length, 1);
+  const [first] = sockets();
+  await act(() => {
+    first.onopen();
+    first.receive({}, ledUpdate(0, off, off, off));
+  });
+  assert.deepEqual(text(), Array(3).fill('Off'));
+  const fetchCount = fetch.mock.callCount();
+  await act(() => first.receive(ledUpdate(1, colors[0], off, off)));
+  assert.deepEqual(text(), [rgb[0], 'Off', 'Off']);
+  await act(() => first.receive(ledUpdate(2, colors[0], colors[1], off), ledUpdate(3, ...colors)));
+  assert.deepEqual(text(), rgb);
+  assert.deepEqual(swatches(), rgb);
+  await act(() => first.receive(ledUpdate(4, colors[0], off, colors[2])));
+  assert.deepEqual(text(), [rgb[0], 'Off', rgb[2]]);
+  assert.deepEqual(swatches(), [rgb[0], '', rgb[2]]);
+  await act(() => first.receive(ledUpdate(5, off, off, off)));
+  assert.deepEqual(text(), Array(3).fill('Off'));
+
+  await act(() => first.onclose());
+  assert.match(panel.querySelector('[role="status"]').textContent, /Reconnecting/);
+  await act(() => t.mock.timers.tick(2_000));
+  assert.equal(sockets().length, 2);
+  const second = sockets().at(-1);
+  await act(() => {
+    second.onopen();
+    second.receive({}, ledUpdate(7, colors[2], off, colors[0]), ledUpdate(6, off, off, off));
+    first.receive(ledUpdate(8, off, off, off));
+  });
+  assert.deepEqual(text(), [rgb[2], 'Off', rgb[0]]);
+  assert.deepEqual(swatches(), [rgb[2], '', rgb[0]]);
+  assert.ok(!panel.querySelector('[role="status"]'));
+  assert.equal(fetch.mock.callCount(), fetchCount);
+});
+
 test('App omits the simulator panel when the Production host returns 404', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
@@ -339,6 +402,9 @@ test('App omits the simulator panel when the Production host returns 404', async
   assert.ok(fetch.mock.calls.some(({ arguments: [url] }) => url === simulatorPath));
   assert.ok(!container.querySelector('.simulator'));
   assert.ok(!container.querySelector('[aria-label="Rotary encoder"]'));
+  assert.ok(!container.querySelector('[aria-label="RGB output"]'));
+  assert.deepEqual(DashboardSocket.instances.map(socket => socket.url),
+    ['ws://127.0.0.1:5173/api/dashboard/updates']);
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
 });
 

@@ -70,6 +70,36 @@ body {
   margin-block-start: 0.5rem;
 }
 
+.simulator__output {
+  margin-block-start: 1rem;
+}
+
+.simulator__leds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.simulator__led {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.125rem 0.625rem;
+  min-inline-size: 12rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #475777;
+  border-radius: 0.625rem;
+}
+
+.simulator__swatch {
+  grid-row: span 2;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 1px solid #7483a0;
+  border-radius: 50%;
+  background: #10131b;
+}
+
 :is(.dashboard, .simulator) button {
   display: inline-flex;
   align-items: center;

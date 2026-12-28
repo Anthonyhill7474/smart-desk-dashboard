@@ -262,7 +262,7 @@
       "After reconnect the indicators show the current output snapshot, including changes made while disconnected.",
       "RGB indicators and simulator-specific diagnostics are absent in Production."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F020",

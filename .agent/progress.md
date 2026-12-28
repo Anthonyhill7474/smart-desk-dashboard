@@ -496,3 +496,34 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F019, Visualise simulated RGB output
+
+- Confirmed F014, F015, F016, F018 and their transitive dependencies are complete. Added three labelled indicators below the simulator controls with colour swatches, RGB values, and a distinct Off state. The panel shows interruption feedback and keeps the last known colours until a fresh snapshot arrives.
+- Added a SignalR hub at `/api/simulator/leds/updates` for Development with the simulated provider. The shared LED service publishes a full, revisioned snapshot after an applied colour change. Every connection receives the current snapshot. The frontend reuses the dashboard's SignalR transport and ignores stale revisions per connection. The LED REST response retains its existing array shape. No new packages or configuration settings were needed.
+- Changed `backend/DashboardUpdates.cs`, `backend/LedOutput.cs`, `backend/Program.cs`, `frontend/src/HardwareSimulator.tsx`, `frontend/src/SimulatorLeds.tsx`, `frontend/src/dashboard.css`, `frontend/src/dashboardUpdates.ts`, `frontend/src/liveSnapshots.ts`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `tests/SmartDeskDashboard.Api.Tests/LedOutputTests.cs`, `README.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. From `frontend/`, `npm run build && npm test` built successfully. The new frontend test had two fixture issues, a non-iterable Domino NodeList and Domino's RGB whitespace formatting. After correcting those assertions, `npm test` passed all 18 tests. The production bundle check `if rg -n 'simulator/leds/updates|RGB output updates|Waiting for output' frontend/dist/assets -g '*.js' -l; then exit 1; else test "$?" -eq 1; fi` passed. `git diff --check` passed.
+- `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the test assembly and reported NU1900 for unavailable NuGet advisory data. VSTest aborted before running tests because it could not bind its communications socket. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which was denied permission to bind. The live HTTP health check and socket-based WebSocket tests remain for the harness.
+- Three compiled LED unit cases passed when invoked directly. A temporary in-process probe also passed against the actual SignalR route and JSON protocol using long polling through the request pipeline. It negotiated connections, applied three distinct colours and then switched all three off, verified a reconnect after offline changes, and verified HTTP 404 for both hub routes with Production or a disabled simulator. Successful probe commands from the repository root used temporary sources outside the repository.
+
+  ```sh
+  probe_dir=/tmp/smart-desk-f019.AlUubf
+  packs_dir=/usr/local/share/dotnet/packs
+  compiler=/usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll
+  cp -R backend/bin/Debug/net10.0/. "$probe_dir/"
+  dotnet "$compiler" -nologo -nullable:enable -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll "$packs_dir"/Microsoft.AspNetCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/SmartDeskDashboard.Api.dll" -reference:Api="$probe_dir/SmartDeskDashboard.Api.dll" -out:"$probe_dir/SmartDeskDashboard.Api.Tests.dll" "$probe_dir/SignalRProbe.cs"
+  DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet exec --runtimeconfig "$probe_dir/SmartDeskDashboard.Api.runtimeconfig.json" --depsfile "$probe_dir/SmartDeskDashboard.Api.deps.json" "$probe_dir/SmartDeskDashboard.Api.Tests.dll"
+  dotnet "$compiler" -nologo -reference:"$(printf '%s,' "$packs_dir"/Microsoft.NETCore.App.Ref/10.0.13/ref/net10.0/*.dll)$probe_dir/unit/SmartDeskDashboard.Api.Tests.dll" -out:"$probe_dir/unit/UnitProbe.dll" "$probe_dir/UnitProbe.cs"
+  dotnet exec --runtimeconfig "$probe_dir/unit/SmartDeskDashboard.Api.Tests.runtimeconfig.json" --depsfile "$probe_dir/unit/SmartDeskDashboard.Api.Tests.deps.json" "$probe_dir/unit/UnitProbe.dll"
+  ```
+
+- Criterion 1 passed across the backend probe and React test. Application writes produced the three RGB values and subsequent off states, and incoming messages updated the swatches and text without another fetch. Criterion 2 passed in both checks. A new connection received the colours changed while offline, and React discarded stale messages. Criterion 3 passed in the in-process route checks, the React capability check, and the production bundle check.
+- Status is **ready**. The harness should run VSTest with loopback access, including the WebSocket integration tests, and verify Development startup and `GET /api/health`. No implementation blockers remain. Browser end-to-end infrastructure is scheduled for F032. Verification used simulated hardware.
+
+### Independent verification: F019
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpawq7z2cd`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

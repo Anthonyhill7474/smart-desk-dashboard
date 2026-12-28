@@ -123,6 +123,15 @@ and HTTP 503 if the hardware cannot apply the output. A rejected write
 leaves the snapshot intact. Both routes return HTTP 404 when the simulator
 is disabled.
 
+The Development simulator panel shows all three LEDs with colour swatches
+and RGB values. An LED with three zero channels is shown as **Off**. The
+panel connects to `/api/simulator/leds/updates` using SignalR and receives a
+`LedOutput` message with a `revision` and `leds` array on each connection
+and after each applied colour change. After an interruption, the panel
+reconnects automatically and replaces its last known colours with the
+current snapshot. The LED hub and its negotiation route are available only
+in Development with the simulated provider.
+
 ### Hardware event processing
 
 The backend starts the event consumer after initialising the provider and

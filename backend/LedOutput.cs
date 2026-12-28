@@ -7,24 +7,26 @@ internal enum LedWriteResult
     Unavailable
 }
 
-internal sealed class LedOutput(IHardwareProvider hardware) : IDisposable
+internal sealed record LedOutputSnapshot(long Revision, LedCommand[] Leds);
+
+internal sealed class LedOutput(
+    IHardwareProvider hardware, Func<LedOutputSnapshot, Task>? publish = null) : IDisposable
 {
     private readonly SemaphoreSlim writes = new(1, 1);
     private readonly Lock snapshotLock = new();
     private readonly RgbColor[] colors = [RgbColor.Off, RgbColor.Off, RgbColor.Off];
+    private long revision;
 
-    public LedCommand[] GetSnapshot()
+    public LedCommand[] GetSnapshot() => GetUpdate().Leds;
+
+    public LedOutputSnapshot GetUpdate()
     {
         lock (snapshotLock)
-        {
-            return
-            [
-                new(LedId.Led1, colors[0]),
-                new(LedId.Led2, colors[1]),
-                new(LedId.Led3, colors[2])
-            ];
-        }
+            return Snapshot();
     }
+
+    private LedOutputSnapshot Snapshot() => new(revision,
+        [new(LedId.Led1, colors[0]), new(LedId.Led2, colors[1]), new(LedId.Led3, colors[2])]);
 
     public async ValueTask<LedWriteResult> SetAsync(LedCommand command, CancellationToken cancellationToken)
     {
@@ -32,6 +34,7 @@ internal sealed class LedOutput(IHardwareProvider hardware) : IDisposable
             return LedWriteResult.InvalidLed;
 
         // Keep provider writes and application state commits in the same order.
+        LedOutputSnapshot? update = null;
         await writes.WaitAsync(cancellationToken);
         try
         {
@@ -40,9 +43,16 @@ internal sealed class LedOutput(IHardwareProvider hardware) : IDisposable
 
             await hardware.SetLedAsync(command, cancellationToken);
             lock (snapshotLock)
-                colors[(int)command.Led - (int)LedId.Led1] = command.Color;
-
-            return LedWriteResult.Applied;
+            {
+                var index = (int)command.Led - (int)LedId.Led1;
+                if (colors[index] != command.Color)
+                {
+                    colors[index] = command.Color;
+                    revision++;
+                    if (publish is not null)
+                        update = Snapshot();
+                }
+            }
         }
         catch (InvalidOperationException) when (!hardware.IsAvailable)
         {
@@ -53,6 +63,12 @@ internal sealed class LedOutput(IHardwareProvider hardware) : IDisposable
         {
             writes.Release();
         }
+
+        // Each message contains the full state so clients can discard older revisions.
+        if (update is not null && publish is not null)
+            await publish(update);
+
+        return LedWriteResult.Applied;
     }
 
     public void Dispose() => writes.Dispose();

@@ -13,6 +13,7 @@ public class DashboardUpdatesTests
 {
     private const string DashboardHubPath = "/api/dashboard/updates";
     private const string DiagnosticsHubPath = "/api/diagnostics/hardware-events";
+    private const string LedHubPath = "/api/simulator/leds/updates";
 
     [Fact]
     public void StateRevisionsTrackChangesToPageAndAvailability()
@@ -120,6 +121,78 @@ public class DashboardUpdatesTests
         var restored = await reconnected.ReadUpdateAsync("DashboardState", token);
         Assert.Equal("spotify", restored.GetProperty("activePageId").GetString());
         Assert.False(restored.GetProperty("isHardwareAvailable").GetBoolean());
+    }
+
+    [Fact]
+    public async Task SimulatorLedHubStreamsApplicationOutputAndRestoresCurrentStateOnReconnect()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(Assert.Single(app.Urls));
+        var output = app.Services.GetRequiredService<LedOutput>();
+        LedCommand[] expected = [
+            new(LedId.Led1, RgbColor.Off), new(LedId.Led2, RgbColor.Off), new(LedId.Led3, RgbColor.Off)
+        ];
+        RgbColor[] colors = [new(255, 64, 0), new(8, 200, 4), new(20, 40, 255)];
+        long revision = 0;
+
+        using (var connected = new SignalRConnection())
+        {
+            await connected.ConnectAsync(client.BaseAddress!, LedHubPath, token);
+            await AssertSnapshot(connected);
+
+            for (var index = 0; index < colors.Length; index++)
+            {
+                await Apply(index, colors[index]);
+                await AssertSnapshot(connected);
+            }
+
+            for (var index = 0; index < colors.Length; index++)
+            {
+                await Apply(index, RgbColor.Off);
+                await AssertSnapshot(connected);
+            }
+        }
+
+        await Apply(0, colors[2]);
+        await Apply(2, colors[0]);
+        using var reconnected = new SignalRConnection();
+        await reconnected.ConnectAsync(client.BaseAddress!, LedHubPath, token);
+        await AssertSnapshot(reconnected);
+
+        async Task Apply(int index, RgbColor color)
+        {
+            expected[index] = expected[index] with { Color = color };
+            Assert.Equal(LedWriteResult.Applied, await output.SetAsync(expected[index], token));
+            revision++;
+        }
+
+        async Task AssertSnapshot(SignalRConnection connection)
+        {
+            var snapshot = await connection.ReadUpdateAsync("LedOutput", token);
+            Assert.Equal(revision, snapshot.GetProperty("revision").GetInt64());
+            Assert.Equal(expected, snapshot.GetProperty("leds").Deserialize<LedCommand[]>(JsonSerializerOptions.Web));
+        }
+    }
+
+    [Theory]
+    [InlineData("Production", "Simulated")]
+    [InlineData("Development", "Unavailable")]
+    public async Task HostWithoutSimulatorRejectsLedHubConnections(string environment, string provider)
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", environment, "--Hardware:Provider", provider, "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(Assert.Single(app.Urls));
+        using var negotiation = await client.PostAsync(LedHubPath + "/negotiate?negotiateVersion=1", null, token);
+        Assert.Equal(HttpStatusCode.NotFound, negotiation.StatusCode);
+        using var socket = new SignalRConnection();
+        await Assert.ThrowsAsync<WebSocketException>(() => socket.ConnectAsync(client.BaseAddress!, LedHubPath, token));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SimulatorLeds } from './SimulatorLeds';
 
 const buttonPath = '/api/simulator/buttons';
 const encoderPath = '/api/simulator/encoder';
@@ -77,6 +78,7 @@ export function HardwareSimulator() {
         ))}
       </div>
       {failed && <p role="status">Could not send simulated {failed} input. Try again.</p>}
+      <SimulatorLeds />
     </section>
   );
 }

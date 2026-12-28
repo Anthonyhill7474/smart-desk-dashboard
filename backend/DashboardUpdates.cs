@@ -13,6 +13,14 @@ internal sealed class HardwareDiagnosticsHub(DashboardState state) : Hub
         Clients.Caller.SendAsync("DashboardState", state.GetSnapshot(), Context.ConnectionAborted);
 }
 
+internal sealed class SimulatorLedHub(LedOutput output) : Hub
+{
+    internal const string SnapshotMessage = "LedOutput";
+
+    public override Task OnConnectedAsync() =>
+        Clients.Caller.SendAsync(SnapshotMessage, output.GetUpdate(), Context.ConnectionAborted);
+}
+
 internal sealed class DashboardUpdates(
     IHubContext<DashboardHub> dashboard,
     IHubContext<HardwareDiagnosticsHub> diagnostics,

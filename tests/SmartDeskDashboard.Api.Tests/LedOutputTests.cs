@@ -37,6 +37,37 @@ public class LedOutputTests
     }
 
     [Fact]
+    public async Task PublishesFullSnapshotsOnlyForAppliedColorChanges()
+    {
+        await using var hardware = new SimulatedHardwareProvider();
+        await hardware.InitializeAsync(CancellationToken.None);
+        var published = new List<LedOutputSnapshot>();
+        using var output = new LedOutput(hardware, snapshot =>
+        {
+            published.Add(snapshot);
+            return Task.CompletedTask;
+        });
+        var initial = output.GetUpdate();
+        var command = new LedCommand(LedId.Led2, new RgbColor(1, 2, 3));
+        Assert.Equal(0, initial.Revision);
+        await output.SetAsync(command, CancellationToken.None);
+        await output.SetAsync(command, CancellationToken.None);
+        await output.SetAsync(command with { Led = (LedId)4 }, CancellationToken.None);
+        var on = Assert.Single(published);
+        Assert.Equal(1, on.Revision);
+        Assert.Equal(new[] { initial.Leds[0], command, initial.Leds[2] }, on.Leds);
+
+        await output.SetAsync(command with { Color = RgbColor.Off }, CancellationToken.None);
+        await hardware.DisposeAsync();
+        Assert.Equal(LedWriteResult.Unavailable, await output.SetAsync(command, CancellationToken.None));
+        Assert.Equal(2, published.Count);
+        Assert.Equal(2, published[1].Revision);
+        Assert.Equal(initial.Leds, published[1].Leds);
+        Assert.Equal(2, output.GetUpdate().Revision);
+        Assert.Equal(initial.Leds, output.GetUpdate().Leds);
+    }
+
+    [Fact]
     public async Task InvalidIdAndUnavailableProviderPreserveTheLastAppliedColor()
     {
         await using var hardware = new SimulatedHardwareProvider();

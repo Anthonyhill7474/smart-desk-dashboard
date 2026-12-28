@@ -59,7 +59,7 @@
       "A documented npm test command runs non-interactively, renders a React component and asserts the outcome of a user interaction.",
       "The command returns a failing exit status when an assertion fails."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F006",

@@ -148,3 +148,22 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpy7160xc_`
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
+
+### 2026-12-28 — F005, Add frontend automated test infrastructure
+
+- Confirmed F004 is complete. Added `npm test` using Node's built-in runner, React DOM, and the pinned development dependency `domino@2.1.7`. Vite transforms the app's TSX in middleware mode with its HTTP listener and WebSockets disabled. The interaction and mocked fetch live in a test fixture, leaving the app entry page available for later features.
+- Changed `frontend/package.json`, `frontend/package-lock.json`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- `curl --noproxy '*' --head --silent --show-error --max-time 8 https://registry.npmjs.org/vitest` returned exit 6 because the registry host could not be resolved. The local npm cache contained Domino. Copied it to a writable directory with `cp -cR ~/.npm/_cacache /tmp/smart-desk-f005-npm.pVct3S/_cacache`.
+- From `frontend/`, `npm install --save-dev --save-exact domino@2.1.7 --offline --no-audit --no-fund --cache /tmp/smart-desk-f005-npm.pVct3S` and `npm ci --offline --no-audit --no-fund --cache /tmp/smart-desk-f005-npm.pVct3S` passed. npm printed install-script advisory notices for esbuild and fsevents. `npm run build` passed TypeScript checking and the Vite build.
+- Acceptance criterion 1 passed. The README documents `npm test`. After the initial run exposed an unsupported DOM method, the test setup switched to `appendChild` and `removeChild`. The clean-install run completed non-interactively with two passing tests. It rendered the app heading and confirmed that clicking a test component's button makes one mocked request and displays the response.
+- Acceptance criterion 2 passed. `npm test -- /tmp/smart-desk-f005-failure.9OuLYL/assertion.test.mjs` ran a temporary test with `assert.equal(1, 2)`, reported an assertion failure, and exited 1. The temporary test is outside the repository.
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` compiled the backend and test projects. NuGet reported NU1900 for unavailable vulnerability metadata, and VSTest aborted before executing any tests because its loopback socket bind was denied. `git diff --check` passed. Browser end-to-end tests and physical verification are outside F005.
+- Status is **ready**. Both F005 criteria pass locally. The harness should rerun the builds and frontend tests and verify backend startup, HTTP health, and backend tests in its loopback-capable environment. There are no outstanding F005 implementation blockers.
+
+### Independent verification: F005
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpmme3pipx`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

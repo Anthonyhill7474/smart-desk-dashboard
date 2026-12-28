@@ -207,6 +207,20 @@ npm run build
 
 The build checks TypeScript before writing the static assets to `frontend/dist/`.
 
+### Frontend tests
+
+From `frontend/`, after `npm ci`, run:
+
+```sh
+npm test
+```
+
+Node's test runner runs `*.test.mjs` files once and exits with a nonzero status
+if a test fails. The component tests use React DOM with Domino and load app TSX
+through Vite in middleware mode. They need no running server or browser.
+Use the test context's `mock.method(globalThis, 'fetch', ...)` to return a
+controlled API response. The runner restores the mock after the test.
+
 ### Backend
 
 Install the .NET 10 SDK and run these commands from the repository root:

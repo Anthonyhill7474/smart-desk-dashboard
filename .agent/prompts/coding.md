@@ -132,29 +132,52 @@ physical hardware verification.
 If a manual verification is required but cannot
 be performed, record it as a blocker.
 
-### Step 6: Update Feature Status
 
-Update the assigned feature in .agent/feature_list.json.
+### Step 6: Hand Off for Independent Verification
 
-Change only its status.
+Update only the assigned feature's status in
+.agent/feature_list.json.
 
-Valid statuses:
+Valid feature statuses:
 
-- complete: All acceptance criteria are verified.
-- blocked: A prerequisite, decision or verification
-  requirement prevents completion.
-- pending: Implementation is incomplete and the
-  feature remains available for future work.
+- pending: Implementation is incomplete.
+- ready: Implementation is finished and ready for
+  independent verification by the Python harness.
+- blocked: A genuine prerequisite or unresolved
+  decision prevents implementation.
+- complete: Reserved exclusively for the Python harness.
 
-Do not change:
+Never set a feature to complete yourself.
 
-- Feature descriptions.
-- Acceptance criteria.
-- Dependencies.
-- Feature IDs.
-- Other feature statuses.
+If implementation is finished and only an independent
+verification command remains, set the feature to ready.
 
-Do not delete or reorder features.
+The Python harness independently executes:
+
+- Backend builds.
+- Backend startup.
+- HTTP smoke tests.
+- Backend automated tests.
+- Frontend builds.
+- Frontend automated tests.
+- Browser end-to-end tests when established.
+
+If the Codex sandbox prevents a supported verification
+command from running, document the restriction and hand
+the feature to the harness using status ready.
+
+Do not mark a feature blocked solely because the sandbox
+prevents binding to a local network port.
+
+Do not ignore genuine implementation failures.
+
+Do not change feature definitions, acceptance criteria,
+dependencies or unrelated feature statuses.
+
+Do not modify the verification harness.
+
+Do not create Git commits. The harness will commit the
+feature after independent verification succeeds.
 
 ### Step 7: Record Progress
 
@@ -190,6 +213,26 @@ Return a concise summary containing:
 
 End the session.
 
+## Verification Conventions
+
+- The backend application project is located at
+  backend/SmartDeskDashboard.Api.csproj.
+- Preserve the Development launch profile.
+- The backend must support a configurable loopback port.
+- F003 GET /api/health must return HTTP 200 with
+  JSON containing "status": "healthy".
+- Backend test projects must use VSTest-compatible
+  test infrastructure.
+- Frontend build command: npm run build.
+- Frontend non-interactive test command: npm test.
+- Browser test command: npm run test:e2e.
+
+The Python harness controls final verification and
+Git commits.
+
+Do not weaken tests, suppress test failures or alter
+verification rules to obtain a passing result.
+
 ## Restrictions
 
 - Implement only the assigned feature.
@@ -221,3 +264,4 @@ Stop immediately when:
 - Continuing would require changing unrelated features.
 
 Never begin a second feature.
+

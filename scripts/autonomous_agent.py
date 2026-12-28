@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from verification import verify_feature, commit_feature
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +20,12 @@ PROGRESS_FILE = AGENT_DIR / "progress.md"
 INITIALIZER_PROMPT = PROMPT_DIR / "initializer.md"
 CODING_PROMPT = PROMPT_DIR / "coding.md"
 
-VALID_STATUSES = {"pending", "complete", "blocked"}
+VALID_STATUSES = {
+    "pending",
+    "ready",
+    "complete",
+    "blocked"
+}
 
 
 def run_git(*args):
@@ -299,6 +305,7 @@ def protected_files_snapshot():
     paths = [
         ROOT / "AGENTS.md",
         ROOT / "docs" / "PROJECT_SPEC.md",
+        ROOT / "scripts" / "verification.py",
         INITIALIZER_PROMPT,
         CODING_PROMPT,
         Path(__file__).resolve()
@@ -374,6 +381,7 @@ def initialise_project(args):
     print("Review and commit the generated plan.")
 
 
+
 def run_coding_sessions(args):
     if not FEATURE_FILE.exists():
         raise RuntimeError(
@@ -386,25 +394,34 @@ def run_coding_sessions(args):
     for iteration in range(1, args.max_iterations + 1):
         features_before = load_features()
 
+        if any(
+            item["status"] == "ready"
+            for item in features_before
+        ):
+            raise RuntimeError(
+                "An unfinished verification handoff exists. "
+                "Review the feature before continuing."
+            )
+
+        head_before = run_git("rev-parse", "HEAD")
+        branch_before = run_git(
+            "symbolic-ref", "--short", "HEAD"
+        )
+
         print_progress(features_before)
 
         feature = get_next_feature(features_before)
 
         if feature is None:
-            if all(
-                item["status"] == "complete"
-                for item in features_before
-            ):
-                print("All features are complete.")
-            else:
-                print("No unblocked pending features remain.")
-                print("Review blocked features and dependencies.")
-
+            print("No eligible pending features remain.")
             return
 
         feature_id = feature["id"]
 
-        print(f"=== Session {iteration}/{args.max_iterations} ===")
+        print(
+            f"=== Session {iteration}/{args.max_iterations} ==="
+        )
+
         print(f"Feature: {feature_id} - {feature['name']}")
 
         snapshot = protected_files_snapshot()
@@ -413,10 +430,11 @@ def run_coding_sessions(args):
 
         prompt = (
             CODING_PROMPT.read_text()
-            + "\n\n"
-            + "## Session Assignment\n\n"
+            + "\n\n## Session Assignment\n\n"
             + f"Implement feature {feature_id} only.\n"
-            + "Do not select another feature."
+            + "Set status to ready when implementation "
+            + "is ready for independent verification.\n"
+            + "Only the harness may set status to complete."
         )
 
         success = run_agent(prompt, args)
@@ -427,6 +445,18 @@ def run_coding_sessions(args):
             raise RuntimeError(
                 "Agent execution failed. "
                 "Review the working tree before resuming."
+            )
+
+        if run_git("rev-parse", "HEAD") != head_before:
+            raise RuntimeError(
+                "Agent unexpectedly changed Git HEAD."
+            )
+
+        if run_git(
+            "symbolic-ref", "--short", "HEAD"
+        ) != branch_before:
+            raise RuntimeError(
+                "Agent unexpectedly changed branches."
             )
 
         features_after = load_features()
@@ -454,26 +484,109 @@ def run_coding_sessions(args):
         )
 
         if updated_feature["status"] == "blocked":
-            print(f"\nFeature {feature_id} is blocked.")
-            print("Review .agent/progress.md before continuing.")
-
+            print(f"Feature {feature_id} is blocked.")
+            print("Review progress.md before continuing.")
             return
 
-        if updated_feature["status"] != "complete":
-            print("\nFeature remains incomplete.")
-            print("Stopping to avoid repeated failed sessions.")
+        if updated_feature["status"] == "complete":
+            raise RuntimeError(
+                "Agent marked the feature complete. "
+                "Only the harness may do this."
+            )
 
+        if updated_feature["status"] != "ready":
+            print("Feature is not ready for verification.")
             return
 
-        print(f"\nFeature {feature_id} marked complete.")
+        print(
+            f"\nFeature {feature_id} ready for verification."
+        )
+
+        # Create an in-memory prospective completed state.
+        verification_features = json.loads(
+            json.dumps(features_after)
+        )
+
+        candidate = next(
+            item
+            for item in verification_features
+            if item["id"] == feature_id
+        )
+
+        candidate["status"] = "complete"
+
+        try:
+            checks = verify_feature(verification_features)
+
+            verify_protected_files(snapshot)
+
+            if load_features() != features_after:
+                raise RuntimeError(
+                    "Feature plan changed during verification."
+                )
+
+        except Exception as error:
+            updated_feature["status"] = "pending"
+
+            FEATURE_FILE.write_text(
+                json.dumps(
+                    features_after,
+                    indent=2,
+                    ensure_ascii=False
+                ) + "\n"
+            )
+
+            with PROGRESS_FILE.open("a") as progress:
+                progress.write(
+                    f"\n### Independent verification: "
+                    f"{feature_id}\n"
+                    "- Result: FAILED\n"
+                    f"- Reason: {error}\n"
+                    "- Feature returned to pending.\n"
+                )
+
+            raise RuntimeError(
+                "Independent verification failed. "
+                "No commit created."
+            ) from error
+
+        # Only the harness marks a feature complete.
+        updated_feature["status"] = "complete"
+
+        FEATURE_FILE.write_text(
+            json.dumps(
+                features_after,
+                indent=2,
+                ensure_ascii=False
+            ) + "\n"
+        )
+
+        with PROGRESS_FILE.open("a") as progress:
+            progress.write(
+                f"\n### Independent verification: "
+                f"{feature_id}\n"
+                "- Result: PASSED\n"
+            )
+
+            for check in checks:
+                progress.write(f"- Passed: `{check}`\n")
+
+        if args.autocommit:
+            commit_feature(
+                updated_feature,
+                head_before
+            )
+
+        print(f"\nFeature {feature_id} verified successfully.")
 
         if iteration < args.max_iterations:
-            print("Starting a fresh session in three seconds...")
+            print("Starting next session in three seconds...")
             time.sleep(3)
 
     print_progress(load_features())
 
     print("Iteration limit reached.")
+
 
 
 def main():
@@ -513,6 +626,12 @@ def main():
         help="Maximum seconds per session. Default: 1800."
     )
 
+    parser.add_argument(
+    "--autocommit",
+    action="store_true",
+    help="Commit each verified feature automatically."
+    )
+
     args = parser.parse_args()
 
     if args.max_iterations < 1:
@@ -520,6 +639,15 @@ def main():
 
     if args.timeout < 1:
         parser.error("--timeout must be positive.")
+
+    if (
+        not args.init
+        and args.max_iterations > 1
+        and not args.autocommit
+    ):
+        parser.error(
+            "Multiple iterations require --autocommit."
+        )
 
     try:
         require_clean_repository()

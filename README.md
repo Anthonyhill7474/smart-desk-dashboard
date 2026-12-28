@@ -122,16 +122,21 @@ part of the ASP.NET Core shared framework.
   changes through touch or hardware, or when the provider reports a change in
   availability.
 - `GET /api/dashboard/state` returns the same snapshot with `Cache-Control:
-  no-store`. Read it after reconnect if needed. The revision increases with
-  state changes during each backend run and resets on restart. Use the revision
-  to discard older messages that arrive after a newer snapshot, and reset the
-  comparison on a fresh connection. The server sends current state on connect
-  without replaying missed messages.
+  no-store`. The revision increases with state changes during each backend run
+  and resets on restart. The server sends current state on connect without
+  replaying missed messages.
 - In Development, connect to `/api/diagnostics/hardware-events`. This hub sends
   a `DashboardState` snapshot on connection, then ordered `HardwareEvent`
   messages with two fields, `hardwareEvent` and `dashboard`. The `dashboard`
   field is the state captured after processing that event. The route and its
   negotiation endpoint return HTTP 404 outside Development.
+
+The dashboard browser uses the hub's JSON protocol over a same-origin
+WebSocket. It signals interruptions and retries automatically. On reconnect,
+the hub sends the current page and hardware availability. For each connection,
+the browser discards updates whose revisions are at or below the last applied
+revision. Touch navigation continues to use the REST API, including during a
+WebSocket interruption when the API is reachable.
 
 | `hardwareEvent.kind` | Other fields |
 |---|---|

@@ -384,3 +384,21 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F015, Synchronise dashboard state in the browser
+
+- Confirmed F014 and its transitive dependencies are complete. The dashboard subscribes to the existing SignalR hub over a same-origin WebSocket, shows a status message while reconnecting, and applies the hub's snapshot for the active page and hardware availability on each new connection. The revision comparison starts fresh per connection to support backend restarts. The client clears old socket handlers and timers and retries after a two-second delay. Touch navigation can use the REST API during an interruption.
+- Used the browser's WebSocket API for the existing JSON handshake, dashboard messages and keepalive. No new packages or configuration are required. From `frontend/`, `npm view @microsoft/signalr version --fetch-retries=0 --fetch-timeout=6500` failed with `ENOTFOUND registry.npmjs.org`.
+- Changed `frontend/src/App.tsx`, `frontend/src/dashboardUpdates.ts`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DashboardUpdatesTests.cs`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- From `frontend/`, `npm run build && npm test` passed. All 14 tests passed after correcting the WebSocket mock and mounting React Strict Mode at the root in the test fixture.
+- From the repository root, `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore` compiled the test project and reported NU1900 for unavailable NuGet advisory data. VSTest then aborted before running tests because its communications socket could not bind. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet run --no-build --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081` loaded the Development profile and reached Kestrel, which could not bind the loopback port. `git diff --check` passed.
+- Criterion 1 passed in the component test with a simulated incoming navigation update and no refresh or REST navigation fetch. Criterion 2 passed in the component test for interruption feedback, reconnection, and restoration of the page and hardware state. The new backend integration test compiles and covers a genuine simulated button press and hardware disconnection while a client is offline. Its execution awaits loopback access. Criterion 3 passed under React Strict Mode. The test checks socket cleanup, a single replacement connection, rejection of older and duplicate updates, and rejection of an in-flight REST response after resynchronisation.
+- Status is **ready**. The harness should run VSTest and the Development startup and HTTP health smoke check on loopback. No live browser end-to-end test was run. The browser suite is scheduled for F032, and F015 requires no physical hardware verification.
+
+### Independent verification: F015
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmpfn_oigo4`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

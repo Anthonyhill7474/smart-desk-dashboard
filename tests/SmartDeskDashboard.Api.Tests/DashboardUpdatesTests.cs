@@ -87,6 +87,42 @@ public class DashboardUpdatesTests
     }
 
     [Fact]
+    public async Task ReconnectingClientReceivesChangesMadeWhileItWasDisconnected()
+    {
+        await using var app = Program.BuildApplication(
+            ["--environment", "Development", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await app.StartAsync(token);
+        using var client = CreateClient(Assert.Single(app.Urls));
+        using var diagnostics = new SignalRConnection();
+        await diagnostics.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token);
+
+        using (var disconnected = new SignalRConnection())
+        {
+            await disconnected.ConnectAsync(client.BaseAddress!, DashboardHubPath, token);
+            await disconnected.ReadUpdateAsync("DashboardState", token,
+                snapshot => snapshot.GetProperty("isHardwareAvailable").GetBoolean());
+        }
+
+        var simulator = Assert.IsType<SimulatedHardwareProvider>(app.Services.GetRequiredService<IHardwareProvider>());
+        Assert.True(simulator.TryPublishInput(new ButtonEvent(ButtonId.Button3, InputEdge.Pressed)));
+        await simulator.DisposeAsync();
+        await diagnostics.ReadUpdateAsync("HardwareEvent", token, update =>
+        {
+            var dashboard = update.GetProperty("dashboard");
+            return dashboard.GetProperty("activePageId").GetString() == "spotify"
+                && !dashboard.GetProperty("isHardwareAvailable").GetBoolean();
+        });
+
+        using var reconnected = new SignalRConnection();
+        await reconnected.ConnectAsync(client.BaseAddress!, DashboardHubPath, token);
+        var restored = await reconnected.ReadUpdateAsync("DashboardState", token);
+        Assert.Equal("spotify", restored.GetProperty("activePageId").GetString());
+        Assert.False(restored.GetProperty("isHardwareAvailable").GetBoolean());
+    }
+
+    [Fact]
     public async Task ProductionExposesDashboardUpdatesAndRejectsDiagnosticConnections()
     {
         await using var app = Program.BuildApplication(

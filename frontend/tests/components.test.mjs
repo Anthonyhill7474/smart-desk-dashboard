@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
 import { createWindow } from 'domino';
-import { act, createElement, useState } from 'react';
+import { act, createElement, StrictMode, useState } from 'react';
 import { createServer } from 'vite';
 
-const window = createWindow();
+const window = createWindow('', 'http://127.0.0.1:5173');
 const { document } = window;
 Object.assign(globalThis, { window, document, IS_REACT_ACT_ENVIRONMENT: true });
 
 const { createRoot } = await import('react-dom/client');
 
-async function render(t, component) {
+async function render(t, component, { strict = false } = {}) {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -18,7 +18,8 @@ async function render(t, component) {
     await act(() => root.unmount());
     document.body.removeChild(container);
   });
-  await act(() => root.render(createElement(component)));
+  const element = createElement(component);
+  await act(() => root.render(strict ? createElement(StrictMode, null, element) : element));
   return container;
 }
 
@@ -37,6 +38,37 @@ const pages = [
 
 function navigationResponse(activePageId) {
   return Response.json({ activePageId, pages });
+}
+
+class DashboardSocket {
+  static instances = [];
+
+  constructor(url) {
+    this.url = url.href;
+    this.sent = [];
+    DashboardSocket.instances.push(this);
+  }
+
+  send(message) {
+    this.sent.push(message);
+  }
+
+  receive(...messages) {
+    this.onmessage?.({ data: messages.map(message => JSON.stringify(message) + '\u001e').join('') });
+  }
+
+  close() {
+    this.closed = true;
+  }
+}
+
+globalThis.WebSocket = DashboardSocket;
+beforeEach(() => {
+  DashboardSocket.instances = [];
+});
+
+function dashboardUpdate(activePageId, isHardwareAvailable, revision) {
+  return { type: 1, target: 'DashboardState', arguments: [{ activePageId, isHardwareAvailable, revision }] };
 }
 
 test('DashboardShell puts navigation beside a focusable page region in the development preview', async (t) => {
@@ -120,6 +152,76 @@ test('App can retry loading navigation after a failed request', async (t) => {
   await act(() => container.querySelector('main button').click());
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
   assert.equal(container.querySelector('nav [aria-current="page"]').textContent, 'Spotify');
+});
+
+test('App follows live dashboard updates and replaces stale state once on reconnect', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const delayedTouch = Promise.withResolvers();
+  const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    assert.equal(url, '/api/navigation');
+    return options.method === 'PUT' ? delayedTouch.promise : navigationResponse('home');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App, { strict: true });
+  const active = () => container.querySelector('nav [aria-current="page"]').textContent;
+  const status = () => [...container.querySelectorAll('[role="status"]')].map(node => node.textContent);
+  const [strictModeProbe, first] = DashboardSocket.instances;
+  assert.equal(strictModeProbe.closed, true);
+  assert.equal(strictModeProbe.onmessage, null);
+  assert.equal(first.url, 'ws://127.0.0.1:5173/api/dashboard/updates');
+
+  await act(() => {
+    first.onopen();
+    first.receive({}, dashboardUpdate('home', true, 6));
+  });
+  assert.deepEqual(first.sent, ['{"protocol":"json","version":1}\u001e']);
+  assert.ok(status().includes('Hardware: available'));
+  const initialFetchCount = fetch.mock.callCount();
+  await act(() => first.receive(dashboardUpdate('spotify', true, 7)));
+  assert.equal(active(), 'Spotify');
+  assert.equal(container.querySelector('main h1').textContent, 'Spotify');
+  assert.equal(fetch.mock.callCount(), initialFetchCount);
+
+  await act(() => container.querySelector('nav button').click());
+  await act(() => first.onclose());
+  assert.ok(status().includes('Dashboard updates interrupted. Reconnecting…'));
+  assert.equal(active(), 'Spotify');
+  assert.equal(first.onmessage, null);
+  assert.equal(first.onclose, null);
+  assert.equal(first.onerror, null);
+  assert.equal(first.closed, true);
+
+  await act(() => t.mock.timers.tick(2_000));
+  assert.equal(DashboardSocket.instances.length, 3);
+  const second = DashboardSocket.instances.at(-1);
+  await act(() => {
+    second.onopen();
+    second.receive({}, dashboardUpdate('productivity', false, 3));
+  });
+  assert.equal(active(), 'Productivity');
+  assert.deepEqual(status(), ['Hardware: unavailable']);
+
+  await act(() => {
+    first.receive(dashboardUpdate('spotify', true, 8));
+    second.receive(dashboardUpdate('spotify', true, 2), dashboardUpdate('spotify', true, 3));
+    delayedTouch.resolve(navigationResponse('home'));
+  });
+  assert.equal(active(), 'Productivity');
+  assert.deepEqual(status(), ['Hardware: unavailable']);
+  await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
+  assert.equal(active(), 'Device Settings');
+  assert.deepEqual(status(), ['Hardware: available']);
+
+  await act(() => t.mock.timers.tick(15_000));
+  assert.equal(first.sent.length, 1);
+  assert.equal(second.sent.at(-1), '{"type":6}\u001e');
+  await act(() => second.receive({ type: 6 }));
+  await act(() => t.mock.timers.tick(15_000));
+  assert.equal(second.closed, undefined);
+  await act(() => t.mock.timers.tick(15_000));
+  assert.ok(status().includes('Dashboard updates interrupted. Reconnecting…'));
+  assert.equal(second.onmessage, null);
 });
 
 test('App displays backend health from the relative API endpoint', async (t) => {

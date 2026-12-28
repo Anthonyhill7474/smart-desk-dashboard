@@ -202,7 +202,7 @@
       "With the connection interrupted, the UI signals the interruption. After reconnect, a snapshot restores the active page and hardware availability, including changes made during the interruption.",
       "A test verifies that reconnecting does not register duplicate listeners or allow older updates to overwrite the current snapshot."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F016",

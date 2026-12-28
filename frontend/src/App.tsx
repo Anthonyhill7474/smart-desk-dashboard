@@ -1,23 +1,49 @@
-import { useEffect, useState } from 'react';
-import { getNavigation, selectPage, type NavigationSnapshot } from './api';
+import { useEffect, useRef, useState } from 'react';
+import { getNavigation, selectPage, type DashboardPage } from './api';
 import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
+import { subscribeDashboardUpdates } from './dashboardUpdates';
+
+type DashboardView = {
+  connection: 'connecting' | 'connected' | 'interrupted';
+  activePageId?: string;
+  isHardwareAvailable?: boolean;
+};
 
 export function App() {
-  const [navigation, setNavigation] = useState<NavigationSnapshot>();
+  const [pages, setPages] = useState<DashboardPage[]>([]);
+  const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
+  const pushCount = useRef(0);
   const [request, setRequest] = useState<{ pageId?: string }>({});
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
+  useEffect(() => subscribeDashboardUpdates(snapshot => {
+    pushCount.current++;
+    setDashboard({
+      connection: 'connected',
+      activePageId: snapshot.activePageId,
+      isHardwareAvailable: snapshot.isHardwareAvailable,
+    });
+  }, () => {
+    setDashboard(current => ({ ...current, connection: 'interrupted' }));
+  }), []);
+
   useEffect(() => {
     const controller = new AbortController();
+    const pushesAtRequestStart = pushCount.current;
     const result = request.pageId === undefined
       ? getNavigation(controller.signal)
       : selectPage(request.pageId, controller.signal);
 
     result.then(snapshot => {
       if (!controller.signal.aborted) {
-        setNavigation(snapshot);
+        setPages(snapshot.pages);
+        // REST still supports touch during an interruption. The hub owns the live page.
+        if (pushCount.current === pushesAtRequestStart) {
+          setDashboard(current => current.connection === 'connected'
+            ? current : { ...current, activePageId: snapshot.activePageId });
+        }
         setStatus('ready');
       }
     }, () => {
@@ -34,11 +60,11 @@ export function App() {
     setRequest({ pageId });
   }
 
-  const activePage = navigation?.pages.find(page => page.id === navigation.activePageId);
+  const activePage = pages.find(page => page.id === dashboard.activePageId);
 
   return (
     <DashboardShell
-      pages={navigation?.pages ?? []}
+      pages={pages}
       activePageId={activePage?.id}
       navigationPending={status === 'loading'}
       onSelectPage={requestNavigation}
@@ -48,6 +74,10 @@ export function App() {
         <ErrorState message="Dashboard navigation unavailable." onRetry={() => requestNavigation()} />
       )}
       {activePage?.id === 'home' ? <HomePage /> : activePage && <h1>{activePage.label}</h1>}
+      {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
+      {dashboard.connection === 'connected' && (
+        <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>
+      )}
     </DashboardShell>
   );
 }

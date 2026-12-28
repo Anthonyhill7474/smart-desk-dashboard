@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { createWindow } from 'domino';
 import { act, createElement, useState } from 'react';
 import { createServer } from 'vite';
@@ -22,17 +22,45 @@ async function render(t, component) {
   return container;
 }
 
-test('App renders the dashboard heading', async (t) => {
-  const vite = await createServer({
-    server: { middlewareMode: true, ws: false, hmr: false, watch: null },
-    optimizeDeps: { noDiscovery: true, include: [] },
-  });
-  t.after(() => vite.close());
+const vite = await createServer({
+  server: { middlewareMode: true, ws: false, hmr: false, watch: null },
+  optimizeDeps: { noDiscovery: true, include: [] },
+});
+after(() => vite.close());
 
+test('App displays backend health from the relative API endpoint', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ status: 'healthy' }));
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   assert.equal(container.querySelector('main h1')?.textContent, 'Smart Desk Dashboard');
+  assert.equal(container.querySelector('[role="status"]')?.textContent, 'Backend: healthy');
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url), ['/api/health']);
 });
+
+test('App reports unavailable backend health when fetch fails', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('Network error');
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  assert.equal(container.querySelector('[role="status"]')?.textContent, 'Backend health unavailable.');
+});
+
+const healthFailures = [
+  ['a rejected fetch', 'network', async () => { throw new TypeError('Network error'); }],
+  ['an HTTP failure', 'http', async () => new Response(null, { status: 503 })],
+  ['malformed JSON', 'invalid-response', async () => new Response('<html>')],
+  ['an unexpected JSON body', 'invalid-response', async () => Response.json({ status: 'unknown' })],
+];
+
+for (const [scenario, kind, fetch] of healthFailures) {
+  test(`getHealth returns a defined error for ${scenario}`, async (t) => {
+    const { ApiError, getHealth } = await vite.ssrLoadModule('/src/api.ts');
+    t.mock.method(globalThis, 'fetch', fetch);
+    await assert.rejects(getHealth(), { constructor: ApiError, kind });
+  });
+}
 
 function StatusFixture() {
   const [status, setStatus] = useState('Unchecked');

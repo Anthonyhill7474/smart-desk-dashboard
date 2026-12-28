@@ -194,10 +194,27 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/` to see the **Smart Desk Dashboard** heading.
-The entry page runs independently of the backend. If the port is in use,
-run `npm run dev -- --port 5174` and open `http://127.0.0.1:5174/` instead.
-Press Ctrl+C to stop the development server.
+Start the backend in a separate terminal using the commands below. Open
+`http://127.0.0.1:5173/` and confirm the dashboard displays **Backend: healthy**.
+In the browser's Network panel, `GET /api/health` should return HTTP 200 from
+the Vite origin. Vite forwards `/api` requests to `http://127.0.0.1:5080`, so
+the browser can use a same-origin request without CORS configuration.
+
+If the frontend port is in use, run `npm run dev -- --port 5174` and open
+`http://127.0.0.1:5174/`. If the backend port is in use, start it from the
+repository root on another loopback port:
+
+```sh
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --launch-profile Development -- --urls http://127.0.0.1:5081
+```
+
+Point the Vite proxy to that URL from `frontend/`:
+
+```sh
+BACKEND_URL=http://127.0.0.1:5081 npm run dev
+```
+
+Press Ctrl+C in each terminal to stop its server.
 
 From `frontend/`, create a production build:
 
@@ -206,6 +223,8 @@ npm run build
 ```
 
 The build checks TypeScript before writing the static assets to `frontend/dist/`.
+When hosting those assets, serve `/api` on the same origin. The Vite proxy is
+configured for the development server.
 
 ### Frontend tests
 

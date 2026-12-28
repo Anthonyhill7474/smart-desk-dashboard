@@ -167,3 +167,27 @@ For each later coding session, record its date, feature ID, files changed, exact
 - Passed: `Backend startup and GET /api/health (HTTP 200)`
 - Passed: `npm run build`
 - Passed: `npm test`
+
+### 2026-12-28 — F006, Connect the frontend to the backend
+
+- Confirmed F003 and F005 and their transitive dependencies are complete. The React entry page requests `GET /api/health` on mount and displays the validated health status or an unavailable message. The client defines errors for fetch rejection, unsuccessful HTTP responses, and malformed or unexpected success bodies. React aborts the request on cleanup.
+- Vite's development proxy forwards `/api` to `http://127.0.0.1:5080` by default. `BACKEND_URL` selects another target, and `--port` selects another Vite port. The proxy is configured for development only. Production assets expect `/api` on their own origin. The backend launch profile and CORS configuration required no edits.
+- Changed `frontend/src/api.ts`, `frontend/src/App.tsx`, `frontend/vite.config.ts`, `frontend/tests/components.test.mjs`, `README.md`, `.agent/feature_list.json`, and `.agent/progress.md`.
+- From `frontend/`, `npm run build` passed TypeScript checking and the Vite production build. `npm test` passed all seven tests, including the existing interaction test, rendering healthy and unavailable states, checking the relative URL, and validating the four client error cases.
+- From `frontend/`, `npm run dev -- --port 5174` exited with `listen EPERM` for `127.0.0.1:5174`. From the repository root, `python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); s.close()'` independently confirmed the sandbox's bind restriction. The following configuration check from `frontend/` passed without requiring a listener:
+
+  ```sh
+  env -u BACKEND_URL node --input-type=module -e 'import assert from "node:assert/strict"; import { resolveConfig } from "vite"; const defaults = await resolveConfig({}, "serve"); const [[route, target]] = Object.entries(defaults.server.proxy); assert.equal(target, "http://127.0.0.1:5080"); assert.match("/api/health", new RegExp(route)); assert.doesNotMatch("/assets", new RegExp(route)); assert.equal(defaults.server.port, 5173); process.env.BACKEND_URL = "http://127.0.0.1:5081"; const override = await resolveConfig({ server: { port: 5174 } }, "serve"); assert.equal(override.server.proxy[route], process.env.BACKEND_URL); assert.equal(override.server.port, 5174); assert.deepEqual(override.preview.proxy, {}); console.log("Vite proxy defaults, overrides and preview isolation passed.");'
+  ```
+
+- `dotnet build backend/SmartDeskDashboard.Api.csproj` passed with zero warnings and errors. `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj` built both projects. NuGet reported NU1900 for unreachable vulnerability metadata, and VSTest aborted before running tests because its loopback communication socket could not bind. `git diff --check` passed.
+- Criterion 1 passed at the component level with a mocked response. The live Vite-to-backend browser request remains unverified because the sandbox denies loopback listeners. Criterion 2 passed for network errors, HTTP failures, malformed JSON, and unexpected JSON. For criterion 3, the relative request test and configuration checks passed, and the README documents both ports and overrides. Live forwarding with those settings remains unverified. Browser automation is scheduled for F032. Physical hardware verification is outside F006.
+- Status is **ready**. There are no known implementation blockers. The harness can run backend startup, health and automated checks in its loopback-capable environment. The live F006 browser check uses both development servers and the README's Network panel instructions.
+
+### Independent verification: F006
+- Result: PASSED
+- Passed: `dotnet build /Users/lindah/Desktop/Projects/smart-desk-dashboard/backend/SmartDeskDashboard.Api.csproj`
+- Passed: `dotnet test /Users/lindah/Desktop/Projects/smart-desk-dashboard/tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --logger trx --results-directory /var/folders/vt/vqw_8pkx5ssdjtdc0tmcjhgw0000gn/T/tmprtjgo2zl`
+- Passed: `Backend startup and GET /api/health (HTTP 200)`
+- Passed: `npm run build`
+- Passed: `npm test`

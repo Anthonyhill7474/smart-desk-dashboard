@@ -74,7 +74,7 @@
       "A frontend test verifies that a failed request and an invalid success response produce a defined client error.",
       "The frontend uses relative API requests and the documented local ports or overrides work without enabling unrestricted CORS."
     ],
-    "status": "pending"
+    "status": "complete"
   },
   {
     "id": "F007",

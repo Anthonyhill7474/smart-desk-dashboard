@@ -631,7 +631,23 @@
       "Fake OAuth endpoint tests cover callback validation, token exchange, expiry, refresh, revocation and reauthorization; credentials and tokens never appear in frontend responses, bundles or logs.",
       "Missing configuration and authorization yield an explicit disconnected state while the host and mock playback remain available."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "spotify.oauth.pkce",
+        "spotify.token-storage"
+      ]
+    }
   },
   {
     "id": "F043",
@@ -646,7 +662,19 @@
       "A documented bounded refresh cadence publishes changed playback snapshots to the browser and Home; cancellation, timeouts, rate-limit and quota responses produce stale or unavailable states without blocking other modules.",
       "Provider selection is explicit and backend-owned; no real service or credential is required for automated tests."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F044",
@@ -662,7 +690,19 @@
       "Touch and simulated controls call the same backend actions, and failed or timed-out non-idempotent actions are not automatically repeated.",
       "Frontend and backend tests verify refreshed playback and Home summaries and distinguish disconnected, rate-limited and unsupported action states."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F045",
@@ -678,7 +718,31 @@
       "Record device-unavailable and disconnect or reauthorization outcomes separately from mock test results; unavailable access leaves this feature incomplete.",
       "Full independent software verification passes; this feature does not claim that the dashboard itself streams audio."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "spotify.local"
+      ],
+      "authorization": [
+        "spotify.access"
+      ],
+      "manual": [
+        "spotify.live"
+      ],
+      "approvals": [
+        "spotify.live"
+      ]
+    }
   },
   {
     "id": "F046",
@@ -693,7 +757,19 @@
       "Tests exercise Australia/Melbourne daylight saving transitions and distinguish event time zones from display time zones.",
       "The mock calendar API has explicit empty, loading and unavailable states and requires no account."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F047",
@@ -708,7 +784,19 @@
       "Encoder scrolling and page navigation use shared backend actions and preserve global buttons 1 through 3.",
       "Calendar details are not written to diagnostic logs and no calendar modification action is exposed."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F048",
@@ -723,7 +811,22 @@
       "Fake OAuth tests cover callback validation, refresh, revoked authorization and scope denial without external accounts.",
       "Missing configuration or revoked access is reported separately from successful authorization and does not prevent dashboard startup."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "calendar.oauth.readonly"
+      ]
+    }
   },
   {
     "id": "F049",
@@ -738,7 +841,19 @@
       "Requests use cancellation and timeouts, bounded retries and refresh intervals, and distinguish disconnected, stale and unavailable data.",
       "The API never creates or modifies events; privacy-safe diagnostics omit event contents and credentials."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F050",
@@ -753,7 +868,31 @@
       "Record live authorization, refresh and disconnected behavior separately from mock results; lack of access leaves this feature incomplete.",
       "The full independent software verification passes without requiring Google credentials."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "calendar.ready"
+      ],
+      "authorization": [
+        "calendar.access"
+      ],
+      "manual": [
+        "calendar.live"
+      ],
+      "approvals": [
+        "calendar.live"
+      ]
+    }
   },
   {
     "id": "F051",
@@ -768,7 +907,19 @@
       "A bounded refresh policy exposes timestamps and last-known-good stale or unavailable state; failure leaves other modules operational.",
       "The mock source needs no account or external network access."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F052",
@@ -783,7 +934,19 @@
       "At 1024 by 600, touch and contextual simulated controls can navigate forecast sections without changing global navigation mappings.",
       "Empty, loading and unavailable weather do not hide unrelated Home summaries."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F053",
@@ -798,7 +961,22 @@
       "HTTP fixture tests cover current, hourly and daily forecasts, cancellation, timeout, rate limiting, stale data and bounded retries without real credentials.",
       "The adapter remains disabled or mock-backed when configuration is absent; weather failure does not stop the backend."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "weather.provider"
+      ]
+    }
   },
   {
     "id": "F054",
@@ -813,7 +991,31 @@
       "Record offline or stale recovery separately from fixture results; unavailable provider access leaves this feature incomplete.",
       "Independent software verification passes without live weather credentials."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "weather.ready"
+      ],
+      "authorization": [
+        "weather.access"
+      ],
+      "manual": [
+        "weather.live"
+      ],
+      "approvals": [
+        "weather.live"
+      ]
+    }
   },
   {
     "id": "F055",
@@ -829,7 +1031,19 @@
       "Backend tests cover date rollover, missing or completed tasks and corrupted storage without overwriting user data.",
       "Frontend tests cover an empty priority list and update failures; existing timer and task controls remain usable."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F056",
@@ -843,7 +1057,19 @@
       "A corrupt preferences file is preserved and produces an actionable error without preventing tasks, health or navigation.",
       "Settings responses exclude tokens and credentials; simulated and Production provider gates remain unchanged."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F057",
@@ -858,7 +1084,19 @@
       "Navigation away from a running timer preserves the session; backend restart retains the documented timer reset behavior.",
       "A browser test confirms summaries and existing timer controls remain reachable at 1024 by 600."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F058",
@@ -873,7 +1111,19 @@
       "Tests calculate bodyweight trends, weekly averages, nutrition totals and training summaries from deterministic synthetic data.",
       "No real spreadsheet layout, account or personal data is required."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F059",
@@ -888,7 +1138,19 @@
       "Browser tests verify readable compact historical charts and Home summaries at 1024 by 600 with touch and simulated navigation.",
       "Fitness content and spreadsheet identifiers are not written to logs."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F060",
@@ -903,7 +1165,25 @@
       "Fake authorization and HTTP fixture tests verify read-only scope, token refresh, selected spreadsheet and worksheet reads, scope denial, range limits, timeout and stale cached data.",
       "The adapter performs no sheet writes and exposes an explicit unavailable state when authorization or mapping is absent."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "sheets.oauth.readonly"
+      ],
+      "resources": [
+        "sheets.schema"
+      ]
+    }
   },
   {
     "id": "F061",
@@ -918,7 +1198,32 @@
       "Record access, refresh, invalid mapping and disconnected outcomes separately from synthetic fixture tests; unavailable access leaves this feature incomplete.",
       "Independent software verification passes without live Sheets credentials."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "sheets.ready"
+      ],
+      "authorization": [
+        "sheets.account",
+        "sheets.access"
+      ],
+      "manual": [
+        "sheets.live"
+      ],
+      "approvals": [
+        "sheets.live"
+      ]
+    }
   },
   {
     "id": "F062",
@@ -933,7 +1238,19 @@
       "Synthetic historical prices and market-opening states are modeled without implying current market accuracy.",
       "No trading, order placement or brokerage credentials are exposed."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F063",
@@ -948,7 +1265,19 @@
       "Browser tests verify historical charts and contextual navigation at 1024 by 600.",
       "No account, brokerage integration or transaction control appears in the UI."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F064",
@@ -963,7 +1292,22 @@
       "HTTP fixture tests verify quotes and history mapping, market status, cancellation, bounded refresh and stale behavior without live credentials.",
       "Absence or failure of provider configuration leaves the dashboard usable and does not activate brokerage access."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "markets.provider"
+      ]
+    }
   },
   {
     "id": "F065",
@@ -978,7 +1322,31 @@
       "Record rate-limit and unavailable handling separately from fixture tests; unavailable access leaves this feature incomplete.",
       "Independent software verification passes without market credentials."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "markets.ready"
+      ],
+      "authorization": [
+        "markets.access"
+      ],
+      "manual": [
+        "markets.live"
+      ],
+      "approvals": [
+        "markets.live"
+      ]
+    }
   },
   {
     "id": "F066",
@@ -993,7 +1361,22 @@
       "Tests verify currency-aware calculations and clearly label missing prices, timestamps and estimates without inventing conversion rates.",
       "No brokerage password, scraping, order entry or trade is supported; fixture data contains no private holdings."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "optIn": [
+        "holdings.opt-in"
+      ]
+    }
   },
   {
     "id": "F067",
@@ -1011,7 +1394,22 @@
       "Home remains button 1 and buttons 2 and 3 traverse the configured order with documented wraparound; touch selects the same backend page.",
       "Browser tests at 1024 by 600 cover navigation across every available page and Production simulator gating."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "dashboard",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "dashboard.navigation"
+      ]
+    }
   },
   {
     "id": "F068",
@@ -1029,7 +1427,22 @@
       "Data timestamps and stale or unavailable states remain distinguishable without obscuring navigation or unrelated modules.",
       "Any substantial visual or interaction redesign requires prior owner approval and is not included in this feature."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "dashboard",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "dashboard.accessibility"
+      ]
+    }
   },
   {
     "id": "F069",
@@ -1047,7 +1460,22 @@
       "All three simulated LEDs remain independently controllable and the documented timer lighting convention and unavailable-hardware precedence remain intact.",
       "Simulator mappings and event history remain bounded and developer-only; no physical hardware behavior is claimed."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "dashboard",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "dashboard.controls"
+      ]
+    }
   },
   {
     "id": "F070",
@@ -1063,7 +1491,19 @@
       "Unknown API routes remain API errors rather than SPA HTML; simulator UI, diagnostic endpoints and injection routes remain unavailable in Production.",
       "The build and hosting procedure is documented and existing Development proxy behavior remains unchanged."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production"
+      ]
+    }
   },
   {
     "id": "F071",
@@ -1077,7 +1517,23 @@
       "Automated artifact inspection verifies architecture metadata, expected assets and absence of simulator source, credentials and development-only configuration.",
       "Document dependency compatibility and limitations; do not claim the artifact has run successfully on Raspberry Pi hardware."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "approvals": [
+        "linux.publish-mode"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64"
+      ]
+    }
   },
   {
     "id": "F072",
@@ -1092,7 +1548,21 @@
       "Document update, rollback and backup or restore of tasks and preferences; credential protection and any platform-specific token migration remain explicitly owner-approved.",
       "A temporary-directory dry run verifies packaging and rollback steps without modifying operating-system services or a physical device."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64",
+        "release-layout"
+      ]
+    }
   },
   {
     "id": "F073",
@@ -1107,7 +1577,21 @@
       "Documentation explains operator review, failure diagnostics and rollback without including secrets or running privileged commands.",
       "Static checks validate referenced paths against the release layout; actual boot and display behavior remain unverified."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64",
+        "release-layout"
+      ]
+    }
   },
   {
     "id": "F074",
@@ -1121,7 +1605,25 @@
       "If approved and access exists, fixture tests cover synchronized display and an unavailable fallback without unauthorized scraping or copied protected lyrics.",
       "If access or approval is absent, leave this optional feature incomplete without preventing Spotify playback or the pre-hardware checkpoint."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "optIn": [
+        "lyrics.opt-in"
+      ],
+      "resources": [
+        "lyrics.rights"
+      ]
+    }
   },
   {
     "id": "F075",
@@ -1153,6 +1655,23 @@
       "Verify production hosting and linux-arm64 artifact generation and document reproducible clean-checkout setup, architecture, backup, update and rollback procedures.",
       "An owner records manual 1024 by 600 software acceptance and outstanding decisions; the report explicitly excludes physical touchscreen, electrical, Pi compatibility and on-device resource claims."
     ],
-    "status": "pending"
+    "status": "pending",
+    "milestone": "release",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64",
+        "release-layout"
+      ],
+      "manual": [
+        "release.software"
+      ]
+    }
   }
 ]

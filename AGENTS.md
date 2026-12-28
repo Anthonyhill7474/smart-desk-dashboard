@@ -136,3 +136,12 @@ Stop and request approval when:
 - Physical hardware verification is required.
 - External paid services are required.
 - System permissions or security settings need modification.
+
+## Unattended harness sessions
+
+Use the assigned feature and the gate already recorded in the reviewed
+backlog. If a new owner decision, dependency or permission is required,
+end the session with the structured blocker file described in
+`.agent/prompts/coding.md`. Keep the working tree unchanged apart from
+that report. Owner approvals, live checks and manual acceptance are host-side
+operations and cannot be performed by a coding agent.

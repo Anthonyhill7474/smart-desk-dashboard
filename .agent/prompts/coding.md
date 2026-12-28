@@ -37,7 +37,7 @@ Implement only that feature.
 Verify that every dependency is complete.
 
 If the assigned feature cannot be implemented safely
-or its dependencies are unavailable, record the blocker
+or its dependencies are unavailable, return the structured blocker described below
 and stop.
 
 Do not choose another feature during this session.
@@ -67,7 +67,7 @@ Do not introduce unrelated refactoring.
 
 If the feature requires a major architectural decision
 that is not covered by the project specification,
-record the decision required and stop.
+submit a structured decision blocker and stop.
 
 ### Step 3: Implement
 
@@ -129,8 +129,9 @@ A feature is complete only if:
 Simulation results must not be represented as
 physical hardware verification.
 
-If a manual verification is required but cannot
-be performed, record it as a blocker.
+Live-only acceptance is handled separately by the owner.
+If the assigned software feature has a declared manual gate, finish its implementation
+and hand it off as ready. The owner supplies live or manual evidence separately.
 
 
 ### Step 6: Hand Off for Independent Verification
@@ -143,8 +144,8 @@ Valid feature statuses:
 - pending: Implementation is incomplete.
 - ready: Implementation is finished and ready for
   independent verification by the Python harness.
-- blocked: A genuine prerequisite or unresolved
-  decision prevents implementation.
+- awaiting_manual_verification: Reserved for the harness after automated verification.
+- blocked: Reserved for a persistent owner-reviewed stop.
 - complete: Reserved exclusively for the Python harness.
 
 Never set a feature to complete yourself.
@@ -259,8 +260,29 @@ verification rules to obtain a passing result.
 - Do not make purchases or configure paid services.
 - Do not commit or push changes automatically.
 
-If package installation or network access is required
-but unavailable, record the exact blocker and stop.
+## Non-interactive prerequisites
+
+Do not ask approval questions or request real credentials. Do not discover
+owner credentials or fabricate approvals, live evidence, or manual acceptance.
+Do not bypass failed verification or mark a manually gated criterion complete
+without owner evidence. Use synthetic identifiers, tokens and HTTP responses. Do not read owner files or platform credential stores, including in native mode, where same-user files can be readable.
+Do not repeat a dependency installation attempt against an unchanged blocker.
+Never contact a live provider or execute commands from an unreviewed report.
+
+For a new prerequisite, leave implementation and tracked files unchanged.
+Create only `.agent/blocker.json`, matching this exact structure and the
+assigned ID:
+
+```json
+{"feature":"F042","prerequisite":"decision.required"}
+```
+
+Allowed prerequisite values are `decision.required`,
+`dependency.unavailable`, `external.unavailable`, and
+`isolation.unavailable`. Supply no free-text fields, commands or credentials.
+If partial changes already exist, preserve them for diagnosis in the session
+handoff and finish. The harness will stop the batch if the structured report
+arrives with other changes. It does not promote those changes to the owner checkout.
 
 ## Stopping Conditions
 

@@ -1,0 +1,184 @@
+# Autonomous development harness
+
+The host harness reads the reviewed backlog and owner state, skips features
+with unresolved prerequisites and assigns one feature per Codex session.
+Both execution modes use a disposable coding checkout and a separate
+verification checkout. The harness validates the assignment, protected files,
+candidate diff and unchanged owner baseline before importing verified changes.
+An unexpected coding, verification or handoff failure stops the batch.
+A valid blocker-only handoff is recorded and the batch can continue with other
+eligible features. Git checkpoints are opt-in with `--autocommit`.
+
+## Native macOS setup
+
+Native is the default. Use it for credential-free development with synthetic
+identifiers, tokens, provider responses and data. It uses the existing local
+Codex CLI login, .NET 10, Node 24, npm and Python 3.9 or later. Prepare the
+reviewed dependencies from a clean checkout with no integration credentials
+in the project or environment.
+
+```sh
+(cd frontend && npm ci)
+dotnet restore backend/SmartDeskDashboard.Api.csproj
+dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
+python3 scripts/autonomous_agent.py --mode native --dry-run --milestone calendar
+```
+
+Run the setup commands that are still needed. Sign in to the local Codex CLI
+separately if necessary. The native preflight checks installed packages against
+the reviewed npm and NuGet manifests, sandboxed Playwright Chromium and local
+loopback sockets. The harness copies installed frontend packages into the
+candidates and uses the repository's Python environment, default macOS
+Playwright cache and reviewed packages from the default NuGet cache as a restore
+fallback. Native verifier processes use a temporary home, npm offline mode and
+a NuGet configuration with no remote sources. Package provisioning and changes
+to approved dependencies are owner-reviewed steps outside the batch.
+
+### Native security limits
+
+Coding uses Codex `workspace-write`, disabled shell networking, approval
+policy `never` and non-interactive execution. Codex uses its local login for
+model access. Its generated shell receives a separate minimal environment.
+Verification executes on the host with a filtered environment and can use
+host networking for loopback tests. Fixture tests must use mocked provider
+responses. Native verification does not enforce an outbound network boundary.
+
+Both processes run under the same user. A temporary home, the Codex shell
+sandbox and environment filtering cannot prevent all filesystem reads,
+Keychain access or tampering by same-user build and test code. Owner approval
+and evidence files are local workflow controls. Keep confidential credentials
+in an appropriately protected store and avoid running native development in a
+session that exposes live services or secrets to same-user code. Use native
+only for code you are willing to run as your development account. Never use it
+for live or authorization-sensitive operations.
+
+## Commands
+
+Run from the repository root with Python 3.9 or later. Status commands use no AI. A reported eligible feature has satisfied the evaluated prerequisites. A runner message identifies checks that could not be performed.
+
+| Command options | Effect |
+| --- | --- |
+| `--mode native\|isolated` | Select macOS development or the optional Docker runner. Defaults to native. |
+| `--status`, `--dry-run`, `--list-blocked` | Show evaluated readiness, preview the order, or list waiting items. |
+| `--feature F046`, `--milestone calendar` | Restrict the selection. Dependencies still apply. |
+| `--list-approvals`, `--approve ID`, `--revoke ID` | Display reviewed scope, grant or revoke a host approval. `--expires-in-days N` adds a deadline. |
+| `--mode isolated --check-isolation` | Probe protected-file and synthetic credential access with no model invocation. The standalone flag also selects isolated mode. |
+| `--resume-verification Fxxx` | Independently rerun checks for a committed implementation. In isolated mode, also start software verification for a pending live-only acceptance row after its owner gates are satisfied. |
+| `--confirm-manual Fxxx [--attest-live]` | Record owner acceptance after checking the committed implementation and current automated evidence. Live gates require `--attest-live`. |
+| `--clear-blocker Fxxx` | Clear a persisted structured blocker after reviewing the resolution. |
+| `--init` | Create the initial plan when no plan exists. |
+| `--max-iterations N --autocommit` | Run at most N coding attempts. Multi-feature runs require checkpoints. |
+| `--model NAME --effort medium --timeout 1800` | Configure Codex. Defaults are `gpt-6.2-sol`, `medium` and 1,800 seconds. |
+
+`--autocommit` is optional for single-feature runs and manual or verification-only operations. Without it, review and commit the resulting work before resuming. When recovering work from an older harness, review and checkpoint the ready implementation first. A manual checkpoint is labelled as awaiting owner evidence. It is incomplete until the explicit owner command succeeds. The material fingerprint covers the full candidate tree except the feature status file and progress log, including tests and docs. Subsequent material changes can require re-verification and re-acceptance, including changes across modules. Review the printed acceptance criteria before confirming. No live result is inferred from automated tests.
+
+## Optional isolated Linux setup
+
+The isolated adapter requires a local Docker-compatible Linux VM via `/var/run/docker.sock`. Use only an image and daemon you control. The Linux environment must support both Codex's inner sandbox and Chromium's sandbox with the existing restrictions. Using a different VM that supports both is appropriate if the installed Docker backend cannot. Do not supply privileged flags, mount the Docker socket, or turn off either sandbox. This adapter is fail-closed until the probes succeed. An unavailable or failing Docker runner leaves isolated work waiting. It does not fall back to native.
+
+After reviewing and committing the harness and existing manifests, prepare the image from tracked files. These commands download public build dependencies only, and use no integration credentials. Check Docker Desktop licensing for your organisation if it applies.
+
+```sh
+git archive HEAD | docker build -f scripts/runner.Dockerfile -t smart-desk-runner:reviewed -
+mkdir -p "$HOME/.config/smart-desk-dashboard"
+docker image inspect smart-desk-runner:reviewed --format '{"image":"{{.Id}}"}' \
+  > "$HOME/.config/smart-desk-dashboard/runner.json"
+docker volume create smart-desk-codex-auth
+docker run --rm -it --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges \
+  --mount type=volume,source=smart-desk-codex-auth,target=/codex-auth \
+  --env CODEX_HOME=/codex-auth --env HOME=/tmp \
+  --entrypoint codex smart-desk-runner:reviewed login --device-auth
+python3 scripts/autonomous_agent.py --mode isolated --check-isolation
+```
+
+Device login is a one-time owner operation before unattended runs and may require workspace permission. Use the dedicated volume only for Codex authentication. Leave the host's Codex configuration, MCP connectors, SSH, Keychain and integration tokens outside the image and mounts. The Codex CLI and its authentication volume have network access. Model-generated commands are also subject to Codex's inner sandbox with shell networking disabled. The offline verifier has no access to the authentication volume. Do not use a host reachable from the VM that offers unprotected credential or decision endpoints. See [Codex authentication](https://learn.chatgpt.com/docs/auth?surface=cli), [Codex sandboxing](https://learn.chatgpt.com/docs/agent-approvals-security?surface=cli), [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/) and [Docker networking](https://docs.docker.com/engine/network).
+
+The harness checks the image and does not pull it. The owner recipe installs the exact lockfile packages with `npm ci` in `/opt/frontend`, the existing NuGet manifests with `dotnet restore`, and Playwright from `requirements.txt` in `/opt/venv`. Cached dependencies are reused. For a new dependency, record its exact approved name/version in the relevant manifest and lockfile, review and checkpoint those changes, rebuild the reviewed image and repeat the isolation check. For npm the safe manual manifest update from `frontend/` is `npm install --save-exact PACKAGE@VERSION` or add `--save-dev` for tooling, followed by `npm ls PACKAGE --depth=0`. For NuGet add the pinned PackageReference to its project and verify with `dotnet restore PROJECT`. For unchanged manifests there is no additional checkpoint. These are owner operations. A coding agent cannot request arbitrary host commands. The isolated runner probes synthetic protected host files, the Git and policy mounts, Codex sandbox behavior and the verifier network namespace before a batch. A passing probe applies to that runner and configuration. Keep owner state, app credentials and the host Codex login outside the mounted checkouts. The coding container receives only its dedicated Codex login volume. A recorded blocker remains skipped until evaluated readiness or a reviewed decision changes, or the owner uses `--clear-blocker`.
+
+## Trust and records
+
+The host maintains `~/.config/smart-desk-dashboard/`.
+
+| File | Purpose |
+| --- | --- |
+| `config.json` | Owner's configuration identifiers and readiness flags. |
+| `approvals.json` | Unique record ID, scope, feature, fingerprint, timestamps and revocation. |
+| `evidence.json` | Automated check results and revision-bound owner attestations. |
+| `blockers.json` | Structured blocker IDs and retry fingerprints. |
+| `runner.json` | Owner-selected immutable local image ID. |
+| `last-run.json` | Machine-readable summary of the last execution. |
+
+Run owner commands from an owner-controlled session on a reviewed checkout
+with untrusted jobs stopped. Grant or revoke each decision explicitly. The
+native scheduler accepts reviewed design and fixture decisions as workflow
+inputs. Native execution cannot run features carrying real configuration or
+authorization prerequisites, live acceptance rows, the optional authorized
+lyrics research or Linux ARM64 artifact checks. Owner-reviewed live execution
+is separate from both modes. For live-only rows the owner first reviews and
+authorizes access, then runs isolated credential-free regressions with
+`--resume-verification` and records the live result with
+`--mode isolated --confirm-manual Fxxx --attest-live`. The command records an
+attestation and checks gates and current isolated evidence. It does not make
+a provider request or independently authenticate the caller. If the host
+cannot protect the live operation or the isolated probes fail, leave the live
+row pending and continue eligible native work. See [Integration setup](INTEGRATION_SETUP.md).
+
+The verifier runs existing .NET build, VSTest, HTTP smoke, TypeScript/Vite, Node and Playwright checks based on established foundation features. Fixture-specific assertions belong in those suites. Production and ARM64 handlers add same-origin HTTP and SignalR checks, publishing and artifact inspection. Tests and build code can influence their results, so owner review remains necessary for correctness and any live use. Subprocess output is withheld in both modes. Verification failures stop the batch without importing the failed candidate. The summary records checked stages and safe failure categories. A failed container result never becomes acceptance evidence. The standalone verification script remains available for explicitly owner-reviewed local execution.
+
+## Schema
+
+The six original fields are unchanged. The optional `milestone` uses a named group. `gates` uses registered identifiers, with no shell commands, secrets, or free-text tool configuration. Existing completed F001–F041 are unchanged.
+
+```json
+{
+  "id": "F042",
+  "name": "Authorize Spotify playback access",
+  "description": "Implement and test the approved authorization flow with fixtures",
+  "dependencies": ["F040", "F041"],
+  "acceptanceCriteria": ["Exercise a synthetic callback"],
+  "status": "pending",
+  "milestone": "spotify",
+  "gates": {
+    "approvals": ["spotify.oauth.pkce", "spotify.token-storage"],
+    "packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"],
+    "verification": ["fixtures"]
+  }
+}
+```
+
+Other supported arrays are `config`, `authorization`, `resources`, `optIn` and `manual`. Manual and live IDs are bound to their assigned feature. Omitted metadata adds no gate. The order is the plan array order. Only independently complete dependencies count. A missing gate never changes a pending status to blocked. Legacy `ready` indicates an unfinished independent verification handoff. Checkpoints you create yourself must preserve the reviewed policies, feature statuses and acceptance criteria.
+
+## Roadmap gates
+
+| Features | Readiness and evidence |
+| --- | --- |
+| F040–F041 | Complete credential-free foundations. |
+| F042–F044 | F042 requires PKCE and token storage approval. F042–F044 use fixtures. |
+| F045 | Spotify config, live approval, confirmed access and owner-attested live evidence. |
+| F046–F050 | F046–F047 use mock data. F048 requires Google OAuth/read-only approval. F049 uses fixtures. F050 requires separate live approval, access and acceptance. |
+| F051–F054 | F051–F052 use mocks. F053 requires provider approval. F054 requires location/config readiness, authorized access and live acceptance. |
+| F055–F057 | Local tasks, preferences and mock calendar summary. |
+| F058–F061 | F058–F059 use synthetic data. F060 requires schema and read-only authorization approval with a synthetic mapping in code and tests. F061 requires separate account authorization, live approval, confirmed resource access and acceptance. |
+| F062–F066 | F062–F063 use mock data. F064 requires provider approval. F065 requires live approval, access and acceptance. F066 requires opt-in. |
+| F067–F069 | Separate owner approvals for navigation, existing-layout accessibility and simulated controls. |
+| F070–F073 | F070 can run natively. F071–F073 require isolated ARM64 artifact checks plus any publishing approvals. |
+| F074 | Explicit opt-in plus authorized lyrics rights and provider access. |
+| F075 | Regression, production and ARM64 checks, revision-bound owner software acceptance and separate live results or connected-release limitations. |
+
+## First native batch
+
+After owner review and a clean checkpoint, preview the calendar milestone.
+Run F046 as a single feature first and review the independent verification
+and Git diff. If F046 completes, F047 is the next credential-free calendar
+feature. Use a manual checkpoint after each run or pass `--autocommit` if you
+want a multi-feature batch.
+
+```sh
+python3 scripts/autonomous_agent.py --mode native --dry-run --milestone calendar
+python3 scripts/autonomous_agent.py --mode native --feature F046
+# Alternative when ready to checkpoint eligible features automatically
+python3 scripts/autonomous_agent.py --mode native --milestone calendar --max-iterations 2 --autocommit
+```

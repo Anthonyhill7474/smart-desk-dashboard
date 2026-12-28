@@ -1,0 +1,520 @@
+import argparse
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+PROJECT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(PROJECT / "scripts"))
+
+import autonomous_agent as harness
+import isolated_checks
+import isolation
+import native
+import prerequisites as gates
+import verification
+
+
+def feature(identifier, dependencies=(), **fields):
+    return {
+        "id": identifier, "name": f"Feature {identifier}", "status": "pending",
+        "description": "Fixture plan", "acceptanceCriteria": ["Fixture accepted"],
+        "dependencies": list(dependencies), **fields,
+    }
+
+
+def arguments(**overrides):
+    return argparse.Namespace(**{
+        "feature": None, "milestone": None, "max_iterations": 1,
+        "model": "mock", "effort": "medium", "timeout": 10, "autocommit": False,
+        "init": False, "resume_verification": None, "confirm_manual": None,
+        "attest_live": False, "check_isolation": False, **overrides,
+    })
+
+
+def record():
+    return {"completed": [], "verified": [], "commits": [], "coding_sessions": 0, "features": []}
+
+
+class FakeRunner:
+    image = "synthetic-image"
+    mode = "isolated"
+
+    def __init__(self, actions=(), *, verification_exit=0, packages=(), available=True):
+        self.actions = iter(actions)
+        self.verification_exit = verification_exit
+        self.packages = packages
+        self.present = available
+        self.calls = []
+
+    def available(self):
+        return self.present
+
+    def check(self, workspace, policy):
+        self.calls.append("probe")
+
+    def execute(self, workspace, policy, command, timeout, **_):
+        self.calls.append(command[-1] if command[0] != "codex" else "agent")
+        if command[0] == "codex":
+            next(self.actions)(workspace)
+        elif command[-1] == "preflight":
+            return 0, json.dumps({name: [] for name in self.packages}).encode()
+        elif command[-1] == "verify":
+            return self.verification_exit, None
+        return 0, None
+
+
+class HarnessTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve() / "repo"
+        self.root.mkdir()
+        self.owner = gates.OwnerState(self.root.parent / "owner")
+        self.plan = self.root / ".agent/feature_list.json"
+        self.progress = self.root / ".agent/progress.md"
+        self.prompt = self.root / ".agent/coding.md"
+        self.plan.parent.mkdir()
+        self.progress.write_text("Existing progress\n")
+        self.prompt.write_text("Implement a fixture.\n")
+        (self.root / "README.md").write_text("Baseline\n")
+        (self.root / "scripts").mkdir()
+        for name in ("autonomous_agent.py", "verification.py", "isolated_checks.py", "isolation.py", "prerequisites.py", "native.py"):
+            (self.root / "scripts" / name).write_text("trusted policy\n")
+        self.git("init", "-q")
+        self.git("config", "user.name", "Harness fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        for module, values in (
+            (harness, {"ROOT": self.root, "FEATURE_FILE": self.plan, "PROGRESS_FILE": self.progress, "CODING_PROMPT": self.prompt}),
+            (verification, {"ROOT": self.root}),
+        ):
+            mock = patch.multiple(module, **values)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def git(self, *command):
+        return subprocess.check_output(["git", *command], cwd=self.root, text=True).strip()
+
+    def baseline(self, features):
+        self.plan.write_text(json.dumps(features))
+        self.git("add", ".")
+        self.git("commit", "-qm", "fixture baseline")
+
+    def session(self, runner, **kwargs):
+        execution = record()
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = harness.run_sessions(arguments(**kwargs), self.owner, runner, execution)
+        return result, execution
+
+    def ready(self, identifier):
+        def action(workspace):
+            path = workspace / ".agent/feature_list.json"
+            data = json.loads(path.read_text())
+            next(item for item in data if item["id"] == identifier)["status"] = "ready"
+            path.write_text(json.dumps(data))
+            with (workspace / ".agent/progress.md").open("a") as output:
+                output.write(f"Implemented {identifier}\n")
+            (workspace / "README.md").write_text(f"Work for {identifier}\n")
+        return action
+
+    def test_legacy_definitions_and_completed_features_preserved(self):
+        actual = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        before = json.loads(subprocess.check_output(
+            ["git", "show", "HEAD:.agent/feature_list.json"], cwd=PROJECT
+        ))
+        harness.validate_features(actual)
+        self.assertEqual(before[:41], actual[:41])
+        for old, new in zip(before, actual):
+            self.assertEqual({key: new[key] for key in old if key != "status"},
+                             {key: value for key, value in old.items() if key != "status"})
+        harness.validate_features([feature("F001")])
+
+    def test_feature_metadata_rejects_commands_and_cross_feature_identifiers(self):
+        for metadata in ({"verification": ["curl https://invalid"]}, {"approvals": ["spotify.oauth.pkce"]},
+                         {"manual": "manual"}, {"other": []}):
+            with self.subTest(metadata=metadata), self.assertRaises(RuntimeError):
+                harness.validate_features([feature("F046", gates=metadata)])
+
+    def test_dependency_order_and_selection(self):
+        plan = [feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}),
+                feature("F043", ["F042"]), feature("F046", milestone="calendar"),
+                feature("F051", milestone="weather")]
+        self.baseline(plan)
+        rows, _ = harness.assessment(plan, arguments(), self.owner, {}, FakeRunner(), harness.worktree_entries(self.root))
+        self.assertEqual(["F046", "F051"], [row["feature"] for row in rows if row["eligible"]])
+        for selection in ({"feature": "F046"}, {"milestone": "calendar"}):
+            rows, _ = harness.assessment(plan, arguments(**selection), self.owner, {}, FakeRunner(),
+                                         harness.worktree_entries(self.root))
+            self.assertEqual(["F046"], [row["feature"] for row in rows])
+
+    def test_missing_invalid_expired_revoked_and_changed_approval(self):
+        item = feature("F042", gates={"approvals": ["spotify.oauth.pkce"]})
+        identifier = "spotify.oauth.pkce"
+        self.assertEqual(gates.approval_state({}, identifier, item), "missing")
+        self.assertEqual(gates.approval_state({identifier: []}, identifier, item), "invalid")
+        approval = gates.grant_approval(identifier, item, None, 1)
+        records = {identifier: approval}
+        self.assertEqual(gates.approval_state(records, identifier, item), "valid")
+        self.assertEqual(gates.approval_state(records, identifier, {**item, "acceptanceCriteria": ["changed"]}), "invalid")
+        self.assertEqual(gates.approval_state({identifier: {**approval, "scope": "changed"}}, identifier, item), "invalid")
+        self.assertEqual(gates.approval_state({identifier: {**approval, "revoked": True}}, identifier, item), "revoked")
+        expired = {**approval, "expires": "2000-01-01T00:00:00+00:00"}
+        self.assertEqual(gates.approval_state({identifier: expired}, identifier, item), "expired")
+
+    def test_config_parsing_and_presence_without_values_or_authorization(self):
+        path = self.owner.directory / "config.json"
+        self.assertEqual(gates.config_state(path, "spotify.local"), "missing")
+        self.owner.directory.mkdir()
+        for invalid in ("no json", "[]", '{"spotify": "invalid"}'):
+            path.write_text(invalid)
+            self.assertEqual(gates.config_state(path, "spotify.local"), "invalid")
+        self.owner.write("config", {"spotify": {"client_id": gates.PLACEHOLDER, "redirect_uri": gates.CALLBACK}})
+        self.assertEqual(gates.config_state(path, "spotify.local"), "missing")
+        self.owner.write("config", {"spotify": {"client_id": "a" * 32, "redirect_uri": None}})
+        self.assertEqual(gates.config_state(path, "spotify.local"), "invalid")
+        self.owner.write("config", {"spotify": {"client_id": "a" * 32, "redirect_uri": gates.CALLBACK}})
+        self.assertEqual(gates.config_state(path, "spotify.local"), "valid")
+        issues = gates.gate_issues(feature("F045", gates={"config": ["spotify.local"],
+                                                        "authorization": ["spotify.access"]}), self.owner, {})
+        self.assertEqual([item["category"] for item in issues], ["authorization"])
+        self.assertNotIn("a" * 32, json.dumps(issues))
+
+    def test_opt_in_and_package_wait_are_separate(self):
+        item = feature("F066", gates={"optIn": ["holdings.opt-in"], "packages": ["frontend.locked"]})
+        issues = gates.gate_issues(item, self.owner, {"frontend.locked": ("missing", "npm ci")})
+        self.assertEqual([item["category"] for item in issues], ["optional", "preflight"])
+
+    def test_dry_run_status_and_owner_report_do_not_launch(self):
+        self.baseline([feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}), feature("F046")])
+        for command in ("--dry-run", "--status", "--list-blocked"):
+            runner = FakeRunner(available=False)
+            output = io.StringIO()
+            with patch.object(harness, "OwnerState", return_value=self.owner), patch.object(
+                harness, "Runner", return_value=runner
+            ), contextlib.redirect_stdout(output):
+                self.assertEqual(harness.main(["--mode", "isolated", command]), 0)
+            self.assertFalse(runner.calls)
+            self.assertIn("--approve spotify.oauth.pkce", output.getvalue())
+            self.assertIn("Coding sessions: 0", output.getvalue())
+
+    def test_skip_gated_and_continue_independent_with_checkpoint(self):
+        self.baseline([feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}),
+                       feature("F046"), feature("F047", ["F046"])])
+        outcome, execution = self.session(FakeRunner([self.ready("F046"), self.ready("F047")]),
+                                          max_iterations=2, autocommit=True)
+        self.assertEqual(outcome, "iteration limit reached")
+        self.assertEqual(execution["completed"], ["F046", "F047"])
+        self.assertEqual(execution["coding_sessions"], 2)
+        self.assertEqual(len(execution["commits"]), 2)
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_structured_report_persists_and_unchanged_run_skips(self):
+        self.baseline([feature("F046"), feature("F051")])
+
+        def blocked(workspace):
+            (workspace / ".agent/blocker.json").write_text(json.dumps({
+                "feature": "F046", "prerequisite": "dependency.unavailable",
+            }))
+
+        outcome, execution = self.session(FakeRunner([blocked, self.ready("F051")]), max_iterations=2, autocommit=True)
+        self.assertEqual(execution["completed"], ["F051"])
+        self.assertEqual(execution["coding_sessions"], 2)
+        self.assertEqual(outcome, "iteration limit reached")
+        next_outcome, next_execution = self.session(FakeRunner())
+        self.assertEqual(next_outcome, "no eligible work")
+        self.assertEqual(next_execution["coding_sessions"], 0)
+        self.assertEqual(self.owner.read("blockers")["F046"]["id"], "dependency.unavailable")
+
+    def test_no_eligible_and_preflight_wait_use_no_iterations(self):
+        self.baseline([feature("F046", gates={"packages": ["frontend.locked"]})])
+        result, execution = self.session(FakeRunner(packages=["frontend.locked"]))
+        self.assertEqual(result, "no eligible work")
+        self.assertEqual(execution["coding_sessions"], 0)
+        self.assertEqual(execution["features"][0]["issues"][0]["id"], "frontend.locked")
+
+    def test_unavailable_runner_fails_closed(self):
+        self.baseline([feature("F046")])
+        result, execution = self.session(FakeRunner(available=False))
+        self.assertEqual(result, "waiting for isolation")
+        self.assertEqual(execution["coding_sessions"], 0)
+
+    def test_unexpected_verification_failure_keeps_owner_tree_clean(self):
+        self.baseline([feature("F046"), feature("F051")])
+        runner = FakeRunner([self.ready("F046")], verification_exit=1)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "verification failed"):
+            harness.run_sessions(arguments(max_iterations=2, autocommit=True), self.owner, runner, record())
+        self.assertEqual(runner.calls.count("agent"), 1)
+        self.assertFalse(self.git("status", "--porcelain"))
+        self.assertEqual(harness.load_features()[0]["status"], "pending")
+
+    def test_dirty_tree_and_protected_changes_stop(self):
+        self.baseline([feature("F046")])
+        (self.root / "README.md").write_text("Owner change\n")
+        with self.assertRaisesRegex(RuntimeError, "uncommitted"):
+            self.session(FakeRunner())
+        self.assertEqual((self.root / "README.md").read_text(), "Owner change\n")
+        self.git("checkout", "--", "README.md")
+
+        def protected(workspace):
+            (workspace / "scripts/verification.py").write_text("altered")
+
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "Protected"):
+            self.session(FakeRunner([protected]))
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_offline_evidence_requires_manual_acceptance_and_detects_stale_source(self):
+        item = feature("F075", gates={"manual": ["release.software"]})
+        self.baseline([feature("F001", status="complete"), item, feature("F076", ["F075"])])
+        _, execution = self.session(FakeRunner([self.ready("F075")]), autocommit=True)
+        self.assertFalse(execution["completed"])
+        self.assertEqual(harness.load_features()[1]["status"], "awaiting_manual_verification")
+        self.assertIn("awaiting owner evidence", self.git("log", "-1", "--pretty=%s"))
+        runner = FakeRunner()
+        args = arguments(feature="F075", confirm_manual="F075", autocommit=True)
+        (self.root / "README.md").write_text("Material change\n")
+        self.git("add", "README.md")
+        self.git("commit", "-qm", "update material")
+        with self.assertRaisesRegex(RuntimeError, "stale"):
+            harness.confirm_manual(args, harness.load_features(), self.owner, runner, record())
+        _, retry = self.session(runner, feature="F075", resume_verification="F075", autocommit=True)
+        self.assertEqual(retry["coding_sessions"], 0)
+        self.assertEqual(retry["verified"], ["F075"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            harness.confirm_manual(args, harness.load_features(), self.owner, runner, record())
+        self.assertEqual(harness.load_features()[1]["status"], "complete")
+
+    def test_candidate_diff_failure_is_rejected_before_host_import(self):
+        self.baseline([feature("F046")])
+
+        def bad_diff(workspace):
+            self.ready("F046")(workspace)
+            (workspace / "frontend").mkdir()
+            (workspace / "frontend/example.ts").write_text("export {};  \n")
+
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "Git diff"):
+            self.session(FakeRunner([bad_diff]))
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_live_acceptance_needs_an_explicit_attestation(self):
+        self.baseline([feature("F045", status="awaiting_manual_verification",
+                               gates={"manual": ["spotify.live"]})])
+        with self.assertRaisesRegex(RuntimeError, "--attest-live"):
+            harness.confirm_manual(arguments(feature="F045", confirm_manual="F045"),
+                                   harness.load_features(), self.owner, FakeRunner(), record())
+
+    def test_mutating_owner_commands_are_rejected_in_runner(self):
+        self.baseline([feature("F042", gates={"approvals": ["spotify.oauth.pkce"]})])
+        is_file = Path.is_file
+
+        def mounted(path):
+            return path == Path("/policy/marker") or is_file(path)
+
+        with patch.object(Path, "is_file", mounted), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as error:
+                harness.main(["--approve", "spotify.oauth.pkce"])
+        self.assertEqual(error.exception.code, 2)
+        self.assertFalse(self.owner.directory.exists())
+
+    def test_confidential_environment_is_filtered(self):
+        with patch.dict(os.environ, {"Integrations__Spotify__ClientId": "sensitive", "NUGET_AUTH_TOKEN": "synthetic",
+                                     "OPENAI_API_KEY": "synthetic", "DOCKER_HOST": "tcp://synthetic"}):
+            env = isolation.controlled_env()
+            self.assertTrue(all(key not in env for key in (
+                "Integrations__Spotify__ClientId", "NUGET_AUTH_TOKEN", "OPENAI_API_KEY", "DOCKER_HOST"
+            )))
+
+    def test_verification_driver_imports_policy_in_isolated_python(self):
+        output = subprocess.check_output(
+            [sys.executable, "-I", str(PROJECT / "scripts/isolated_checks.py"), "self-check"], text=True
+        )
+        self.assertEqual(output.strip(), "Trusted verification policy loaded.")
+
+    def test_installed_package_preflight_checks_declared_versions(self):
+        frontend = self.root / "frontend"
+        frontend.mkdir()
+        manifest = {"dependencies": {"example": "1.2.3"}}
+        (frontend / "package.json").write_text(json.dumps(manifest))
+        (frontend / "package-lock.json").write_text(json.dumps({
+            "packages": {"": manifest, "node_modules/example": {"version": "1.2.3"}}
+        }))
+        with patch.object(isolated_checks, "ROOT", self.root), patch.object(isolated_checks, "version_starts",
+            return_value=True), patch.object(isolated_checks.subprocess, "run",
+            return_value=argparse.Namespace(returncode=0)), patch.object(isolated_checks.shutil, "which", return_value="tool"):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                isolated_checks.preflight()
+            self.assertEqual(json.loads(output.getvalue())["frontend.locked"], ["example@1.2.3"])
+
+    def test_timeout_kills_descendant_process_group(self):
+        pidfile = self.root / "child.pid"
+        marker = self.root / "child-still-running"
+        command = [
+            sys.executable, "-c",
+            "import subprocess,sys,time; from pathlib import Path; "
+            "child=subprocess.Popen([sys.executable,'-c',"
+            "'import sys,time; from pathlib import Path; time.sleep(0.7); Path(sys.argv[1]).touch()',sys.argv[2]]); "
+            "Path(sys.argv[1]).write_text(str(child.pid)); time.sleep(10)",
+            str(pidfile), str(marker),
+        ]
+        with self.assertRaises(subprocess.TimeoutExpired):
+            isolation.run_process(command, self.root, .4)
+        self.assertTrue(pidfile.is_file())
+        time.sleep(.6)
+        self.assertFalse(marker.exists())
+
+    def test_default_mode_uses_no_docker_and_discloses_same_user_access(self):
+        self.baseline([feature("F046")])
+        runner = FakeRunner(available=False)
+        runner.mode = "native"
+        with patch.object(harness, "OwnerState", return_value=self.owner), patch.object(
+            harness, "NativeRunner", return_value=runner
+        ), patch.object(harness, "Runner") as docker, contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(harness.main(["--dry-run"]), 0)
+        docker.assert_not_called()
+        self.assertIn("Execution mode: native", output.getvalue())
+        self.assertIn("share the owner account", output.getvalue())
+        self.assertEqual(runner.calls, [])
+
+    def test_native_runs_independent_fixture_work_with_no_isolation_probe(self):
+        self.baseline([
+            feature("F045", gates={"manual": ["spotify.live"]}),
+            feature("F046", ["F045"]), feature("F051"),
+        ])
+        runner = FakeRunner([self.ready("F051")])
+        runner.mode = "native"
+        outcome, execution = self.session(runner, autocommit=True)
+        self.assertEqual(outcome, "iteration limit reached")
+        self.assertEqual(runner.calls, ["preflight", "prepare", "agent", "verify"])
+        self.assertEqual(execution["completed"], ["F051"])
+        self.assertEqual(self.owner.read("evidence")["F051"]["execution_mode"], "native")
+        self.assertEqual(harness.load_features()[0]["status"], "pending")
+
+    def test_fixture_adapters_and_authorization_sensitive_gates(self):
+        plan = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        lookup = {item["id"]: item for item in plan}
+        for identifier in ("F042", "F043", "F044", "F048", "F053", "F060", "F064"):
+            self.assertEqual(gates.execution_issues(lookup[identifier], "native"), [], identifier)
+        for identifier in ("F045", "F050", "F054", "F061", "F065", "F071", "F074", "F075"):
+            self.assertIn("execution", {item["category"] for item in
+                                       gates.execution_issues(lookup[identifier], "native")}, identifier)
+        self.assertIn("sheets.account", lookup["F061"]["gates"]["authorization"])
+        self.assertNotIn("authorization", lookup["F060"]["gates"])
+
+    def test_live_verification_uses_owner_gates_and_never_launches_agent(self):
+        item = feature("F045", gates={"manual": ["spotify.live"], "config": ["spotify.local"],
+                                      "authorization": ["spotify.access"], "approvals": ["spotify.live"]})
+        self.baseline([item, feature("F001", status="complete")])
+        self.owner.write("config", {"spotify": {"client_id": "a" * 32, "redirect_uri": gates.CALLBACK}})
+        self.owner.write("approvals", {
+            key: gates.grant_approval(key, item, None, 30) for key in ("spotify.access", "spotify.live")
+        })
+        isolated = FakeRunner()
+        self.assertEqual(self.session(isolated)[0], "no eligible work")
+        local = FakeRunner()
+        local.mode = "native"
+        opts = {"feature": "F045", "resume_verification": "F045", "autocommit": True}
+        self.assertEqual(self.session(local, **opts)[0], "verification prerequisites unavailable")
+        self.assertNotIn("verify", local.calls)
+        self.assertEqual(self.session(isolated, **opts)[0], "verification-only checks passed")
+        self.assertEqual(isolated.calls, ["probe", "preflight", "verify"])
+        self.assertEqual(harness.load_features()[0]["status"], "awaiting_manual_verification")
+        args = arguments(feature="F045", confirm_manual="F045", attest_live=True, autocommit=True)
+        with self.assertRaisesRegex(RuntimeError, "requires --mode isolated"):
+            harness.confirm_manual(args, harness.load_features(), self.owner, local, record())
+        evidence = self.owner.read("evidence")
+        evidence["F045"]["execution_mode"] = "native"
+        self.owner.write("evidence", evidence)
+        with self.assertRaisesRegex(RuntimeError, "missing or stale"):
+            harness.confirm_manual(args, harness.load_features(), self.owner, isolated, record())
+        self.session(isolated, **opts)
+        with contextlib.redirect_stdout(io.StringIO()):
+            harness.confirm_manual(args, harness.load_features(), self.owner, isolated, record())
+        self.assertTrue(self.owner.read("evidence")["F045"]["live"])
+        self.assertEqual(harness.load_features()[0]["status"], "complete")
+
+    def test_native_subprocesses_use_filtered_environment_and_coding_sandbox(self):
+        runner = native.NativeRunner(self.root)
+        self.baseline([feature("F046")])
+        workspace, policy = harness.prepare_checkout(self.root.parent)
+        self.owner.write("config", {"spotify": {"client_id": "synthetic-owner-config"}})
+        inherited = {"Integrations__Spotify__ClientId": "inherited-value", "GOOGLE_APPLICATION_CREDENTIALS": "private",
+                     "NUGET_AUTH_TOKEN": "private", "OPENAI_API_KEY": "private", "CODEX_HOME": "unreviewed",
+                     "PYTHONPATH": "unreviewed", "E2E_CHROME_PATH": "unreviewed"}
+        with patch.dict(os.environ, inherited), patch.object(runner, "available", return_value=True), patch.object(
+            native, "run_process", return_value=(0, b"")
+        ) as run:
+            harness.launch_agent(runner, workspace, policy, "Synthetic fixture prompt", arguments(), record())
+            runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "verify"], 10)
+        prepare, coding, verifier = [call.args for call in run.call_args_list]
+        for cmd, cwd, _, _, env in (prepare, coding, verifier):
+            self.assertEqual(cwd, workspace)
+            self.assertFalse((set(inherited) - {"CODEX_HOME"}) & env.keys())
+            self.assertNotIn("synthetic-owner-config", str((cmd, env)))
+            self.assertNotEqual(env["HOME"], str(runner.home))
+        self.assertIn("workspace-write", coding[0])
+        self.assertIn('approval_policy="never"', coding[0])
+        self.assertIn("sandbox_workspace_write.network_access=false", coding[0])
+        self.assertIn('shell_environment_policy.inherit="none"', coding[0])
+        self.assertEqual(coding[-1]["CODEX_HOME"], str(runner.home / ".codex"))
+        self.assertNotEqual(coding[-1]["CODEX_HOME"], verifier[-1]["CODEX_HOME"])
+        self.assertEqual(verifier[0][1:3], ["-I", str(policy / "isolated_checks.py")])
+
+    def test_provisioned_venv_symlink_is_not_imported(self):
+        self.baseline([feature("F046")])
+        workspace, _ = harness.prepare_checkout(self.root.parent)
+        (workspace / ".venv").symlink_to(self.root / ".venv")
+        self.assertEqual(harness.worktree_entries(workspace, extra=True), harness.worktree_entries(self.root))
+        (workspace / "unexpected").symlink_to(self.root / "README.md")
+        with self.assertRaisesRegex(RuntimeError, "Non-regular"):
+            harness.worktree_entries(workspace, extra=True)
+
+    def test_native_stops_after_implementation_or_verification_failure(self):
+        self.baseline([feature("F046"), feature("F051")])
+        for failed_stage in ("implementation", "verification"):
+            with self.subTest(failed_stage=failed_stage):
+                runner = FakeRunner([self.ready("F046")], verification_exit=1)
+                runner.mode = "native"
+                execute = runner.execute
+
+                def fail(workspace, policy, command, timeout, **options):
+                    result = execute(workspace, policy, command, timeout, **options)
+                    if failed_stage == "implementation" and command[0] == "codex":
+                        return 1, None
+                    return result
+
+                with patch.object(runner, "execute", side_effect=fail), self.assertRaisesRegex(
+                    RuntimeError, "failed"
+                ):
+                    self.session(runner, max_iterations=2, autocommit=True)
+                self.assertEqual(runner.calls.count("agent"), 1)
+                self.assertEqual("verify" in runner.calls, failed_stage == "verification")
+                self.assertFalse(self.git("status", "--porcelain"))
+                self.assertEqual(harness.load_features()[0]["status"], "pending")
+                self.assertFalse(self.owner.read("evidence"))
+
+    def test_runner_verifier_mount_and_environment_policy(self):
+        self.owner.write("runner", {"image": "sha256:" + hashlib.sha256(b"image").hexdigest()})
+        runner = isolation.Runner(self.root, self.owner)
+        with patch.object(runner, "docker", return_value=(0, b"")) as docker:
+            runner.execute(self.root, self.root / "policy", ["python3"], 1)
+        options = docker.call_args_list[0].args[0]
+        self.assertIn("none", options)
+        self.assertIn("no-new-privileges", options)
+        self.assertTrue(any("target=/policy,readonly" in item for item in options))
+        self.assertTrue(any("target=/work/.git,readonly" in item for item in options))
+        self.assertFalse(any(item.startswith("type=volume") for item in options))
+        self.assertIn("-f", docker.call_args_list[-1].args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

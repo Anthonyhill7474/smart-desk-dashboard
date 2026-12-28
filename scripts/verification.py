@@ -27,14 +27,14 @@ VERIFICATION_TIMEOUT = 600
 STARTUP_TIMEOUT = 30
 
 
-def run_check(command, cwd=ROOT):
+def run_check(command, cwd=None):
     printable = shlex.join(command)
 
     print(f"\n[VERIFY] {printable}", flush=True)
 
     subprocess.run(
         command,
-        cwd=cwd,
+        cwd=cwd or ROOT,
         env={**os.environ, "CI": "true"},
         check=True,
         timeout=VERIFICATION_TIMEOUT
@@ -363,7 +363,7 @@ def verify_feature(features):
 
 def git(*args):
     result = subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.fsmonitor=false", *args],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -459,6 +459,7 @@ def commit_feature(feature, expected_head):
     subprocess.run(
         [
             "git",
+            "-c", "core.fsmonitor=false",
             "--literal-pathspecs",
             "add",
             "-A",
@@ -487,7 +488,7 @@ def commit_feature(feature, expected_head):
         )
 
     subprocess.run(
-        ["git", "diff", "--cached", "--check"],
+        ["git", "-c", "core.fsmonitor=false", "diff", "--cached", "--check"],
         cwd=ROOT,
         check=True
     )
@@ -495,7 +496,7 @@ def commit_feature(feature, expected_head):
     message = f"{feature['id']}: {feature['name']}"
 
     subprocess.run(
-        ["git", "commit", "-m", message],
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "commit", "-m", message],
         cwd=ROOT,
         check=True
     )

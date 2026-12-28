@@ -281,102 +281,28 @@ tests, `python3 --version` to check your toolchain.
 
 ## Autonomous Development
 
-The project uses a two-agent development workflow:
+The harness selects one eligible feature per Codex session, skips missing
+prerequisites and independently verifies the result in a fresh checkout.
+Native macOS is the default and uses the local Codex CLI, .NET, Node and
+`.venv`. Start with fixture-only calendar work after reviewing and committing
+the harness. Pass `--autocommit` when you want the harness to checkpoint
+verified work or continue across multiple features.
 
-1. Initializer agent: generates the feature backlog,
-   dependencies and acceptance criteria.
-2. Coding agent: implements and verifies one feature
-   per session.
+```sh
+python3 scripts/autonomous_agent.py --mode native --status
+python3 scripts/autonomous_agent.py --mode native --dry-run --milestone calendar
+python3 scripts/autonomous_agent.py --mode native --feature F046
+# Optional Docker runner for isolated verification and Linux ARM64 checks
+python3 scripts/autonomous_agent.py --mode isolated --check-isolation
+```
 
-Progress persists between sessions through Git,
-feature_list.json and progress.md.
-
-### Install Codex CLI
-
-    npm install -g @openai/codex
-
-### Authenticate
-
-    codex login
-    codex login status
-
-### Verify Codex
-
-    codex exec -m gpt-6.2-sol --effort medium \
-      -c 'approval_policy="never"' \
-      "Confirm that Codex is working."
-
-### Verify the Python Harness
-
-    python3 -m py_compile scripts/autonomous_agent.py
-    python3 scripts/autonomous_agent.py --help
-
-No additional Python packages are required.
-
-### Initialise the Feature Backlog
-
-    python3 scripts/autonomous_agent.py --init
-
-Run this only once.
-
-Review the generated files:
-
-- .agent/feature_list.json
-- .agent/progress.md
-
-Commit the reviewed development plan before continuing.
-
-### Implement One Feature
-
-    python3 scripts/autonomous_agent.py
-
-### Implement Multiple Features
-
-    python3 scripts/autonomous_agent.py --max-iterations 3
-
-### Configure Model and Reasoning
-
-    python3 scripts/autonomous_agent.py \
-      --model gpt-6.2-sol \
-      --effort high \
-      --max-iterations 1
-
-### Configure Session Timeout
-
-    python3 scripts/autonomous_agent.py --timeout 3600
-
-### Harness Arguments
-
-| Argument | Default | Description |
-|---|---|---|
-| --init | Off | Generate initial development plan |
-| --max-iterations | 1 | Maximum coding sessions |
-| --model | gpt-6.2-sol | Codex model |
-| --effort | medium | Reasoning effort |
-| --timeout | 1800 | Session timeout in seconds |
-
-Press Ctrl+C to interrupt execution.
-
-Review any partial changes before restarting.
-
-## Version Control
-
-The harness requires a clean, committed working tree
-before starting a new run.
-
-Review changes after each run:
-
-    git status
-    git diff
-    git diff --stat
-
-After verifying the changes:
-
-    git add .
-    git commit -m "Describe implemented feature"
-
-The coding agent leaves changes uncommitted for independent verification.
-The autonomous harness commits a feature after verification passes.
+Implementation and verification require a clean committed checkout. Native
+runs filter inherited credentials and use synthetic integrations, but share
+the owner account. Confidential credentials and live services require
+separate protected owner execution. Live acceptance requires owner evidence
+and independent regressions from the probed isolated runner. See the setup,
+commands and security limits in the [harness reference](docs/AUTONOMOUS_HARNESS.md)
+and [integration guide](docs/INTEGRATION_SETUP.md).
 
 ## Running the Application
 

@@ -75,6 +75,7 @@ internal sealed class MacKeychainOAuthTokenStore : IOAuthTokenStore
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     private const int NotFound = -25300;
     private const int Duplicate = -25299;
+    private const int MaxCredentialBytes = 65536;
     private static readonly byte[] Service = Encoding.UTF8.GetBytes("com.smart-desk-dashboard.oauth");
     private readonly object sync = new();
 
@@ -110,9 +111,9 @@ internal sealed class MacKeychainOAuthTokenStore : IOAuthTokenStore
             {
                 if (status == NotFound)
                     return Task.FromResult(new OAuthStoredCredential(OAuthStoreStatus.Missing));
-                if (status != 0 || length > 65536)
+                if (status != 0)
                     return Task.FromResult(new OAuthStoredCredential(OAuthStoreStatus.Unavailable));
-                if (length == 0)
+                if (length == 0 || length > MaxCredentialBytes)
                     return Task.FromResult(new OAuthStoredCredential(OAuthStoreStatus.Corrupt));
                 if (data == IntPtr.Zero)
                     return Task.FromResult(new OAuthStoredCredential(OAuthStoreStatus.Unavailable));
@@ -120,14 +121,7 @@ internal sealed class MacKeychainOAuthTokenStore : IOAuthTokenStore
                 try
                 {
                     Marshal.Copy(data, bytes, 0, bytes.Length);
-                    var credential = JsonSerializer.Deserialize<Credential>(bytes);
-                    return Task.FromResult(credential is { Version: 1 } && !string.IsNullOrWhiteSpace(credential.RefreshToken)
-                        ? new OAuthStoredCredential(OAuthStoreStatus.Found, credential.RefreshToken)
-                        : new OAuthStoredCredential(OAuthStoreStatus.Corrupt));
-                }
-                catch (JsonException)
-                {
-                    return Task.FromResult(new OAuthStoredCredential(OAuthStoreStatus.Corrupt));
+                    return Task.FromResult(DecodeCredential(bytes));
                 }
                 finally
                 {
@@ -148,10 +142,10 @@ internal sealed class MacKeychainOAuthTokenStore : IOAuthTokenStore
         if (!OperatingSystem.IsMacOS() || string.IsNullOrWhiteSpace(refreshToken) ||
             !TryAccount(provider, clientId, out var account))
             return Task.FromResult(false);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Credential(1, refreshToken));
+        var bytes = EncodeCredential(refreshToken);
         try
         {
-            if (bytes.Length > 65536) return Task.FromResult(false);
+            if (bytes.Length > MaxCredentialBytes) return Task.FromResult(false);
             lock (sync)
             {
                 var status = Find(account, out _, out var data, out var item);
@@ -202,14 +196,32 @@ internal sealed class MacKeychainOAuthTokenStore : IOAuthTokenStore
         }
     }
 
-    private static bool TryAccount(string provider, string clientId, out byte[] account)
+    internal static bool TryAccount(string provider, string clientId, out byte[] account)
     {
         account = [];
-        if (!Regex.IsMatch(provider, "^[a-z][a-z0-9-]{0,31}$") || string.IsNullOrWhiteSpace(clientId))
+        if (!Regex.IsMatch(provider, @"\A[a-z][a-z0-9-]{0,31}\z") || string.IsNullOrWhiteSpace(clientId))
             return false;
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(clientId))).ToLowerInvariant();
         account = Encoding.UTF8.GetBytes(provider + ":" + fingerprint);
         return true;
+    }
+
+    internal static byte[] EncodeCredential(string refreshToken) =>
+        JsonSerializer.SerializeToUtf8Bytes(new Credential(1, refreshToken));
+
+    internal static OAuthStoredCredential DecodeCredential(ReadOnlySpan<byte> bytes)
+    {
+        try
+        {
+            var credential = JsonSerializer.Deserialize<Credential>(bytes);
+            return credential is { Version: 1 } && !string.IsNullOrWhiteSpace(credential.RefreshToken)
+                ? new OAuthStoredCredential(OAuthStoreStatus.Found, credential.RefreshToken)
+                : new OAuthStoredCredential(OAuthStoreStatus.Corrupt);
+        }
+        catch (JsonException)
+        {
+            return new OAuthStoredCredential(OAuthStoreStatus.Corrupt);
+        }
     }
 
     private static int Find(byte[] account, out uint length, out IntPtr data, out IntPtr item) =>

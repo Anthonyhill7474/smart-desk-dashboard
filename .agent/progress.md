@@ -1664,3 +1664,24 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: production
+
+### 2026-12-29 — F076 Add reusable protected OAuth credential storage
+
+- Status **ready** for independent fixture verification. F041, F042 and their transitive dependencies are complete. The existing implementation from commit `8067067` remains the basis for this feature. There is no new prerequisite or structured blocker.
+- Criterion 1: the injected store reads, writes and deletes refresh credentials scoped to a provider and client. The Keychain format remains version 1. Tests passed for account separation, format compatibility and corrupt data without a returned token. A successfully retrieved oversized record is classified as corrupt. Provider validation now rejects trailing newlines.
+- Criterion 2: source review confirmed that the adapter uses the approved Apple Security framework generic-password service with refresh bytes passed in process and no command or logging path. The macOS configuration test resolved the adapter without opening Keychain. An unsupported store selection returned unavailable on reads and rejected writes and deletes. The same unavailable implementation is selected for explicit Keychain persistence off macOS. The platform-specific non-macOS assertion was not exercised on this macOS host.
+- Criterion 3: the socket-free probe passed 15 new storage cases and 10 existing OAuth persistence cases, including missing credentials, denied writes and deletes, and read errors. All data and provider replies were synthetic. No native Keychain operation, live provider call or physical hardware check ran. Actual Keychain restrictions and live restart acceptance belong to F079.
+- Files changed: `backend/OAuthTokenStore.cs`, `tests/SmartDeskDashboard.Api.Tests/OAuthTokenStoreTests.cs`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`. No configuration change is required.
+- Passed `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `npm run build --prefix frontend` (existing SignalR annotation warnings), `npm test --prefix frontend` (57 passing tests), and `git diff --check`.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the test assembly. The sandbox denied the VSTest loopback bind before test execution. `bash /private/tmp/smartdesk-f076.Wan7ja/run.sh` passed all 25 selected cases directly without a socket.
+- The harness still needs to run the full backend suite, startup and HTTP smoke, and existing browser suite. This backend-only change has no visual references or new browser checks. `npm run test:e2e` was not run in the sandbox.
+
+### Independent verification: F076
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

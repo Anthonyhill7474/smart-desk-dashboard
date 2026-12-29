@@ -1877,7 +1877,7 @@
       "The macOS adapter uses the approved Security framework generic-password service without passing secrets in arguments or logs; other platforms fail closed when persistent storage is selected.",
       "Synthetic tests exercise storage isolation and failure handling without accessing real Keychain credentials; actual Keychain restrictions are separately verified under F079."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "foundations",
     "gates": {
       "verification": [

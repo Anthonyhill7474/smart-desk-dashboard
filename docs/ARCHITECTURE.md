@@ -268,9 +268,12 @@ accepts the callback and clears local authorization on disconnect. The
 backend serializes exchanges, refreshes and disconnects to keep token
 rotation consistent. The injected `IOAuthTokenStore` stores only refresh
 credentials. Access tokens stay in process memory. The macOS adapter uses
-Keychain generic-password items; the provider and a client-ID fingerprint
-identify each account. Unsupported persistent stores report an error rather
-than falling back to plaintext. A backend consumer requests a valid access
+Keychain generic-password items under `com.smart-desk-dashboard.oauth`.
+The provider and a client-ID fingerprint identify each account. The stored
+record contains a version and a refresh token. Reads distinguish a missing
+item, an invalid record and an unavailable store. Unsupported persistent
+stores reject reads, writes and deletes without falling back to process
+memory or disk. A backend consumer requests a valid access
 token on demand. Platform restrictions remain unverified until owner review.
 Hosting request
 diagnostics that include query strings are disabled to protect callback codes.

@@ -858,7 +858,7 @@
       "Presentation-only state remains local; if an approved contextual mapping depends on the active subview, define and test a shared backend contract rather than diverging state.",
       "Simulated tests confirm global navigation and existing Spotify physical playback controls remain unchanged across subviews; any new contextual mappings retain applicable owner approvals."
     ],
-    "status": "ready",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

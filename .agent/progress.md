@@ -1699,3 +1699,13 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the test assembly. VSTest aborted before executing tests because the sandbox denied the loopback socket bind. The supplemental probe compiled using `dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -out:/private/tmp/smartdesk-f086.12O3S5/Probe.dll -r:/usr/local/share/dotnet/shared/Microsoft.NETCore.App/10.0.13/System.Private.CoreLib.dll -r:/usr/local/share/dotnet/shared/Microsoft.NETCore.App/10.0.13/System.Runtime.dll -r:/usr/local/share/dotnet/shared/Microsoft.NETCore.App/10.0.13/System.Console.dll -r:/private/tmp/smartdesk-f086.12O3S5/SmartDeskDashboard.Api.Tests.dll /private/tmp/smartdesk-f086.12O3S5/Probe.cs`. `dotnet exec --runtimeconfig /private/tmp/smartdesk-f086.12O3S5/SmartDeskDashboard.Api.Tests.runtimeconfig.json --depsfile /private/tmp/smartdesk-f086.12O3S5/SmartDeskDashboard.Api.Tests.deps.json /private/tmp/smartdesk-f086.12O3S5/Probe.dll` passed four global mapping cases and one Spotify mapping case.
 - The host verifier still needs to run the backend suite, startup, HTTP smoke and `npm run test:e2e`. Browser tests were not run in the sandbox. All fixtures were synthetic. No live provider or physical hardware verification ran.
 - Owner-requested repair of the retained candidate (2026-12-29): the browser run failed because headless Chromium hides scrollbars, so the scrollbar-gutter swipe check had no gutter to press. `tests/browser/run_smoke.py` now keeps real scrollbars for the browser suite. No application code or assertion changed. Removing the gutter exclusion makes the check fail, then restoring it passes.
+
+### Independent verification: F086
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

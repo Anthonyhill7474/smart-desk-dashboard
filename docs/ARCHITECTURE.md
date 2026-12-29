@@ -117,9 +117,8 @@ The [v0.2 design pack](design/README.md) defines a single shared component
 system with semantic theme tokens for Paper, Carbon and Midnight. F081
 implements the tokens in `frontend/src/dashboard-theme.css` and uses them
 for the existing shell, panels and controls. The `DashboardShell` palette
-prop updates a data attribute on the mounted dashboard. Carbon is the
-baseline until appearance selection and scheduling are implemented. The
-development simulator is outside the dashboard palette scope. Controls use
+prop updates a data attribute on the mounted dashboard. The development
+simulator is outside the dashboard palette scope. Controls use
 a higher-contrast border role alongside the v0.2 decorative border.
 Typography uses local system fonts. The existing sidebar and page layouts
 remain in place for F085 and the module-specific refinements.
@@ -132,17 +131,16 @@ general preferences without changing saved appearance. The preferences
 route reports invalid input or storage errors and preserves corrupt files
 for repair. Navigation, tasks and playback run independently.
 
-F083 will calculate an effective palette from a fixed selection or day/night
-wall-clock boundaries in the configured application timezone, defaulting to
-Australia/Melbourne. Recompute at startup, at relevant schedule changes and
-when preferences or timezone change, with deterministic DST/overnight tests;
-avoid relying solely on a one-off elapsed-duration timer. Apply token changes
-through shared presentation state without remounting business modules or
-reloading. Reject identical day/night start times; fixed mode provides a
-constant palette. Settings preview is temporary and presentation-only: Apply
-persists validated preferences, while Cancel restores the saved settings and
-recalculates the effective palette at the current time. Current Home time
-remains browser-local until the relevant planned configuration is implemented.
+F083 reads saved preferences from the local API on startup, every 30 seconds
+and when the dashboard becomes visible. The browser evaluates the schedule
+against the configured timezone once per second using its local timezone
+database. Each start is inclusive. If day starts after night, the day palette
+spans midnight. After a skipped hour the new wall time determines the palette
+immediately, and a repeated hour is evaluated on each pass. With an unavailable
+preferences response the dashboard continues using the last valid schedule or
+the Melbourne defaults on a fresh load. The mounted dashboard applies palette
+changes immediately without animation. The Settings preview and Apply and
+Cancel controls are planned for F084. The Home clock remains browser-local.
 
 Global active-page state remains backend-authoritative, with existing touch
 and physical navigation contracts. F085–F086 refine the shared shell and

@@ -181,6 +181,89 @@ test('all three shell palettes share mounted navigation and page state', async (
   }
 });
 
+const preferencesPath = '/api/settings/preferences';
+const overnightAppearance = {
+  mode: 'automatic', fixedPalette: 'carbon',
+  dayPalette: 'midnight', dayStart: '21:00', nightPalette: 'paper', nightStart: '07:00',
+};
+
+test('appearance resolves fixed and automatic palettes at local boundaries', async () => {
+  const { defaultAppearanceSchedule, readAppearanceSchedule } = await vite.ssrLoadModule('/src/appearance.ts');
+  for (const [instant, palette] of [
+    ['2026-06-01T20:59:59Z', 'carbon'], // 06:59:59 in Melbourne
+    ['2026-06-01T21:00:00Z', 'paper'],
+    ['2026-06-02T10:59:59Z', 'paper'],
+    ['2026-06-02T11:00:00Z', 'carbon'],
+  ]) assert.equal(defaultAppearanceSchedule(new Date(instant)), palette, instant);
+
+  for (const fixedPalette of ['paper', 'carbon', 'midnight']) {
+    const schedule = readAppearanceSchedule({ appearance: { ...overnightAppearance, mode: 'fixed', fixedPalette } });
+    assert.equal(schedule(new Date('2026-06-01T21:00:00Z')), fixedPalette);
+    assert.equal(schedule(new Date('2026-06-02T11:00:00Z')), fixedPalette);
+  }
+
+  const schedule = readAppearanceSchedule({ timeZone: 'UTC', appearance: overnightAppearance });
+  for (const [time, palette] of [
+    ['00:00:00', 'midnight'], ['06:59:59', 'midnight'], ['07:00:00', 'paper'],
+    ['20:59:59', 'paper'], ['21:00:00', 'midnight'],
+  ]) assert.equal(schedule(new Date(`2026-06-02T${time}Z`)), palette, time);
+});
+
+test('automatic appearance evaluates skipped and repeated Melbourne wall times', async () => {
+  const { readAppearanceSchedule } = await vite.ssrLoadModule('/src/appearance.ts');
+  const schedule = readAppearanceSchedule({ appearance: { ...overnightAppearance, dayStart: '02:30', nightStart: '04:00' } });
+  for (const [instant, palette] of [
+    ['2026-10-03T15:59:59Z', 'paper'], // 01:59:59 before the spring jump
+    ['2026-10-03T16:00:00Z', 'midnight'], // 03:00, past the skipped start
+    ['2026-10-03T17:00:00Z', 'paper'],
+    ['2026-04-04T15:29:59Z', 'paper'],
+    ['2026-04-04T15:30:00Z', 'midnight'], // First 02:30
+    ['2026-04-04T16:00:00Z', 'paper'], // Clock rolls back to 02:00
+    ['2026-04-04T16:30:00Z', 'midnight'], // Second 02:30
+  ]) assert.equal(schedule(new Date(instant)), palette, instant);
+});
+
+test('appearance rejects invalid API data including equal starts', async () => {
+  const { readAppearanceSchedule } = await vite.ssrLoadModule('/src/appearance.ts');
+  for (const body of [
+    null, { timeZone: 'Unknown/Zone' }, { appearance: null },
+    { appearance: { ...overnightAppearance, dayStart: '7:00' } },
+    { appearance: { ...overnightAppearance, dayStart: '07:00' } },
+    { appearance: { ...overnightAppearance, mode: 'fixed', dayStart: '07:00' } },
+    { appearance: { ...overnightAppearance, nightPalette: 'unknown' } },
+  ]) assert.equal(readAppearanceSchedule(body), undefined);
+});
+
+test('dashboard refreshes saved appearance, keeps the last valid schedule on failure, and recovers on remount', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: new Date('2026-06-02T10:59:59Z') });
+  let saved = { timeZone: 'Australia/Melbourne', appearance: overnightAppearance };
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, preferencesPath);
+    return saved ? Response.json(saved) : new Response(null, { status: 503 });
+  });
+  const { useDashboardPalette } = await vite.ssrLoadModule('/src/useDashboardPalette.ts');
+  const view = () => createElement('span', null, useDashboardPalette());
+  const original = await render(t, view);
+  assert.equal(original.textContent, 'paper');
+  await act(() => t.mock.timers.tick(1000));
+  assert.equal(original.textContent, 'midnight');
+
+  saved = { ...saved, timeZone: 'UTC' };
+  await act(() => t.mock.timers.tick(29_000));
+  assert.equal(original.textContent, 'paper');
+  saved = { ...saved, appearance: { ...overnightAppearance, mode: 'fixed', fixedPalette: 'midnight' } };
+  await act(() => t.mock.timers.tick(30_000));
+  assert.equal(original.textContent, 'midnight');
+  const restarted = await render(t, view);
+  assert.equal(restarted.textContent, 'midnight');
+
+  saved = null;
+  await act(() => t.mock.timers.tick(30_000));
+  assert.equal(restarted.textContent, 'midnight');
+  const withoutStorage = await render(t, view);
+  assert.equal(withoutStorage.textContent, 'carbon');
+});
+
 test('palette roles meet the contrast requirements for text, controls and focus', () => {
   const css = readFileSync(new URL('../src/dashboard-theme.css', import.meta.url), 'utf8');
   const luminance = hex => {
@@ -956,7 +1039,9 @@ test('App can retry loading navigation after a failed request', async (t) => {
   let navigationRequests = 0;
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === preferencesPath) return Response.json({ timeZone: 'Australia/Melbourne' });
     if (url === playbackPath) return Response.json(initialPlayback);
+    assert.equal(url, '/api/navigation');
     if (navigationRequests++ === 0) return new Response(null, { status: 503 });
     return navigationResponse('spotify');
   });

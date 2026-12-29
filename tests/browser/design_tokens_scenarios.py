@@ -67,6 +67,10 @@ def verify_design_tokens(page, url):
     navigation_requests = 0
     playback_requests = 0
     timer_requests = 0
+    appearance = {
+        "mode": "fixed", "fixedPalette": "carbon",
+        "dayPalette": "paper", "dayStart": "07:00", "nightPalette": "carbon", "nightStart": "21:00",
+    }
     integrations_status = "disconnected"
     playback = {
         "track": {
@@ -83,7 +87,9 @@ def verify_design_tokens(page, url):
     def serve_fixture(route):
         nonlocal active, navigation_requests, playback_requests, timer_requests
         path = urlsplit(route.request.url).path
-        if path == "/api/navigation":
+        if path == "/api/settings/preferences":
+            route.fulfill(json={"timeZone": "Australia/Melbourne", "appearance": appearance})
+        elif path == "/api/navigation":
             navigation_requests += 1
             if route.request.method == "PUT":
                 active = route.request.post_data_json["pageId"]
@@ -97,6 +103,11 @@ def verify_design_tokens(page, url):
             route.fulfill(json=playback)
         elif path == "/api/focus-timer":
             timer_requests += 1
+            if focus_timer["status"] == "Running":
+                focus_timer["remainingMs"] -= 1000
+            route.fulfill(json=focus_timer)
+        elif path == "/api/focus-timer/resume":
+            focus_timer["status"] = "Running"
             route.fulfill(json=focus_timer)
         elif path == "/api/tasks":
             route.fulfill(json=[] if stage == "initial" else tasks)
@@ -111,9 +122,14 @@ def verify_design_tokens(page, url):
         else:
             route.fulfill(status=404)
 
+    def refresh_preferences():
+        with page.expect_response("**/api/settings/preferences"):
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
     def apply_palette(palette):
         scroll_top = main.evaluate("element => element.scrollTop")
-        dashboard.evaluate("(shell, palette) => { shell.dataset.theme = palette; }", palette)
+        appearance.update(mode="fixed", fixedPalette=palette)
+        refresh_preferences()
         expect(dashboard).to_have_css("background-color", PALETTES[palette])
         assert main.evaluate("element => element.scrollTop") == scroll_top
 
@@ -123,6 +139,7 @@ def verify_design_tokens(page, url):
         expect(control).to_have_attribute("aria-current", "page")
 
     page.emulate_media(reduced_motion="reduce")
+    page.clock.set_fixed_time("2026-06-02T10:59:59Z")  # 20:59:59 in Melbourne
     page.route("**/api/**", serve_fixture)
     # Closing inside the route handler hangs Playwright's sync client.
     sockets = []
@@ -194,6 +211,14 @@ def verify_design_tokens(page, url):
         expect_contrast(progress, "borderTopColor", 3, outside=True)
         expect_contrast(main.get_by_role("heading", name=TRACK_TITLE, exact=True), "color", 4.5)
 
+    appearance.update(mode="automatic")
+    refresh_preferences()
+    expect(dashboard).to_have_css("background-color", PALETTES["paper"])
+    page.clock.set_fixed_time("2026-06-02T11:00:00Z")
+    expect(dashboard).to_have_css("background-color", PALETTES["carbon"])
+    expect(device).to_have_value("fixture-speaker")
+    expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
+    expect(progress).to_have_attribute("data-fixture", "mounted")
     assert progress.evaluate("node => node.value") >= progress_mark
     assert (navigation_requests, playback_requests) == reads
     assert active == "spotify"
@@ -224,3 +249,20 @@ def verify_design_tokens(page, url):
     assert (navigation_requests, timer_requests) == reads
     assert active == "productivity"
     expect(nav.get_by_role("button", name="Productivity", exact=True)).to_have_attribute("aria-current", "page")
+
+    main.get_by_role("button", name="Resume", exact=True).tap()
+    expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
+    timer = main.get_by_role("timer")
+    timer.evaluate("node => { node.dataset.fixture = 'mounted'; }")
+    appearance.update(mode="automatic")
+    refresh_preferences()
+    expect(dashboard).to_have_css("background-color", PALETTES["carbon"])
+    page.clock.set_fixed_time("2026-06-02T21:00:00Z")  # 07:00 the next morning
+    expect(dashboard).to_have_css("background-color", PALETTES["paper"])
+    expect(timer).to_have_attribute("data-fixture", "mounted")
+    expect(timer).not_to_have_text("10:43")
+    expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
+    expect(draft).to_have_value("Unsaved fixture draft")
+    expect(nav.get_by_role("button", name="Productivity", exact=True)).to_have_attribute("aria-current", "page")
+    assert navigation_requests == reads[0]
+    assert main.evaluate("element => element.getAnimations({subtree: true}).length === 0")

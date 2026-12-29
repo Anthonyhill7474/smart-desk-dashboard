@@ -8,6 +8,7 @@ import { HardwareSimulator } from './HardwareSimulator';
 import { SpotifyPage } from './SpotifyPage';
 import { ProductivityPage } from './ProductivityPage';
 import { DeviceSettingsPage } from './DeviceSettingsPage';
+import { useDashboardPalette } from './useDashboardPalette';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -20,6 +21,7 @@ type DashboardView = {
 };
 
 export function App() {
+  const palette = useDashboardPalette();
   const [pages, setPages] = useState<DashboardPage[]>([]);
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
@@ -80,6 +82,7 @@ export function App() {
   return (
     <>
       <DashboardShell
+        palette={palette}
         pages={pages}
         activePageId={activePage?.id}
         navigationPending={status === 'loading'}

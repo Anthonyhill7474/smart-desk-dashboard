@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import type { DashboardPage } from './api';
+import type { DashboardPalette } from './appearance';
 import './dashboard.css';
-
-export type DashboardPalette = 'paper' | 'carbon' | 'midnight';
 
 type DashboardShellProps = {
   children: ReactNode;

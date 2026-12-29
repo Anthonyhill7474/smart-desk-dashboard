@@ -1528,3 +1528,26 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F083 Schedule automatic day and night appearance
+
+- Status **ready** for independent verification. F082 is complete. No structured blocker or new manual gate.
+- Criterion 1 implemented. The dashboard reads the local preferences API on startup, every 30 seconds and on return to visibility. It evaluates wall time once per second with the browser's local timezone database. The shared shell applies fixed or automatic palettes in place. The Melbourne default applies before a successful read. Later read failures retain the last valid schedule.
+- Criterion 2 passed in deterministic frontend tests. Coverage includes every fixed palette, the default 07:00 and 21:00 boundaries, independent and overnight palette choices, runtime preference and timezone changes, remount recovery and the Melbourne spring skip and autumn repeat. Each tick uses current local wall time, so each pass through a repeated hour is evaluated independently. F082 independently verified API persistence across backend restart.
+- Criterion 3 covered by the existing backend rejection test, which requires HTTP 400 and guidance to use fixed mode. F083 adds tests for frontend rejection of equal starts and other invalid schedule data. Existing F082 API validation remains in use. The sandbox could not execute the backend test suite this session.
+- Criterion 4 uses the existing mounted shell and immediate token updates. The 1024 × 600 synthetic browser scenario now drives palette changes through the application instead of directly editing the DOM. It checks scheduled boundaries with playing Spotify, its open device selector, a running focus timer and an unsaved task draft. It retains checks for active navigation, loading, empty, stale, disconnected and error states, long labels, clipping, contrast, touch targets, keyboard focus, touch-origin input gestures and reduced motion. Browser execution remains with the host verifier.
+- Design v0.2 reviewed in `docs/design/README.md`, `DESIGN_SYSTEM.md`, `INTERACTION_GUIDELINES.md` and `modules/settings.md`. Viewed both committed 1024 × 600 `settings-display` PNGs using `view_image`, at `docs/design/references/paper/settings-display.png` and `docs/design/references/carbon/settings-display.png`. Implemented the schedule with existing semantic tokens and layouts. The Display settings controls and previews are scoped to F084. The implemented UI was not visually inspected in the sandbox. Layout review and physical-display acceptance remain with the owner. No physical hardware or live provider was used.
+- Files changed include `frontend/src/App.tsx`, `DashboardShell.tsx`, `api.ts`, `appearance.ts` and `useDashboardPalette.ts` in the same source directory, plus `frontend/tests/components.test.mjs`, `tests/browser/design_tokens_scenarios.py`, `README.md`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- Passed `npm run build --prefix frontend` with existing SignalR annotation warnings, `npm test --prefix frontend` with 57 passing tests and subtests, `.venv/bin/python -m py_compile tests/browser/design_tokens_scenarios.py`, and `git diff --check`. The initial frontend test run exposed a fixture counting the new preferences request as navigation. The fixture now handles the preferences route separately and asserts the navigation path.
+- Passed `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false` and `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`. The command `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the test assembly, then VSTest aborted before running tests because loopback binding was denied.
+- Remaining verification is the independent host backend tests, HTTP smoke and browser suite. `npm run test:e2e` was not run in the sandbox.
+
+### Independent verification: F083
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

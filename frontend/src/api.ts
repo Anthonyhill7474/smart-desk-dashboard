@@ -1,3 +1,5 @@
+import { readAppearanceSchedule, type AppearanceSchedule } from './appearance';
+
 export class ApiError extends Error {
   constructor(
     public readonly kind: 'network' | 'http' | 'invalid-response',
@@ -51,6 +53,15 @@ export async function getHealth(signal?: AbortSignal): Promise<{ status: 'health
 
 export type DashboardPage = { id: string; label: string };
 export type NavigationSnapshot = { activePageId: string; pages: DashboardPage[] };
+
+export async function getAppearanceSchedule(signal: AbortSignal): Promise<AppearanceSchedule> {
+  const body = await getJson('/api/settings/preferences', 'Preferences', { signal });
+  const schedule = readAppearanceSchedule(body);
+  if (!schedule) {
+    throw new ApiError('invalid-response', 'The backend returned invalid appearance preferences.');
+  }
+  return schedule;
+}
 
 export type DeviceSettingsSnapshot = {
   hardwareProvider: 'simulated' | 'unavailable';

@@ -799,7 +799,7 @@
       "Reject identical day and night start times, direct users who want a constant palette to fixed mode, and cover this validation in automated tests.",
       "Applying an effective theme to every module preserves active application and subview, running timer and playback state and respects reduced-motion preferences."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

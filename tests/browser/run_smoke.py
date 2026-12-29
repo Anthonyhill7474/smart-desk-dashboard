@@ -1,5 +1,6 @@
 """Run browser workflows against isolated Development and Production hosts."""
 
+import errno
 import os
 import re
 import signal
@@ -146,8 +147,12 @@ def verify_spotify_browser_authorization(env, test_data):
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listener.bind(("127.0.0.1", 5080))
             listener.listen(1)
-        except OSError:
-            raise RuntimeError("Port 5080 is required for the synthetic Spotify browser check.") from None
+        except OSError as error:
+            if error.errno == errno.EADDRINUSE:
+                raise RuntimeError("Port 5080 is already in use; the synthetic Spotify browser check requires it.") from error
+            if error.errno in (errno.EACCES, errno.EPERM):
+                raise RuntimeError("Permission denied opening loopback port 5080 for the synthetic Spotify browser check.") from error
+            raise
     spotify_env = {
         **env,
         "Integrations__Spotify__Provider": "Spotify",

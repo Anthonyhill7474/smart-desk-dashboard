@@ -203,12 +203,16 @@ class HarnessTests(unittest.TestCase):
         design = self.root / "docs/design/modules"
         design.mkdir(parents=True)
         (design / "home.md").write_text("Reviewed fixture design\n")
+        image = b"\x89PNG\r\n\x1a\n\0fixture"
+        (design.parent / "reference.png").write_bytes(image)
         self.baseline([feature("F046")])
         workspace = self.root.parent / "candidate"
         isolation.workspace_copy(self.root, workspace)
         self.assertEqual((workspace / "docs/design/modules/home.md").read_text(), "Reviewed fixture design\n")
-        with self.assertRaisesRegex(RuntimeError, "Protected"):
-            harness.check_paths({"docs/design/modules/home.md"})
+        self.assertEqual((workspace / "docs/design/reference.png").read_bytes(), image)
+        for name in ("docs/design/modules/home.md", "docs/design/reference.png"):
+            with self.assertRaisesRegex(RuntimeError, "Protected"):
+                harness.check_paths({name})
 
     def test_dependency_order_and_selection(self):
         plan = [feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}),
@@ -224,6 +228,9 @@ class HarnessTests(unittest.TestCase):
 
     def test_default_order_prioritizes_design_without_blocking_independent_work(self):
         plan = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        for identifier in ("F046", "F051", "F058", "F062", "F076",
+                           "F081", "F056", "F082", "F083", "F085", "F086", "F084"):
+            next(item for item in plan if item["id"] == identifier)["status"] = "pending"
         self.baseline(plan)
         runner = FakeRunner()
 

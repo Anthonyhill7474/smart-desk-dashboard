@@ -22,14 +22,20 @@ coding agent must read AGENTS.md, the assigned acceptance criteria, the
 [design README](design/README.md), [design system](design/DESIGN_SYSTEM.md),
 [interaction guidelines](design/INTERACTION_GUIDELINES.md), relevant module
 specifications and cited mockup screen IDs. The README maps existing features
-to modules. Inspect the reference before editing and surface conflicts with
-functional, architectural, provider or approval contracts. Backend-only work
-does not require unrelated module documents.
+to modules. Before editing, the agent views the committed
+[reference PNGs](design/README.md#reference-screenshots) with Codex's
+`view_image` tool and surfaces conflicts with functional, architectural,
+provider or approval contracts. It does not launch a browser: the coding
+sandbox denies loopback binding and Chromium launch. Backend-only work does
+not require unrelated module documents.
 
-Report the design version, documents and screen IDs, deviations, browser
-visual/interaction verification and outstanding manual/device acceptance.
-Do not claim a visual inspection when a reference was unavailable. Applicable
-frontend features require independent 1024 × 600 browser checks, including
+Report the design version, documents, screen IDs and PNGs, deviations, browser
+checks added and outstanding manual/device acceptance. Do not claim a visual
+inspection or browser result that did not happen. The agent adds browser checks
+to `tests/browser/`, and the host verifier runs them through
+`npm run test:e2e`; the agent cannot run them first. The verifier does not
+compare application screenshots with the references or export screenshots.
+Applicable frontend features require independent 1024 × 600 browser checks, including
 normal and relevant loading, empty, stale, disconnected and error states,
 accessibility, long content, overflow, gestures and reduced motion.
 Automated screenshots are evidence, not owner approval.
@@ -80,6 +86,13 @@ model access. Its generated shell receives a separate minimal environment.
 Verification executes on the host with a filtered environment and can use
 host networking for loopback tests. Fixture tests must use mocked provider
 responses. Native verification does not enforce an outbound network boundary.
+The coding sandbox can deny loopback binding or Chromium launch even when the
+same tools pass native host preflight; a permission error does not establish a
+missing dependency. Once implementation and required reference viewing are
+complete, document sandbox-limited verification and hand off as `ready` for
+independent verification, which must still pass. If a required reference PNG
+is missing or cannot be viewed, stop and report `isolation.unavailable`; do
+not claim it was inspected.
 
 Both processes run under the same user. A temporary home, the Codex shell
 sandbox and environment filtering cannot prevent all filesystem reads,

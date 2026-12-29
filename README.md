@@ -852,7 +852,9 @@ Select a screen and theme in the gallery, or open
 `docs/design/mockups/index.html?screen=settings-display`. For a user-facing
 feature, agents first consult the design README, system, interaction
 guidelines, applicable module and screen references, then record deviations
-and independent 1024 × 600 checks. The overall direction is approved, not
+and independent 1024 × 600 checks. Coding agents view the committed
+[reference PNGs](docs/design/README.md#reference-screenshots) rather than
+launching a browser. The overall direction is approved, not
 every screen layout. Appearance scheduling and preferences are planned, not
 yet implemented. See the [design-aware harness workflow](docs/AUTONOMOUS_HARNESS.md#design-aware-workflow).
 

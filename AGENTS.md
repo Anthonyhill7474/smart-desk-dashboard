@@ -163,6 +163,15 @@ work need not read unrelated module designs. The direction is approved; each
 screen remains subject to its recorded approval status. Resolve conflicts with
 functional, architectural or security requirements before changing code.
 
+Inspect cited screens before editing by viewing the committed 1024 × 600
+PNGs, `docs/design/references/paper/<screen-id>.png` and
+`docs/design/references/carbon/<screen-id>.png`, with the image viewing tool.
+Autonomous coding sessions must not launch Chromium or another browser; this
+does not require rendering the mockup HTML. The PNGs show static normal states
+only. Take Midnight colours, other states and interactions from the written
+specifications. Use the `isolation.unavailable` blocker only if a required PNG
+is missing or cannot be viewed.
+
 Preserve global physical mappings, backend-authoritative application
 navigation, existing approval gates and Production simulator restrictions.
 Do not copy proprietary interfaces or infer live-service permission from a
@@ -172,8 +181,10 @@ owner review and are not permitted in autonomous coding sessions.
 For applicable frontend work, require independent 1024 × 600 browser checks
 of normal and relevant loading, empty, stale, disconnected and error states,
 long content, clipping, touch targets, keyboard access, gesture conflicts and
-reduced motion. Record the design version, documents and screen IDs consulted,
-deviations, visual and interaction checks, and outstanding owner/device
-acceptance. Never claim visual inspection when a reference could not be
-rendered; report the limitation and use the structured blocker if a required
-reference or decision is unavailable.
+reduced motion. The independent host verifier renders and runs these checks:
+add them to the `tests/browser/` suite run by `npm run test:e2e`. Record the
+design version, documents, screen IDs and reference PNGs consulted,
+deviations, checks added, and outstanding owner/device acceptance. Viewing a
+reference is not inspecting the implemented UI: never claim a visual
+inspection or browser result that did not happen. Use the structured blocker
+if a required reference or decision is unavailable.

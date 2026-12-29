@@ -1455,3 +1455,22 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F081 prerequisite investigation
+
+- F081 remains pending and its persisted `dependency.unavailable` report remains in place. The original sanitized session log withholds command output and agent text, and its disposable checkout no longer exists, so the exact reported cause cannot be established.
+- Native preflight passed. Locked frontend packages and committed design files were available in a disposable checkout; frontend build and tests succeeded inside the Codex coding sandbox. The same sandbox denied loopback sockets and Chromium terminated while attempting to render a committed mockup. Host Chromium rendered the mockup, and host independent browser verification passed. A usable pre-edit reference-inspection route inside the coding session remains unresolved.
+- Corrected the browser fixture's misleading port diagnostic; documented how coding agents distinguish sandbox restrictions from missing packages without bypassing reference inspection or independent verification. Stabilized the existing scheduling test fixture after F046 and F056 completed.
+- Files changed: `.agent/prompts/coding.md`, `.agent/progress.md`, `docs/AUTONOMOUS_HARNESS.md`, `tests/browser/run_smoke.py`, `tests/browser/test_socket_diagnostics.py` and `tests/harness/test_harness.py`.
+- Passed: `.venv/bin/python -m unittest discover -s tests/harness -p 'test_*.py'` (64 tests), `.venv/bin/python -m unittest discover -s tests/browser -p test_socket_diagnostics.py` (2 tests), `npm run build --prefix frontend`, `npm test --prefix frontend` (51 tests), `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --nologo`, `dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --nologo` (184 tests), and `npm run test:e2e --prefix frontend`. Frontend commands used Node 24 on PATH. The backend test emitted an NU1900 advisory-data warning.
+- The default and design-milestone native dry runs retained the F081 blocker: the first eligible default feature was F051 and the design milestone had no eligible features. No autonomous coding, feature completion, blocker clearing or commit was performed. Resolve and verify reference access and the reported prerequisite before clearing the blocker.
+
+### 2026-12-29 — Committed design reference screenshots
+
+- Owner-supervised workflow change; no application feature was implemented and no feature definition or status changed.
+- Added 38 synthetic 1024 × 600 PNG references (19 screen IDs, Paper and Carbon) and a manifest under `docs/design/references/`, generated on the host by `scripts/capture_design_references.py`. Coding agents view them with `view_image` and do not launch a browser. Browser checks remain with the host verifier.
+- Files changed: `AGENTS.md`, `README.md`, `.agent/prompts/coding.md`, `.agent/prompts/initializer.md`, `docs/AUTONOMOUS_HARNESS.md`, `docs/design/README.md`, `docs/design/DESIGN_SYSTEM.md`, `docs/design/references/`, `scripts/capture_design_references.py`, `tests/harness/test_design_references.py`, `tests/harness/test_harness.py` and this log.
+- Demonstrated: a Codex session started through the native runner with the harness flags used `view_image` to read a random code from a generated image and the labels and times from a reference PNG. A temporary committed clone delivered all 38 references to a disposable checkout.
+- Passed: `.venv/bin/python -m unittest discover -s tests/harness` (66 tests) and `.venv/bin/python -m unittest discover -s tests/browser -p 'test_*.py'` (2 tests).
+- Cleared the F081 blocker. Default and design-milestone dry runs list F081 as the first eligible feature.
+- Unresolved: these changes need owner review and commit before a real run. The host verifier neither compares application screenshots with the references nor exports them, which F091 and F092 will need.

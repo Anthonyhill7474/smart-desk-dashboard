@@ -29,10 +29,15 @@ Understand the existing architecture before making changes.
 
 For any user-facing feature, additionally follow the Product design section
 of AGENTS.md: read the design README, design system, interaction guidelines,
-relevant module specs and referenced screen IDs. Inspect the reference at
-1024 × 600 before modifying code, identify conflicts and approval gaps, and
-stop with the existing structured blocker when required reference access or a
-decision is missing. Backend-only work needs no unrelated module design.
+relevant module specs and referenced screen IDs. Before modifying code, use
+the `view_image` tool on the committed 1024 × 600 references
+`docs/design/references/paper/<screen-id>.png` and
+`docs/design/references/carbon/<screen-id>.png` for each referenced screen.
+Do not launch Chromium or any browser, and do not render the mockup HTML.
+Identify conflicts and approval gaps, and stop with the existing structured
+blocker when a decision is missing. Report `isolation.unavailable` only if a
+required PNG is missing or `view_image` cannot display it. Backend-only work
+needs no unrelated module design.
 
 ## Assigned Feature
 
@@ -173,6 +178,17 @@ The Python harness independently executes:
 If the Codex sandbox prevents a supported verification
 command from running, document the restriction and hand
 the feature to the harness using status ready.
+This applies only after the implementation and required
+pre-edit design reference viewing are complete. Record the
+failed command and restriction; independent verification
+must still run and pass. A sandbox permission error alone
+is not evidence that a dependency is unavailable.
+
+Browser rendering and browser tests belong to the host
+verifier. Do not attempt them or report them as a blocker.
+Add the feature's browser checks to the `tests/browser/`
+suite run by `npm run test:e2e`, and record them as not run
+in the sandbox.
 
 Do not mark a feature blocked solely because the sandbox
 prevents binding to a local network port.
@@ -205,8 +221,9 @@ Include:
 - Blockers.
 - Recommended continuation actions.
 - For applicable design work: design version, documents and screen IDs
-  consulted, deviations, visual and interaction verification, and outstanding
-  manual acceptance. State explicitly if a reference could not be rendered.
+  and reference PNGs consulted, deviations, browser checks added, and
+  outstanding manual acceptance. State that the implemented UI was not
+  visually inspected in the sandbox.
 
 Be accurate about what was and was not verified.
 

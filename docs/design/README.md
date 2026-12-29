@@ -15,6 +15,28 @@ in [mockups/screen-ids.txt](mockups/screen-ids.txt). The gallery uses synthetic
 illustrative content and is not the application; its controls are not evidence
 of implemented features or owner acceptance.
 
+## Reference screenshots
+
+Each screen ID has a committed 1024 × 600 PNG in both palettes used by the
+automatic defaults:
+
+    references/paper/<screen-id>.png
+    references/carbon/<screen-id>.png
+
+Coding agents view these files instead of rendering the gallery. They are
+static normal states with the same approval status as the mockups: not
+individually approved layouts, and not pixel-perfect targets. Midnight uses
+the [design system](DESIGN_SYSTEM.md) tokens; loading, error and other states
+and interactions come from the written specifications.
+
+After changing the mockups or screen IDs, the owner regenerates the references
+on the host, reviews them and commits them together:
+
+    .venv/bin/python scripts/capture_design_references.py
+
+`python3 -m unittest tests.harness.test_design_references` fails if a
+reference is missing, has the wrong size or is out of date with the mockup.
+
 ## Approved appearance direction
 
 One shared component system uses semantic colour tokens for Paper (warm light),
@@ -25,8 +47,8 @@ configured application timezone or Australia/Melbourne when not configured.
 Reject identical day and night start times and direct users who want a constant
 palette to fixed mode. Appearance changes preview immediately but temporarily:
 **Apply** saves valid preferences; **Cancel** restores the previously saved
-settings. F056 and F081–F084 are pending; persistence and scheduling do not yet
-exist. Brightness and screen sleep are separate, unapproved capabilities.
+settings. F081–F084 are pending; appearance persistence and scheduling do not
+yet exist. Brightness and screen sleep are separate, unapproved capabilities.
 
 ## Reference index
 

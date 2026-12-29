@@ -53,9 +53,12 @@ Use transitions sparingly; 180–240 ms between subviews and 100–150 ms press 
 Always cover loading, connected, stale, empty, disconnected, unavailable, permission denied, and errors as applicable. Keep global navigation visible. Stale data displays its actual last-update time. Use text and icon, not colour alone. Avoid generic skeletons that replace usable cached data. Retry only when safe; preserve existing provider and approval gates.
 
 ### Design verification
-Every applicable UI feature must name its screen IDs and compare fixture
-screenshots at 1024 × 600 with the corresponding reference, noting whether
-its specific layout is still under review. Independent browser checks verify
+Every applicable UI feature must name its screen IDs and follow the committed
+1024 × 600 [reference PNGs](README.md#reference-screenshots), noting whether
+its specific layout is still under review. Coding agents view the PNGs; they
+do not render in a browser. Comparing the implemented UI with a reference
+requires a rendered application screenshot and is otherwise left to owner
+review. Independent host browser checks verify
 normal and applicable loading, empty, stale, disconnected and error states,
 long content, contrast, keyboard access, touch target size and no
 clipping/overlap; they are not a pixel-perfect approval. Review reduced motion

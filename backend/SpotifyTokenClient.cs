@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,14 +10,15 @@ internal sealed class SpotifyTokenClient(HttpClient http)
 {
     internal static readonly Uri Endpoint = new("https://accounts.spotify.com/api/token");
 
-    public Task<TokenResult> ExchangeAsync(string clientId, string code, string verifier) => RequestAsync(new()
+    public Task<TokenResult> ExchangeAsync(string clientId, string code, string verifier,
+        CancellationToken cancellationToken) => RequestAsync(new()
     {
         ["grant_type"] = "authorization_code",
         ["client_id"] = clientId,
         ["code"] = code,
         ["redirect_uri"] = SpotifyAuthorization.RedirectUri,
         ["code_verifier"] = verifier
-    });
+    }, cancellationToken);
 
     public Task<TokenResult> RefreshAsync(string clientId, string refreshToken, CancellationToken cancellationToken) => RequestAsync(new()
     {
@@ -31,6 +33,8 @@ internal sealed class SpotifyTokenClient(HttpClient http)
         {
             using var content = new FormUrlEncodedContent(form);
             using var response = await http.PostAsync(Endpoint, content, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                return new(null, false, true, response.Headers.RetryAfter);
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
                 var error = await response.Content.ReadFromJsonAsync<OAuthError>(cancellationToken);
@@ -56,7 +60,8 @@ internal sealed class SpotifyTokenClient(HttpClient http)
         }
     }
 
-    internal readonly record struct TokenResult(TokenResponse? Token, bool InvalidGrant);
+    internal readonly record struct TokenResult(TokenResponse? Token, bool InvalidGrant,
+        bool RateLimited = false, RetryConditionHeaderValue? RetryAfter = null);
 
     internal sealed class TokenResponse
     {

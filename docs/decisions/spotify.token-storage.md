@@ -8,8 +8,16 @@ Use backend-managed Spotify authorization through Authorization Code with PKCE.
 
 - Autonomous development and automated verification use synthetic credentials and mocked Spotify responses.
 - Live authorization is performed separately through the owner-reviewed application.
-- Investigate macOS Keychain as the protected persistent token store.
-- Verify actual access restrictions before enabling persistent live authorization.
+- The owner approved Apple Security framework generic-password items for
+  macOS, using service `com.smart-desk-dashboard.oauth` and separate
+  provider-specific account identifiers bound to the OAuth client
+  configuration.
+- Use normal Keychain access controls, without granting unrestricted access.
+  Tokens must not appear in command arguments, logs, frontend state or Git.
+- Verify actual Keychain access restrictions separately before claiming live
+  platform acceptance. Native execution shares the owner account and may
+  share a runtime executable with other applications; do not claim
+  per-application isolation without evidence.
 
 ## Raspberry Pi production environment
 
@@ -17,6 +25,9 @@ Use backend-managed Spotify authorization through Authorization Code with PKCE.
 - Support persistent refresh tokens without requiring elevated privileges.
 - Verify the selected storage mechanism before production deployment.
 - Do not store plaintext tokens in source-controlled configuration.
+- Fail closed for persistent authorization on Linux until its credential
+  storage mechanism receives separate owner approval. Mock development
+  remains available.
 
 ## Token lifecycle
 

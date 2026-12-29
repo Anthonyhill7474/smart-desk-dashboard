@@ -140,10 +140,53 @@ def launch_browser():
             browser.close()
 
 
+def verify_spotify_browser_authorization(env, test_data):
+    with socket.socket() as listener:
+        try:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 5080))
+            listener.listen(1)
+        except OSError:
+            raise RuntimeError("Port 5080 is required for the synthetic Spotify browser check.") from None
+    spotify_env = {
+        **env,
+        "Integrations__Spotify__Provider": "Spotify",
+        "Integrations__Spotify__ClientId": "synthetic-browser-client",
+        "Integrations__Spotify__RedirectUri": "http://127.0.0.1:5080/api/integrations/spotify/callback",
+        "Integrations__OAuth__Storage": "Memory",
+        "Playback__Provider": "Mock",
+    }
+    with dashboard_backend(spotify_env, test_data, "spotify-fixture", "http://127.0.0.1:5080"), launch_browser() as browser:
+        page = browser.new_page()
+        original_redirect = []
+
+        def intercept_connect(route):
+            response = route.fetch(max_redirects=0)
+            headers = dict(response.headers)
+            original_redirect.append(headers.get("location", ""))
+            headers["location"] = "/api/health"
+            route.fulfill(response=response, headers=headers)
+
+        page.route("**/api/integrations/spotify/connect", intercept_connect)
+        response = page.goto("http://127.0.0.1:5080/api/integrations/spotify")
+        assert response.status == 200 and response.header_value("referrer-policy") == "same-origin"
+        with page.expect_response(lambda item: item.url.endswith("/connect")) as result:
+            page.get_by_role("button", name="Authorize Spotify").click()
+        assert result.value.status == 303
+        assert result.value.header_value("referrer-policy") == "no-referrer"
+        assert len(original_redirect) == 1 and original_redirect[0].startswith("https://accounts.spotify.com/authorize?")
+        page.wait_for_url("http://127.0.0.1:5080/api/health")
+        assert "healthy" in page.locator("body").inner_text()
+        invalid = page.goto("http://127.0.0.1:5080/api/integrations/spotify/callback")
+        assert invalid.status == 400 and invalid.header_value("referrer-policy") == "no-referrer"
+    print("PASS: Synthetic browser authorization form, redirect and callback protections", flush=True)
+
+
 def main():
     env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"}
     with tempfile.TemporaryDirectory(prefix="smart-desk-e2e-") as directory:
         test_data = Path(directory)
+        verify_spotify_browser_authorization(env, test_data)
         with ExitStack() as browser_session:
             # Keep the frontend origin and browser page alive when the backend restarts.
             with dashboard_backend(env, test_data, "development", "http://127.0.0.1:0") as backend_url:

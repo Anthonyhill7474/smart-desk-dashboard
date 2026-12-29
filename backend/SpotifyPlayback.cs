@@ -56,12 +56,13 @@ internal sealed class SpotifyPlayback(SpotifyAuthorization authorization, HttpCl
         Func<Access, CancellationToken, Task<PlaybackResult<T>>> operation, CancellationToken caller, bool refresh = false)
         where T : class
     {
-        var connection = authorization.Connection;
         using var timeout = new CancellationTokenSource(RequestTimeout, clock);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, caller);
         var token = deadline.Token;
         try
         {
+            await authorization.RestoreAsync(token);
+            var connection = authorization.Connection;
             await requests.WaitAsync(token);
             try
             {

@@ -316,6 +316,33 @@ unknown secrets. Retained work is never automatically imported.
 
 ## Running the Application
 
+From the repository root, start the simulated dashboard and frontend together:
+
+```sh
+.venv/bin/python scripts/run_dashboard.py
+```
+
+From outside the repository, use the absolute path to the script and Python
+interpreter. Open <http://127.0.0.1:5173/>. Ctrl+C or SIGTERM stops both
+managed process groups. The launcher checks ports 5080 and 5173 and does not
+stop other processes. Install the documented prerequisites first; the launcher
+does not install packages.
+
+On macOS, after reviewing the Keychain design and preparing the existing
+owner configuration, explicitly select Spotify:
+
+```sh
+.venv/bin/python scripts/run_dashboard.py --mode spotify
+```
+
+Authorize at <http://127.0.0.1:5080/api/integrations/spotify>. The backend
+stores the refresh credential in macOS Keychain and attempts to restore the
+session after restart. Keychain access and live restart behavior still require
+the owner's separate verification; synthetic tests do not establish platform
+protection. Persistent authorization is unavailable on Linux until its
+storage mechanism is approved. Mock mode remains available.
+[Spotify setup and verification](docs/SPOTIFY_AUTHORIZATION.md)
+
 ### Clean-checkout simulator walkthrough
 
 Use two terminals, both starting at the repository root. In the first,

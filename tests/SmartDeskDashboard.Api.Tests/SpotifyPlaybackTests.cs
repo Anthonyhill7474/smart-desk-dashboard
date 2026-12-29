@@ -272,7 +272,8 @@ public sealed class SpotifyPlaybackTests
     public async Task SelectionRequiresExplicitPlaybackAndAuthorizationConfiguration(
         string? playback, string? authorization, Type providerType)
     {
-        var args = new List<string> { "--environment", "Production" };
+        var args = new List<string> { "--environment", "Production", "--Integrations:OAuth:Storage", "Memory",
+            "--Integrations:Spotify:ClientId", "", "--Integrations:Spotify:RedirectUri", "" };
         if (playback is not null)
             args.AddRange(["--Playback:Provider", playback]);
         if (authorization is not null)
@@ -304,7 +305,8 @@ public sealed class SpotifyPlaybackTests
         };
         await using var app = Program.BuildApplication(
             ["--environment", "Development", "--Hardware:Provider", "Simulated", "--Playback:Provider", "Spotify",
-                "--Integrations:Spotify:Provider", "Spotify", "--urls", "http://127.0.0.1:0"],
+                "--Integrations:Spotify:Provider", "Spotify", "--Integrations:OAuth:Storage", "Memory",
+                "--urls", "http://127.0.0.1:0"],
             configureServices: services =>
             {
                 services.AddSingleton(fixture.Playback);

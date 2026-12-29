@@ -55,6 +55,14 @@ session that exposes live services or secrets to same-user code. Use native
 only for code you are willing to run as your development account. Never use it
 for live or authorization-sensitive operations.
 
+The owner-operated `scripts/run_dashboard.py` is not used by the coding or
+verification pipeline. Its Spotify mode reads owner configuration and selects
+Keychain; harness tests use synthetic stores and mock providers instead.
+F079 is a separate owner/live gate for macOS Keychain and restart verification.
+F080 requires a separately reviewed Linux storage decision and device check.
+Updating a reviewed decision document can invalidate a previously recorded
+approval fingerprint; only the owner may review and renew an approval.
+
 ## Commands
 
 Run from the repository root with Python 3.9 or later. Status commands use no AI. A reported eligible feature has satisfied the evaluated prerequisites. A runner message identifies checks that could not be performed.

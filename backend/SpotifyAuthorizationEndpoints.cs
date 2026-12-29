@@ -12,6 +12,13 @@ internal static class SpotifyAuthorizationEndpoints
     public static void AddSpotifyAuthorization(this WebApplicationBuilder builder)
     {
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<IOAuthTokenStore>(_ =>
+            builder.Configuration["Integrations:OAuth:Storage"]?.ToLowerInvariant() switch
+            {
+                null or "memory" => new MemoryOAuthTokenStore(),
+                "keychain" when OperatingSystem.IsMacOS() => new MacKeychainOAuthTokenStore(),
+                _ => new UnavailableOAuthTokenStore()
+            });
         builder.Services.AddHttpClient<SpotifyTokenClient>(http =>
         {
             http.Timeout = TimeSpan.FromSeconds(10);
@@ -26,6 +33,7 @@ internal static class SpotifyAuthorizationEndpoints
         .RemoveAllLoggers();
         builder.Services.AddSingleton<SpotifyAuthorization>();
         builder.Services.AddSingleton<ISpotifyStatusSource>(services => services.GetRequiredService<SpotifyAuthorization>());
+        builder.Services.AddHostedService<SpotifyAuthorizationRestore>();
     }
 
     public static void MapSpotifyAuthorization(this WebApplication app)
@@ -35,7 +43,10 @@ internal static class SpotifyAuthorizationEndpoints
         {
             var context = invocation.HttpContext;
             context.Response.Headers.CacheControl = "no-store";
-            context.Response.Headers["Referrer-Policy"] = "same-origin";
+            context.Response.Headers["Referrer-Policy"] =
+                HttpMethods.IsGet(context.Request.Method) && context.Request.Path == SpotifyAuthorization.Path
+                    ? "same-origin"
+                    : "no-referrer";
             context.Response.Headers.ContentSecurityPolicy =
                 "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.spotify.com";
 
@@ -89,9 +100,12 @@ internal static class SpotifyAuthorizationEndpoints
         var hasCode = code.Count == 1 && !string.IsNullOrWhiteSpace(code[0]);
         var validReply = hasCode && error.Count == 0 ||
             code.Count == 0 && error.Count == 1 && !string.IsNullOrWhiteSpace(error[0]);
-        if (state.Count != 1 || string.IsNullOrWhiteSpace(state[0]) || !validReply ||
-            !await spotify.CompleteAsync(state[0]!, context.Request.Cookies[BrowserCookie], hasCode ? code[0] : null, cancellationToken))
+        if (state.Count != 1 || string.IsNullOrWhiteSpace(state[0]) || !validReply)
             return Results.BadRequest();
+        if (!await spotify.CompleteAsync(state[0]!, context.Request.Cookies[BrowserCookie], hasCode ? code[0] : null, cancellationToken))
+            return spotify.GetState() == SpotifyConnectionState.Error
+                ? Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Spotify credential storage unavailable")
+                : Results.BadRequest();
 
         context.Response.Cookies.Delete(BrowserCookie, BrowserCookieOptions());
         return SeeOther(context, SpotifyAuthorization.Path);
@@ -100,9 +114,19 @@ internal static class SpotifyAuthorizationEndpoints
     private static async Task<IResult> DisconnectAsync(HttpContext context, SpotifyAuthorization spotify,
         CancellationToken cancellationToken)
     {
-        await spotify.DisconnectAsync(cancellationToken);
+        if (!await spotify.DisconnectAsync(cancellationToken))
+            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Spotify credential removal failed");
         context.Response.Cookies.Delete(BrowserCookie, BrowserCookieOptions());
         return SeeOther(context, SpotifyAuthorization.Path);
+    }
+
+    internal sealed class SpotifyAuthorizationRestore(SpotifyAuthorization authorization) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await Task.Yield();
+            await authorization.RestoreAsync(stoppingToken);
+        }
     }
 
     private static CookieOptions BrowserCookieOptions() => new()

@@ -75,6 +75,7 @@ simulator work.
 | `Hardware__EventHistoryCapacity` | Sets the Development history limit, default 100. Zero disables retention. |
 | `Playback__Provider` or `--Playback:Provider` | Omit or select `Mock` for local playback in both environments. `Unavailable` and unrecognized values select the fallback that returns HTTP 503 for playback operations. |
 | `Integrations__Spotify__Provider=Spotify` | Selects the backend OAuth lifecycle, which requires a client ID and the exact registered loopback callback. |
+| `Integrations__OAuth__Storage=Keychain` | Selects macOS Keychain persistence; other platforms fail closed. Omit for process-memory-only authorization. The owner launcher sets this only in Spotify mode. |
 | `Spotify__Enabled=true` or `--Spotify:Enabled true` | Enables Spotify connection status in Device Settings. With no status source, it reports configured. The default reports disconnected. |
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
@@ -113,10 +114,23 @@ refreshed. A rejected refresh grant clears the session.
 The loopback management page under `/api/integrations/spotify` starts PKCE,
 accepts the callback and clears local authorization on disconnect. The
 backend serializes exchanges, refreshes and disconnects to keep token
-rotation consistent. Authorization data lives in process memory, and a
-backend consumer requests a valid access token on demand. Hosting request
+rotation consistent. The injected `IOAuthTokenStore` stores only refresh
+credentials. Access tokens stay in process memory. The macOS adapter uses
+Keychain generic-password items; the provider and a client-ID fingerprint
+identify each account. Unsupported persistent stores report an error rather
+than falling back to plaintext. A backend consumer requests a valid access
+token on demand. Platform restrictions remain unverified until owner review.
+Hosting request
 diagnostics that include query strings are disabled to protect callback codes.
 [Spotify integration setup](SPOTIFY_AUTHORIZATION.md)
+
+`scripts/run_dashboard.py` is an owner-operated development launcher. It
+starts the simulated backend, waits for health, then starts Vite, filtering
+their environments and supervising their process groups. Mock is the default;
+Spotify requires an explicit mode and the existing owner configuration.
+Native processes share the owner account; environment filtering is not an
+isolation boundary. Calendar and Sheets can reuse `IOAuthTokenStore` while
+retaining separate OAuth flows and provider namespaces.
 
 SignalR publishes JSON messages over same-origin WebSockets. The official
 JavaScript client manages the handshake, framing, keepalive and inactivity

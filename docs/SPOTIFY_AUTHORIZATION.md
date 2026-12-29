@@ -24,19 +24,47 @@ the single-use state and exchanges the code for tokens. The browser redirect
 to Spotify includes OAuth's public client identifier and PKCE challenge.
 Device Settings receives only the connection state.
 
-Both tokens stay in backend process memory. The backend refreshes an expired
-access token when a backend consumer next requests it. **Disconnect Spotify**
-clears the local session and any pending attempt. To revoke the app's access
-with Spotify, remove it from the account's connected apps page. After
-revocation, disconnect, or backend restart, reauthorize from the same
-loopback page. Device Settings reports Disconnected once Spotify rejects an
-expired or revoked refresh grant. [Spotify account apps](https://www.spotify.com/account/apps/)
+Access tokens remain in backend memory. In launcher Spotify mode, the
+refresh credential is stored as a versioned macOS Keychain generic-password
+item using service `com.smart-desk-dashboard.oauth` and an account consisting
+of `spotify:` and a SHA-256 fingerprint of the configured client ID. The
+backend loads that item after restart and requests a fresh access token.
+Rotated refresh credentials are saved; an omitted replacement retains the
+existing credential. Temporary failures do not remove it. Store failures
+report an error rather than silently claiming persistence.
 
-Persistent refresh-token storage requires separate owner review of the
-platform mechanism. The approved design calls for evaluating macOS Keychain
-and an app-specific protected, writable store on Raspberry Pi OS. F042 uses
-synthetic fixtures, and platform credential-store protections and live
-behavior remain owner verification. [Token storage decision](decisions/spotify.token-storage.md)
+**Disconnect Spotify** deletes the local credential, clears the in-memory
+session and invalidates pending work. A removal failure is reported and must
+be resolved before assuming a restart will stay disconnected. This is not
+revocation at Spotify: use [Spotify account apps](https://www.spotify.com/account/apps/)
+to revoke access separately. An invalid refresh grant removes the credential
+and requires reauthorization.
+
+The Keychain uses normal platform access controls and may prompt the owner.
+The actual restrictions have not yet been verified; a shared `dotnet`
+executable and same-user processes are not a proven per-application security
+boundary. Linux persistent authorization fails closed pending its own approved
+design. Tests use synthetic stores, not the owner's Keychain.
+[Token storage decision](decisions/spotify.token-storage.md)
+
+Keychain requests use native synchronous calls, which can wait for an owner
+authorization prompt and cannot be forcibly canceled while the operating
+system is handling that prompt. A denied or unavailable Keychain is reported
+as an error. If a replacement credential cannot be saved, the backend retains
+it in memory for a retry; a restart before that retry may require
+reauthorization.
+
+## Owner-only restart check
+
+After reviewing the revision and the Keychain access policy, run
+`.venv/bin/python scripts/run_dashboard.py --mode spotify`, authorize through
+the loopback page, then stop with Ctrl+C. Start the same command again and
+confirm playback and integration status recover without authorizing again.
+Inspect the Keychain item's access controls without revealing its value; record
+the observed restrictions and any shared-runtime limitations. Disconnect,
+restart and confirm authorization stays disconnected. Do not copy tokens or
+private account information into evidence. F079 remains incomplete until
+separately accepted by the owner.
 
 ## Spotify playback reads
 

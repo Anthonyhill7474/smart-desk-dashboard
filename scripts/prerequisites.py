@@ -27,6 +27,7 @@ APPROVALS = {
     "dashboard.accessibility": ("F068", "Approve existing-layout accessibility and state conventions at 1024 by 600. Substantial redesign is outside scope."),
     "dashboard.controls": ("F069", "Approve contextual simulation mappings and RGB conventions with existing global mappings."),
     "linux.publish-mode": ("F071", "Approve Linux ARM64 publish mode and runtime dependency assumptions."),
+    "linux.oauth-storage": ("F080", "Approve the protected, application-writable Linux OAuth credential store and deployment model."),
     "lyrics.opt-in": ("F074", "Opt into authorized synchronized lyrics research with approved cost and display/data rights. Playback approval does not cover lyrics."),
 }
 LIVE = {
@@ -35,6 +36,7 @@ LIVE = {
     "F054": ("weather", "Authorize the approved provider and configured location. Check current, hourly, daily, attribution, timestamps and stale/offline recovery."),
     "F061": ("sheets", "Authorize the selected spreadsheet. Check worksheet mapping, computed summaries, refresh, invalid mapping and disconnect."),
     "F065": ("markets", "Authorize the approved provider and selected public symbols. Check currency, delay, timestamps, attribution, throttling and unavailable behavior."),
+    "F079": ("oauth", "Review macOS Keychain access restrictions and separately verify Spotify authorization, restart recovery, rotation and disconnect without recording credentials."),
 }
 for feature_id, (service, scope) in LIVE.items():
     APPROVALS[f"{service}.live"] = (feature_id, scope)
@@ -50,6 +52,7 @@ PORTALS = {
 }
 MANUAL = {feature: f"{service}.live" for feature, (service, _) in LIVE.items()}
 MANUAL["F075"] = "release.software"
+MANUAL["F080"] = "oauth.linux-device"
 CONFIG = {"spotify.local": "spotify client_id and exact redirect_uri", **{
     f"{service}.ready": f"non-secret owner readiness flag for configured {service}"
     for service in ("calendar", "weather", "sheets", "markets")
@@ -63,7 +66,7 @@ MILESTONES = {"foundations", "spotify", "calendar", "weather", "productivity", "
 DECISIONS = {"framework-dependent", "self-contained"}
 PUBLIC_DECISIONS = {
     "spotify.token-storage", "calendar.oauth.readonly", "weather.provider", "markets.provider",
-    "sheets.schema", "sheets.oauth.readonly", "holdings.opt-in", "lyrics.rights",
+    "sheets.schema", "sheets.oauth.readonly", "holdings.opt-in", "lyrics.rights", "linux.oauth-storage",
 }
 PLACEHOLDER = "REPLACE_WITH_SPOTIFY_CLIENT_ID"
 
@@ -81,6 +84,8 @@ def validate_metadata(feature):
         raise RuntimeError("Invalid feature gates.")
     if feature["id"] in LIVE and meta.get("manual") != [MANUAL[feature["id"]]]:
         raise RuntimeError("Live features require their registered manual gate.")
+    if feature["id"] == "F080" and meta.get("manual") != [MANUAL["F080"]]:
+        raise RuntimeError("Linux OAuth storage requires its registered device verification gate.")
     for key, values in meta.items():
         if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
             raise RuntimeError("Gate identifiers must be arrays of strings.")

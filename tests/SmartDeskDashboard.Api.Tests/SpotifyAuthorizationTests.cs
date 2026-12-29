@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -102,6 +103,9 @@ public sealed class SpotifyAuthorizationTests
             Assert.Null(await oauth.GetAccessTokenAsync(cancellation));
             await AssertStatus(client, "stale", cancellation);
             fixture.Reply(HttpStatusCode.OK, Tokens(SecondAccess, RotatedRefresh));
+            Assert.Null(await oauth.GetAccessTokenAsync(cancellation));
+            Assert.Equal(3, fixture.Requests.Count);
+            clock.Advance(TimeSpan.FromMinutes(1));
             var access = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => oauth.GetAccessTokenAsync(cancellation)));
             Assert.All(access, result => Assert.Equal(SecondAccess, result));
             Assert.Equal(4, fixture.Requests.Count);
@@ -168,6 +172,25 @@ public sealed class SpotifyAuthorizationTests
             playback.EnsureSuccessStatusCode();
             Assert.Contains("Quiet Orbit", await playback.Content.ReadAsStringAsync(cancellation));
         }, provider, redirect, clientId);
+    }
+
+    [Fact]
+    public async Task RefreshHonorsProviderRetryAfter()
+    {
+        await WithHost(async (client, fixture, clock, services, _, cancellation) =>
+        {
+            var oauth = services.GetRequiredService<SpotifyAuthorization>();
+            await Authorize(client, fixture, cancellation);
+            clock.Advance(TimeSpan.FromSeconds(60));
+            fixture.Reply(HttpStatusCode.TooManyRequests, new { error = "rate_limited" }, retrySeconds: 20);
+            Assert.Null(await oauth.GetAccessTokenAsync(cancellation));
+            fixture.Reply(HttpStatusCode.OK, Tokens(SecondAccess, null));
+            clock.Advance(TimeSpan.FromSeconds(19));
+            Assert.Null(await oauth.GetAccessTokenAsync(cancellation));
+            Assert.Equal(2, fixture.Requests.Count);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(SecondAccess, await oauth.GetAccessTokenAsync(cancellation));
+        });
     }
 
     private static async Task Authorize(HttpClient client, OAuthFixture fixture, CancellationToken cancellation)
@@ -243,6 +266,7 @@ public sealed class SpotifyAuthorizationTests
         var clock = new FixtureClock();
         var logs = new CaptureLogs();
         List<string> args = ["--environment", "Production", "--urls", "http://127.0.0.1:0",
+            "--Integrations:OAuth:Storage", "Memory",
             "--Integrations:Spotify:RedirectUri", redirect, "--Integrations:Spotify:ClientId", clientId];
         if (provider is not null)
             args.AddRange(["--Integrations:Spotify:Provider", provider]);
@@ -281,17 +305,21 @@ public sealed class SpotifyAuthorizationTests
 
     private sealed class OAuthFixture : HttpMessageHandler
     {
-        private readonly Queue<(HttpStatusCode Status, object Body)> replies = new();
+        private readonly Queue<(HttpStatusCode Status, object Body, int? RetrySeconds)> replies = new();
         public List<Dictionary<string, StringValues>> Requests { get; } = [];
-        public void Reply(HttpStatusCode status, object body) => replies.Enqueue((status, body));
+        public void Reply(HttpStatusCode status, object body, int? retrySeconds = null) =>
+            replies.Enqueue((status, body, retrySeconds));
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal(new Uri("https://accounts.spotify.com/api/token"), request.RequestUri);
             Requests.Add(QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken)));
-            var (status, body) = replies.Dequeue();
-            return new HttpResponseMessage(status) { Content = JsonContent.Create(body) };
+            var (status, body, retrySeconds) = replies.Dequeue();
+            var response = new HttpResponseMessage(status) { Content = JsonContent.Create(body) };
+            if (retrySeconds is { } seconds)
+                response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(seconds));
+            return response;
         }
     }
 

@@ -150,6 +150,15 @@ class HarnessTests(unittest.TestCase):
             with self.subTest(metadata=metadata), self.assertRaises(RuntimeError):
                 harness.validate_features([feature("F046", gates=metadata)])
 
+    def test_oauth_platform_gates_cannot_be_omitted(self):
+        definitions = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        for identifier in ("F079", "F080"):
+            item = next(row for row in definitions if row["id"] == identifier)
+            self.assertIn("manual", item["gates"])
+            without_manual = {**item, "gates": {key: value for key, value in item["gates"].items() if key != "manual"}}
+            with self.subTest(feature=identifier), self.assertRaises(RuntimeError):
+                gates.validate_metadata(without_manual)
+
     def test_dependency_order_and_selection(self):
         plan = [feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}),
                 feature("F043", ["F042"]), feature("F046", milestone="calendar"),

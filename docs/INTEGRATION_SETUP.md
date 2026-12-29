@@ -64,36 +64,36 @@ python3 scripts/autonomous_agent.py --mode native --feature F043 --autocommit
 python3 scripts/autonomous_agent.py --mode native --feature F044 --autocommit
 ```
 
-The future backend contract is `Integrations:Spotify:ClientId`,
+The backend contract is `Integrations:Spotify:ClientId`,
 `Integrations:Spotify:RedirectUri` and `Integrations:Spotify:Provider`.
 Their environment equivalents are `Integrations__Spotify__ClientId`,
 `Integrations__Spotify__RedirectUri` and `Integrations__Spotify__Provider`.
-F042–F044 use synthetic configuration. After those features land, and when their documentation specifies the provider value and launch procedure, start the owner-reviewed backend at the registered loopback address. A private launch wrapper can read the JSON and inject the Client ID and redirect URI into only the backend child environment, with the approved provider selector. Keep tokens in the backend's approved storage and obtain them through the application's OAuth flow. The current dashboard has no implementation of this contract or OAuth callback.
-
-After F042–F044, use this example only from a separately protected owner session on the reviewed revision. The coding and verification subprocesses never use this wrapper.
-Replace `APPROVED_PROVIDER_VALUE` using the implementation's documented
-selector, and use its reviewed backend launch options if they differ.
+F042–F044 implement this contract and use synthetic configuration in tests.
+From the repository root, start the owner-reviewed application in mock mode
+or explicitly select Spotify:
 
 ```sh
-python3 - APPROVED_PROVIDER_VALUE <<'PYTHON'
-import json
-import os
-import sys
-from pathlib import Path
-
-path = Path.home() / ".config/smart-desk-dashboard/config.json"
-with path.open() as source:
-    spotify = json.load(source)["spotify"]
-env = {
-    **{name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG") if name in os.environ},
-    "Integrations__Spotify__ClientId": spotify["client_id"],
-    "Integrations__Spotify__RedirectUri": spotify["redirect_uri"],
-    "Integrations__Spotify__Provider": sys.argv[1],
-}
-os.execvpe("dotnet", ["dotnet", "run", "--project", "backend/SmartDeskDashboard.Api.csproj",
-                     "--launch-profile", "Development", "--", "--urls", "http://127.0.0.1:5080"], env)
-PYTHON
+.venv/bin/python scripts/run_dashboard.py
+.venv/bin/python scripts/run_dashboard.py --mode spotify
 ```
+
+The second command reads the existing owner file and supplies the Client ID
+and exact callback only to the backend. It selects macOS Keychain storage;
+Linux persistent authorization is unavailable until separately approved.
+For authorization, restart recovery, disconnect, Keychain review and
+limitations see [Spotify authorization](SPOTIFY_AUTHORIZATION.md).
+The launcher reports missing dependencies or occupied ports without installing
+packages or stopping an unrelated listener. If Spotify configuration is
+invalid, privately correct the existing `spotify` object. An integration
+`error` indicates credential-store access or removal failed; inspect Keychain
+access locally without displaying the credential. Process output is restricted
+to safe milestones and fixed error messages rather than arbitrary application
+logs.
+
+Calendar F048 and Sheets F060 can reuse F076's storage contract after their
+own OAuth designs are approved. Their existing dependency definitions are
+unchanged; the legacy-backlog integrity test requires those definitions to
+remain intact. Review F076 before implementing either authorization flow.
 
 Before any live-only checkpoint, run `python3 scripts/autonomous_agent.py --mode isolated --check-isolation`. The harness runs only the software regressions for live rows. For F045 first approve the live scope, authorize through the reviewed application, then attest confirmed access. After the harness records passing regressions, check authorization and refresh, metadata, playback actions, a device-unavailable result, and disconnect/reauthorization. Accept only the revision you reviewed. Do not include private content in evidence.
 
@@ -105,6 +105,12 @@ python3 scripts/autonomous_agent.py --mode isolated --resume-verification F045 -
 # After completing all live checks:
 python3 scripts/autonomous_agent.py --mode isolated --confirm-manual F045 --attest-live --autocommit
 ```
+
+F079 separately records Keychain access and restart acceptance. After its
+dependencies and isolated software verification are complete, the owner can
+review `oauth.live` and `oauth.access` using the existing approval workflow
+and attest the live result with `--confirm-manual F079 --attest-live`.
+F080 remains blocked on a separate Linux storage decision and device check.
 
 ## Google Calendar (F046–F050)
 

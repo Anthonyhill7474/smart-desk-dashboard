@@ -1673,5 +1673,77 @@
         "release.software"
       ]
     }
+  },
+  {
+    "id": "F076",
+    "name": "Add reusable protected OAuth credential storage",
+    "description": "Provide provider- and client-bound refresh credential storage with a macOS Keychain adapter and safe unavailable behavior elsewhere.",
+    "dependencies": ["F041", "F042"],
+    "acceptanceCriteria": [
+      "A dependency-injected storage boundary reads, writes and removes versioned refresh credentials with provider and client separation and explicit missing, corrupt and unavailable states.",
+      "The macOS adapter uses the approved Security framework generic-password service without passing secrets in arguments or logs; other platforms fail closed when persistent storage is selected.",
+      "Synthetic tests exercise storage isolation and failure handling without accessing real Keychain credentials; actual Keychain restrictions are separately verified under F079."
+    ],
+    "status": "pending",
+    "milestone": "foundations",
+    "gates": {"verification": ["fixtures"]}
+  },
+  {
+    "id": "F077",
+    "name": "Restore Spotify authorization after restart",
+    "description": "Persist the minimum refresh credential and restore Spotify authorization without exposing tokens to the browser.",
+    "dependencies": ["F076", "F044"],
+    "acceptanceCriteria": [
+      "Synthetic restart tests restore a refresh credential, refresh an access token, persist rotated credentials and preserve the current refresh credential when no replacement is supplied.",
+      "Concurrent refresh and disconnect are serialized safely; invalid grants remove credentials and transient failures retain them.",
+      "Storage failures are explicit, disconnect clears local credentials and existing PKCE, origin and browser-bound callback protections remain in place; live acceptance is deferred to F079."
+    ],
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {"verification": ["fixtures"]}
+  },
+  {
+    "id": "F078",
+    "name": "Launch the local dashboard with one command",
+    "description": "Start and supervise the simulated backend and Vite frontend in mock or explicitly selected Spotify mode.",
+    "dependencies": ["F006", "F077"],
+    "acceptanceCriteria": [
+      "The launcher defaults to mock mode, loads owner configuration only for Spotify, filters child environments and starts the backend and frontend on their documented loopback ports.",
+      "Fixture tests exercise health readiness, occupied ports, startup failure, unexpected exits, signals and cleanup of owned process groups without live credentials.",
+      "Document one-command startup, shutdown and troubleshooting; no browser is opened automatically."
+    ],
+    "status": "pending",
+    "milestone": "foundations",
+    "gates": {"verification": ["fixtures"]}
+  },
+  {
+    "id": "F079",
+    "name": "Verify macOS persistent Spotify authorization",
+    "description": "OWNER AND LIVE-ACCESS GATE: review Keychain restrictions and verify restart recovery and disconnect using the owner-reviewed application.",
+    "dependencies": ["F077", "F078"],
+    "acceptanceCriteria": [
+      "The owner verifies actual Keychain access restrictions and same-user runtime limitations without disclosing credentials.",
+      "The owner verifies authorization, restart recovery, rotation where observable, and disconnect across restart separately from synthetic tests.",
+      "Independent software verification passes without real credentials and the live gate remains incomplete until owner acceptance."
+    ],
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {"verification": ["fixtures"], "approvals": ["oauth.live"], "authorization": ["oauth.access"], "manual": ["oauth.live"]}
+  },
+  {
+    "id": "F080",
+    "name": "Approve and verify Linux OAuth credential storage",
+    "description": "OWNER GATE: select and review a writable protected Linux credential store before implementing persistent authorization on Raspberry Pi.",
+    "dependencies": ["F076", "F071"],
+    "acceptanceCriteria": [
+      "The owner approves a protected application-writable rotating-credential design with an unprivileged service account, key protection, atomic updates, recovery and removal.",
+      "Automated tests use synthetic credentials and verify the approved implementation without accessing owner secrets.",
+      "Actual Linux and Raspberry Pi access restrictions and unattended reboot recovery require separately recorded owner and device verification.",
+      "Document and verify remote OAuth authorisation from the owner's MacBook using SSH local port forwarding and the existing registered loopback callback, without exposing the OAuth endpoint publicly.",
+      "Verify that owner-authorised integrations automatically reconnect after a complete Raspberry Pi reboot without requiring further user interaction, provided their refresh credentials remain valid."
+    ],
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {"verification": ["fixtures", "linux-arm64"], "approvals": ["linux.oauth-storage"], "manual": ["oauth.linux-device"]}
   }
 ]

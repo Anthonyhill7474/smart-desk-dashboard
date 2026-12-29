@@ -1492,3 +1492,52 @@ test('clicking the fixture button displays the mocked response', async (t) => {
   assert.equal(status.textContent, 'Available');
   assert.deepEqual(fetch.mock.calls.map(({ arguments: args }) => args), [['/test/status']]);
 });
+
+test('Spotify refreshes read-only playback and Home from playback revisions', async (t) => {
+  let playback = {
+    ...initialPlayback, isReadOnly: true, volume: null,
+    track: { ...trackWithArtwork, title: 'Fixture track', spotifyUrl: 'https://open.spotify.com/track/FixtureTrack0000000001' },
+  };
+  let playbackReads = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === '/api/navigation') return navigationResponse('home');
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    if (url === tasksPath) return Response.json([]);
+    assert.equal(url, playbackPath);
+    assert.equal(options.method, undefined);
+    playbackReads++;
+    return playback ? Response.json(playback) : new Response(null, { status: 503 });
+  });
+
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const socket = DashboardSocket.instances.find(entry => entry.url.endsWith('/api/dashboard/updates'));
+  function update(page, revision, playbackRevision) {
+    const message = dashboardUpdate(page, true, revision, 0);
+    message.arguments[0].playbackRevision = playbackRevision;
+    return message;
+  }
+  await act(() => socket.accept(update('home', 1, 1)));
+  const main = container.querySelector('main');
+  assert.match(main.textContent, /Fixture track/);
+
+  playback = { ...playback, track: { ...playback.track, title: 'Changed fixture', artworkUrl: null } };
+  await act(() => socket.receive(update('home', 2, 2)));
+  assert.match(main.textContent, /Changed fixture/);
+  await act(() => socket.receive(update('spotify', 3, 2)));
+  assert.equal(main.querySelector('h2 a').getAttribute('href'), playback.track.spotifyUrl);
+  assert.match(main.textContent, /Artwork unavailable/);
+  assert.equal(main.querySelectorAll('[aria-label="Playback controls"]').length, 0);
+
+  const readsBefore = playbackReads;
+  await act(() => socket.receive(update('spotify', 4, 2)));
+  assert.equal(playbackReads, readsBefore);
+  playback = null;
+  await act(() => socket.receive(update('spotify', 5, 3)));
+  assert.match(main.textContent, /Playback unavailable/);
+  assert.doesNotMatch(main.textContent, /Changed fixture/);
+  playback = { track: null, progressMs: 0, isPlaying: false, volume: null, device: null, isReadOnly: true };
+  await act(() => socket.receive(update('spotify', 6, 4)));
+  assert.match(main.textContent, /No track is playing/);
+});

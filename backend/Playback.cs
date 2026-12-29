@@ -1,8 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace SmartDeskDashboard.Api;
 
-internal sealed record PlaybackTrack(string Title, string Artist, string Album, string? ArtworkUrl, long DurationMs);
+internal sealed record PlaybackTrack(string Title, string Artist, string Album, string? ArtworkUrl, long DurationMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpotifyUrl = null);
 
-internal sealed record PlaybackSnapshot(PlaybackTrack? Track, long ProgressMs, bool IsPlaying, int Volume, string? Device);
+internal sealed record PlaybackSnapshot(PlaybackTrack? Track, long ProgressMs, bool IsPlaying, int? Volume, string? Device,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsReadOnly = false);
 
 internal enum PlaybackAction { Play, Pause, Next, Previous, SetVolume, AdjustVolume, Toggle }
 
@@ -10,7 +14,7 @@ internal readonly record struct PlaybackCommand(PlaybackAction Action, int Volum
 
 internal interface IPlaybackProvider
 {
-    // A null snapshot means the provider is unavailable. An idle snapshot still has a volume.
+    // A null snapshot means the provider is unavailable. A device may omit its volume.
     ValueTask<PlaybackSnapshot?> GetSnapshotAsync(CancellationToken token);
     ValueTask<PlaybackSnapshot?> ExecuteAsync(PlaybackCommand command, CancellationToken token);
 }

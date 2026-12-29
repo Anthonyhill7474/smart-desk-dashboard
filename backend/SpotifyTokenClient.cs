@@ -18,29 +18,29 @@ internal sealed class SpotifyTokenClient(HttpClient http)
         ["code_verifier"] = verifier
     });
 
-    public Task<TokenResult> RefreshAsync(string clientId, string refreshToken) => RequestAsync(new()
+    public Task<TokenResult> RefreshAsync(string clientId, string refreshToken, CancellationToken cancellationToken) => RequestAsync(new()
     {
         ["grant_type"] = "refresh_token",
         ["client_id"] = clientId,
         ["refresh_token"] = refreshToken
-    });
+    }, cancellationToken);
 
-    private async Task<TokenResult> RequestAsync(Dictionary<string, string> form)
+    private async Task<TokenResult> RequestAsync(Dictionary<string, string> form, CancellationToken cancellationToken = default)
     {
         try
         {
             using var content = new FormUrlEncodedContent(form);
-            using var response = await http.PostAsync(Endpoint, content);
+            using var response = await http.PostAsync(Endpoint, content, cancellationToken);
             if (response.StatusCode == HttpStatusCode.BadRequest)
             {
-                var error = await response.Content.ReadFromJsonAsync<OAuthError>();
+                var error = await response.Content.ReadFromJsonAsync<OAuthError>(cancellationToken);
                 return new(null, error?.Error == "invalid_grant");
             }
 
             if (!response.IsSuccessStatusCode)
                 return default;
 
-            var token = await response.Content.ReadFromJsonAsync<TokenResponse>();
+            var token = await response.Content.ReadFromJsonAsync<TokenResponse>(cancellationToken);
             return token is { ExpiresIn: > 0 }
                 && string.Equals(token.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(token.AccessToken)
@@ -51,6 +51,7 @@ internal sealed class SpotifyTokenClient(HttpClient http)
             exception is HttpRequestException or OperationCanceledException or JsonException or IOException
                 or InvalidOperationException)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return default;
         }
     }

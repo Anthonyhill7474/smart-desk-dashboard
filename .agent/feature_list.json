@@ -662,7 +662,7 @@
       "A documented bounded refresh cadence publishes changed playback snapshots to the browser and Home; cancellation, timeouts, rate-limit and quota responses produce stale or unavailable states without blocking other modules.",
       "Provider selection is explicit and backend-owned; no real service or credential is required for automated tests."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "spotify",
     "gates": {
       "packages": [

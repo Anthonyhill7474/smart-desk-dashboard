@@ -119,14 +119,16 @@ type PlaybackTrack = {
   album: string;
   artworkUrl: string | null;
   durationMs: number;
+  spotifyUrl?: string;
 };
 
 export type PlaybackSnapshot = {
   track: PlaybackTrack | null;
   progressMs: number;
   isPlaying: boolean;
-  volume: number;
+  volume: number | null;
   device: string | null;
+  isReadOnly?: boolean;
 };
 
 export type PlaybackAction = 'play' | 'pause' | 'previous' | 'next';
@@ -143,6 +145,8 @@ function isPlaybackTrack(track: unknown): track is PlaybackTrack {
     && 'artist' in track && typeof track.artist === 'string'
     && 'album' in track && typeof track.album === 'string'
     && 'artworkUrl' in track && (track.artworkUrl === null || typeof track.artworkUrl === 'string')
+    && (!('spotifyUrl' in track) || (typeof track.spotifyUrl === 'string'
+      && /^https:\/\/open\.spotify\.com\/track\/[a-zA-Z0-9]{22}$/.test(track.spotifyUrl)))
     && 'durationMs' in track && isNonnegativeInteger(track.durationMs) && track.durationMs > 0;
 }
 
@@ -153,14 +157,15 @@ async function requestPlayback(path: string, options: RequestInit): Promise<Play
     || !('progressMs' in body) || !isNonnegativeInteger(body.progressMs)
     || body.progressMs > (body.track?.durationMs ?? 0)
     || !('isPlaying' in body) || typeof body.isPlaying !== 'boolean'
-    || !('volume' in body) || !isNonnegativeInteger(body.volume) || body.volume > 100
+    || !('volume' in body) || (body.volume !== null && (!isNonnegativeInteger(body.volume) || body.volume > 100))
+    || ('isReadOnly' in body && typeof body.isReadOnly !== 'boolean')
     || !('device' in body) || (body.device !== null && typeof body.device !== 'string')) {
     throw new ApiError('invalid-response', 'The backend returned an invalid playback response.');
   }
 
   return {
     track: body.track, progressMs: body.progressMs, isPlaying: body.isPlaying,
-    volume: body.volume, device: body.device,
+    volume: body.volume, device: body.device, isReadOnly: 'isReadOnly' in body && body.isReadOnly === true,
   };
 }
 

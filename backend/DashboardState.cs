@@ -1,7 +1,7 @@
 using SmartDeskDashboard.Api.Hardware;
 
 internal sealed record DashboardSnapshot(
-    string ActivePageId, bool IsHardwareAvailable, long Revision, long ControlRevision = 0);
+    string ActivePageId, bool IsHardwareAvailable, long Revision, long ControlRevision = 0, long PlaybackRevision = 0);
 
 internal sealed class DashboardState(DashboardNavigation navigation, HardwareEventDispatcher dispatcher)
 {
@@ -9,8 +9,18 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
     private bool isHardwareAvailable;
     private long revision;
     private long controlRevision;
+    private long playbackRevision;
 
     public HardwareEventHistory GetHardwareHistory() => dispatcher.GetHistory();
+
+    public void MarkPlaybackChanged()
+    {
+        lock (gate)
+        {
+            playbackRevision++;
+            revision++;
+        }
+    }
 
     public DashboardSnapshot GetSnapshot()
     {
@@ -76,5 +86,5 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
     }
 
     private DashboardSnapshot Snapshot(string activePageId) =>
-        new(activePageId, isHardwareAvailable, revision, controlRevision);
+        new(activePageId, isHardwareAvailable, revision, controlRevision, playbackRevision);
 }

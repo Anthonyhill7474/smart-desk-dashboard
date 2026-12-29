@@ -264,7 +264,7 @@ public class PlaybackApiTests
             var snapshot = Assert.IsType<PlaybackSnapshot>(
                 await response.Content.ReadFromJsonAsync<PlaybackSnapshot>(cancellationToken));
             Assert.InRange(snapshot.ProgressMs, 0, snapshot.Track?.DurationMs ?? 0);
-            Assert.InRange(snapshot.Volume, 0, 100);
+            Assert.InRange(Assert.IsType<int>(snapshot.Volume), 0, 100);
             return snapshot;
         }
     }

@@ -10,13 +10,13 @@ function formatPosition(milliseconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function PlaybackArtwork({ url }: { url: string | null }) {
+function PlaybackArtwork({ url, spotify }: { url: string | null; spotify?: boolean }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <div className="playback__artwork">
+    <div className={spotify ? 'playback__artwork playback__artwork--spotify' : 'playback__artwork'}>
       {url && !failed
-        ? <img src={url} alt="Album artwork" onError={() => setFailed(true)} />
+        ? <img src={url} alt="Album artwork" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
         : <span>Artwork unavailable</span>}
     </div>
   );
@@ -44,6 +44,7 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
       }
     }, () => {
       if (!controller.signal.aborted) {
+        setSnapshot(current => current?.isReadOnly ? undefined : current);
         setStatus('unavailable');
       }
     });
@@ -73,6 +74,7 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
   }
 
   const controlsDisabled = status !== 'ready';
+  const volume = snapshot?.volume ?? null;
   useControlRefresh(refreshVersion, status === 'loading', () => requestPlayback({}));
 
   return (
@@ -84,11 +86,13 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
       )}
       {snapshot && (
         <div className="playback">
-          <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null} />
+          <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null} spotify={snapshot.isReadOnly} />
           <div className="playback__details">
             {snapshot.track ? (
               <>
-                <h2>{snapshot.track.title}</h2>
+                <h2>{snapshot.track.spotifyUrl
+                  ? <a href={snapshot.track.spotifyUrl} target="_blank" rel="noreferrer">{snapshot.track.title}</a>
+                  : snapshot.track.title}</h2>
                 <p>{snapshot.track.artist} · {snapshot.track.album}</p>
                 <p>{isPlaying ? 'Playing' : 'Paused'} · {snapshot.device ?? 'No playback device'}</p>
                 <progress aria-label="Playback progress" value={progress.position} max={duration} />
@@ -96,7 +100,7 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
                   <span>{formatPosition(progress.position)}</span>
                   <span>{formatPosition(duration)}</span>
                 </div>
-                <div className="playback__controls" role="group" aria-label="Playback controls">
+                {!snapshot.isReadOnly && <div className="playback__controls" role="group" aria-label="Playback controls">
                   <button type="button" disabled={controlsDisabled}
                     onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
                   <button type="button" disabled={controlsDisabled}
@@ -105,14 +109,16 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
                   </button>
                   <button type="button" disabled={controlsDisabled}
                     onClick={() => requestPlayback({ action: 'next' })}>Next</button>
-                </div>
-                <div className="playback__controls" role="group" aria-label="Volume controls">
-                  <button type="button" aria-label="Lower volume" disabled={controlsDisabled || snapshot.volume === 0}
-                    onClick={() => requestPlayback({ volume: Math.max(0, snapshot.volume - 5) })}>−</button>
-                  <span>Volume {snapshot.volume}%</span>
-                  <button type="button" aria-label="Raise volume" disabled={controlsDisabled || snapshot.volume === 100}
-                    onClick={() => requestPlayback({ volume: Math.min(100, snapshot.volume + 5) })}>+</button>
-                </div>
+                </div>}
+                {volume !== null && (snapshot.isReadOnly
+                  ? <p>Volume {volume}%</p>
+                  : <div className="playback__controls" role="group" aria-label="Volume controls">
+                    <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
+                      onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
+                    <span>Volume {volume}%</span>
+                    <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
+                      onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
+                  </div>)}
               </>
             ) : <EmptyState message="No track is playing." />}
           </div>

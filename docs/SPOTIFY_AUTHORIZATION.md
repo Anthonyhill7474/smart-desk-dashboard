@@ -37,3 +37,32 @@ platform mechanism. The approved design calls for evaluating macOS Keychain
 and an app-specific protected, writable store on Raspberry Pi OS. F042 uses
 synthetic fixtures, and platform credential-store protections and live
 behavior remain owner verification. [Token storage decision](decisions/spotify.token-storage.md)
+
+## Spotify playback reads
+
+Set `Playback__Provider=Spotify` as well as the authorization configuration
+above to show Spotify playback on Home and the Spotify page. The dashboard
+defaults to `Playback__Provider=Mock` in both Development and Production.
+Selecting Spotify without enabling or completing its authorization makes
+playback unavailable. To return to the synthetic fixtures, select `Mock`
+and restart the backend.
+
+With an authorized session, one backend worker reads
+`GET https://api.spotify.com/v1/me/player`. It waits five seconds after
+each refresh finishes before the next attempt. Token acquisition and the
+player read share a four-second deadline and are canceled on shutdown.
+HTTP 429 and 403 clear the snapshot and pause player requests for at least
+five seconds, honoring `Retry-After` when supplied and using a one-minute
+delay otherwise. Timeouts and other failed reads clear the snapshot until a
+successful refresh. Other dashboard APIs read and update their own state
+while a provider request is in flight.
+
+Changed snapshots trigger the existing dashboard connection to refresh
+the Spotify page and Home summary. `GET /api/playback` reads the shared
+snapshot without contacting Spotify. It returns HTTP 503 while unavailable
+and an idle snapshot when Spotify returns no track. Spotify snapshots are
+read-only and may have an unknown volume. The track title links to Spotify
+where a valid track ID is available. Artwork uses only validated HTTPS
+image URLs from Spotify's image CDN and is displayed uncropped. The
+browser receives playback metadata and public image and track links.
+Authorization material and provider response bodies stay in the backend.

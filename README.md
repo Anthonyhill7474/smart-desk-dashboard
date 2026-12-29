@@ -466,6 +466,10 @@ shared by clients and resets when the backend restarts. The fixtures use
 fictional metadata and bundled artwork and require no Spotify account or
 audio files.
 
+Authorized, read-only playback is available with the backend
+`Playback__Provider=Spotify` setting. See the configuration and refresh
+behavior in the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATION.md#spotify-playback-reads).
+
 | Request | Effect |
 | --- | --- |
 | `GET /api/playback` | Read the current playback snapshot. |

@@ -43,7 +43,7 @@ function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
         const snapshot = await getPlayback(controller.signal);
         if (controller.signal.aborted) return;
         setPlayback(snapshot);
-        if (snapshot.isPlaying && snapshot.track && snapshot.progressMs < snapshot.track.durationMs) {
+        if (!snapshot.isReadOnly && snapshot.isPlaying && snapshot.track && snapshot.progressMs < snapshot.track.durationMs) {
           trackEnd = setTimeout(readPlayback, snapshot.track.durationMs - snapshot.progressMs);
         }
       } catch {

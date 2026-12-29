@@ -286,6 +286,18 @@ body {
   object-fit: cover;
 }
 
+.playback__artwork--spotify {
+  border-radius: 0;
+}
+
+.playback__artwork--spotify img {
+  object-fit: contain;
+}
+
+.playback__details h2 a {
+  color: inherit;
+}
+
 .playback__details {
   display: grid;
   gap: 0.625rem;

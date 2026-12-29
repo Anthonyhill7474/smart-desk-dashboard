@@ -21,6 +21,7 @@ internal sealed class SpotifyAuthorization(
     private volatile Session? session;
 
     public bool IsConfigured => !string.IsNullOrEmpty(clientId);
+    internal object? Connection => session?.Connection;
 
     public SpotifyConnectionState GetState()
     {
@@ -98,7 +99,7 @@ internal sealed class SpotifyAuthorization(
             if (clock.GetUtcNow() < current.ExpiresAt)
                 return current.AccessToken;
 
-            var result = await tokenClient.RefreshAsync(clientId!, current.RefreshToken);
+            var result = await tokenClient.RefreshAsync(clientId!, current.RefreshToken, cancellationToken);
             if (result.InvalidGrant)
                 session = null;
 
@@ -107,7 +108,7 @@ internal sealed class SpotifyAuthorization(
 
             session = new Session(token.AccessToken!,
                 string.IsNullOrWhiteSpace(token.RefreshToken) ? current.RefreshToken : token.RefreshToken,
-                clock.GetUtcNow().AddSeconds(token.ExpiresIn));
+                clock.GetUtcNow().AddSeconds(token.ExpiresIn), current.Connection);
             return session.AccessToken;
         }
         finally
@@ -146,8 +147,9 @@ internal sealed class SpotifyAuthorization(
         public DateTimeOffset ExpiresAt { get; } = expiresAt;
     }
 
-    private sealed class Session(string accessToken, string refreshToken, DateTimeOffset expiresAt)
+    private sealed class Session(string accessToken, string refreshToken, DateTimeOffset expiresAt, object? connection = null)
     {
+        public object Connection { get; } = connection ?? new object();
         public string AccessToken { get; } = accessToken;
         public string RefreshToken { get; } = refreshToken;
         public DateTimeOffset ExpiresAt { get; } = expiresAt;

@@ -5,6 +5,7 @@ export type DashboardSnapshot = {
   isHardwareAvailable: boolean;
   revision: number;
   controlRevision?: number;
+  playbackRevision?: number;
 };
 
 function isSnapshot(value: unknown): value is DashboardSnapshot {
@@ -14,7 +15,9 @@ function isSnapshot(value: unknown): value is DashboardSnapshot {
     && 'revision' in value && typeof value.revision === 'number'
     && Number.isSafeInteger(value.revision) && value.revision >= 0
     && (!('controlRevision' in value) || (typeof value.controlRevision === 'number'
-      && Number.isSafeInteger(value.controlRevision) && value.controlRevision >= 0));
+      && Number.isSafeInteger(value.controlRevision) && value.controlRevision >= 0))
+    && (!('playbackRevision' in value) || (typeof value.playbackRevision === 'number'
+      && Number.isSafeInteger(value.playbackRevision) && value.playbackRevision >= 0));
 }
 
 export function subscribeDashboardUpdates(

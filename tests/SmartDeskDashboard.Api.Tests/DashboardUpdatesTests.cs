@@ -32,7 +32,7 @@ public class DashboardUpdatesTests
         var token = timeout.Token;
         using var releaseDispatch = new ManualResetEventSlim();
         var dispatchPaused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var dispatched = Channel.CreateUnbounded<(HardwareEvent Input, int Volume)>();
+        var dispatched = Channel.CreateUnbounded<(HardwareEvent Input, int? Volume)>();
         var marker = new ButtonEvent(ButtonId.Button1, InputEdge.Released);
         var playback = Assert.IsType<MockPlayback>(app.Services.GetRequiredService<IPlaybackProvider>());
         var dispatcher = app.Services.GetRequiredService<HardwareEventDispatcher>();

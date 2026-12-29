@@ -14,7 +14,9 @@ type DashboardView = {
   activePageId?: string;
   isHardwareAvailable?: boolean;
   controlRevision?: number;
+  playbackRevision?: number;
   refreshVersion?: number;
+  playbackRefreshVersion?: number;
 };
 
 export function App() {
@@ -31,8 +33,11 @@ export function App() {
       activePageId: snapshot.activePageId,
       isHardwareAvailable: snapshot.isHardwareAvailable,
       controlRevision: snapshot.controlRevision,
+      playbackRevision: snapshot.playbackRevision,
       refreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
         ? current.refreshVersion : received,
+      playbackRefreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
+        && current.playbackRevision === snapshot.playbackRevision ? current.playbackRefreshVersion : received,
     }));
   }, () => {
     setDashboard(current => ({ ...current, connection: 'interrupted' }));
@@ -90,9 +95,9 @@ export function App() {
             navigationPending={status === 'loading'}
             onSelectPage={requestNavigation}
             isHardwareAvailable={isHardwareAvailable}
-            refreshVersion={dashboard.refreshVersion}
+            refreshVersion={dashboard.playbackRefreshVersion}
           />
-        ) : activePage?.id === 'spotify' ? <SpotifyPage refreshVersion={dashboard.refreshVersion} />
+        ) : activePage?.id === 'spotify' ? <SpotifyPage refreshVersion={dashboard.playbackRefreshVersion} />
           : activePage?.id === 'productivity' ? <ProductivityPage refreshVersion={dashboard.refreshVersion} />
           : activePage?.id === 'device-settings' ? (
             <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} />

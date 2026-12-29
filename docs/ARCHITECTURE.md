@@ -12,6 +12,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 | Home | Composes the clock, backend and hardware status, navigation shortcuts, and playback and task summaries from the existing APIs. |
 | Spotify | The playback API and page controls use the same injected `IPlaybackProvider`. The default `MockPlayback` fixtures need no account. |
 | Calendar API | `CalendarSchedule` reads expanded occurrences through `ICalendarProvider`. The mock uses synthetic data and requires no account. |
+| Weather API | `WeatherForecastCache` reads and caches forecasts through `IWeatherProvider`. The mock uses synthetic data and requires no account or network. |
 | Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
 | Device Settings | Displays read-only hardware and integration status with the browser timezone. |
 | Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
@@ -81,6 +82,8 @@ simulator work.
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
 | `Preferences__DataDirectory` or `--Preferences:DataDirectory` | Selects the directory for `preferences.json`. Relative paths resolve from the backend content root. See the [preferences API and recovery procedure](../README.md#dashboard-preferences-api). |
 | `Calendar__MockScenario` or `--Calendar:MockScenario` | Omit or use `events` for synthetic events. Use `empty`, `loading`, or `unavailable` to hold the mock in that state. Unrecognized values produce `unavailable`. |
+| `Weather__Location__Name`, `Weather__Location__Latitude`, `Weather__Location__Longitude`, `Weather__Location__TimeZone` | Omit the location section to use Melbourne. To override it, set all four values. Use a name of 1–100 characters, invariant decimal coordinates within ±90 and ±180 degrees, and an available IANA timezone ID. Invalid configuration makes weather unavailable. |
+| `Weather__MockScenario` or `--Weather:MockScenario` | Omit or use `forecast` for synthetic weather. Use `unavailable` to simulate an outage. Unrecognized values produce `unavailable`. |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
 
@@ -110,6 +113,27 @@ converted to Melbourne and retain their original `eventTimeZone`. Items
 with `kind: "allDay"` carry a `startDate` and an `endDateExclusive` without
 time conversion. The mock supplies individual occurrences with stable IDs
 for its recurring fixtures. The API has no write routes.
+
+## Mock weather API
+
+`GET /api/weather` returns a read-only JSON snapshot with HTTP 200 and
+`Cache-Control: no-store` in Development and Production. The snapshot carries
+the configured `location`, UTC `lastAttemptAt` and `lastUpdatedAt`, and a
+`forecast` with synthetic attribution, current conditions, 24 hourly
+entries and seven daily entries starting today. Temperatures use Celsius.
+Hourly and daily precipitation probabilities are percentages. Current and
+hourly times include offsets for the location timezone. Daily dates are local
+calendar dates.
+
+The first read starts a shared refresh. After a refresh completes, reads
+reuse its snapshot for ten minutes, including after a failure. The next
+read starts a new refresh. There is no background polling. One refresh
+serves concurrent readers and times out after four seconds. A successful
+refresh returns `available`. A failed refresh returns `stale` with the
+last successful forecast and update time, or `unavailable` with a null
+forecast and update time if no refresh has succeeded. Invalid location
+settings return `unavailable` with a null location and attempt time before
+calling the provider. The cache is process-local.
 
 ## Dashboard appearance
 

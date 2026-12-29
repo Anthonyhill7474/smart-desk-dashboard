@@ -30,6 +30,12 @@ internal partial class Program
         builder.Services.AddSingleton<ICalendarProvider>(new MockCalendarProvider(
             builder.Configuration["Calendar:MockScenario"]));
         builder.Services.AddSingleton<CalendarSchedule>();
+        var weatherLocation = WeatherLocation.Read(builder.Configuration.GetSection("Weather:Location"));
+        builder.Services.AddSingleton<IWeatherProvider>(new MockWeatherProvider(
+            builder.Configuration["Weather:MockScenario"]));
+        builder.Services.AddSingleton(services => new WeatherForecastCache(
+            weatherLocation, services.GetRequiredService<IWeatherProvider>(),
+            services.GetRequiredService<TimeProvider>(), services.GetRequiredService<ILogger<WeatherForecastCache>>()));
         var useSpotifyAuthorization = SpotifyAuthorizationEndpoints.IsSelected(builder.Configuration);
         if (useSpotifyAuthorization)
             builder.AddSpotifyAuthorization();
@@ -155,6 +161,11 @@ internal partial class Program
         {
             context.Response.Headers.CacheControl = "no-store";
             return calendar.ReadAsync(token);
+        });
+        app.MapGet("/api/weather", (WeatherForecastCache weather, HttpContext context, CancellationToken token) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return weather.ReadAsync(token);
         });
         if (isDevelopment)
         {

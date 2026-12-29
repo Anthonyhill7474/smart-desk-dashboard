@@ -1108,7 +1108,7 @@
       "A bounded refresh policy exposes timestamps and last-known-good stale or unavailable state; failure leaves other modules operational.",
       "The mock source needs no account or external network access."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "weather",
     "gates": {
       "packages": [

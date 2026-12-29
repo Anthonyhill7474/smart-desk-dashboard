@@ -244,7 +244,12 @@ the CLI supplies them.
 
 ## Failed candidate recovery
 
-Disposable checkouts are deleted on both success and failure. By default, a
+Disposable checkouts are deleted on both success and failure.
+
+Do not edit the original checkout while a run is in progress, including through
+another editor or agent session. Any uncommitted change there stops the run
+before import or commit; the change is left untouched. A candidate retained from
+such a run can only be verified while its original base is still HEAD. By default, a
 failed coding attempt retains only its feature ID, baseline commit and changed
 file count under an owner-only `~/.config/smart-desk-dashboard/candidates/ID/`
 directory. This metadata contains no file names or source and **cannot recover
@@ -258,8 +263,10 @@ guarantee detection of unknown secrets or private data. Opt in only when the
 candidate environment contains synthetic data and you accept that risk. A pattern
 match is ignored only when its whole line is already committed in the same file at
 the baseline (synthetic test fixtures); private-key headers are never ignored. A
-refusal prints a fixed reason, stored as `retention_failure` in the execution
-record, naming the file only if it is already tracked.
+new, edited or additionally copied line is therefore refused even if its value is
+synthetic. A refusal prints a fixed reason, stored as `retention_failure` in the
+execution record, naming the file only if it is already tracked and giving the
+candidate's matching line numbers, never their content.
 Retained files use owner-only permissions and are untrusted; they are not logs.
 Source files are stored without executable permissions. No retained code is
 executed, applied, committed or marked verified as part of retention.

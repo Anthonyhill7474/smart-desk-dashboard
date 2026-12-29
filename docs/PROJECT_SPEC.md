@@ -734,6 +734,27 @@ metadata or control capabilities.
 - Store credentials securely.
 - Never commit credentials.
 
+### Connection and Authorization
+
+- Restore a saved authorization automatically on startup, without user action.
+- When Spotify is selected but not authorized, show a disconnected Spotify page
+  that offers **Connect Spotify**.
+- Provide Connect and Disconnect controls within Settings. Disconnect removes
+  the local credential; revoking access at Spotify is a separate owner action.
+- Report expired or revoked authorization as requiring authorization again.
+- Keep every other dashboard function working without Spotify authorization.
+- Keep authorization on the backend's loopback endpoint. On the Raspberry Pi,
+  the owner can authorize from a MacBook by forwarding its
+  `127.0.0.1:5080` to the Pi's `127.0.0.1:5080` over SSH. Do not expose the
+  callback to the network or relax its existing protections.
+- Persist the refresh token only in protected storage: macOS Keychain, or a
+  separately approved Linux store that needs no elevated privileges. Without
+  approved storage, fail closed rather than writing plaintext configuration.
+- Existing approval, live-access and device verification gates still apply.
+
+Possible future enhancement, not required for the MVP: phone-based QR
+authorization. It would need its own security design and owner approval.
+
 ### Lyrics
 
 Synchronised lyrics are a desired feature but are

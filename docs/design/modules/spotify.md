@@ -10,6 +10,18 @@ synthetic-only lyrics F089.
   Avoid fighting manual scrolling; offer return to the current line. Show a
   clear unavailable state, and respect reduced motion.
 - Devices: active device, available list, permitted volume and device actions only. F044 already implements device capability; do not duplicate it.
+- Connection (F088): when Spotify is selected but not authorized, replace
+  playback content with a calm disconnected state that says authorization is
+  required and offers **Connect Spotify**. The same applies after expiry or
+  revocation. Settings shows the connection state with Connect or Disconnect.
+  Both open the backend's loopback authorization page, which performs the
+  action; the app never handles tokens. Not configured and credential storage
+  errors are distinct, with guidance and no failing link. There is no approved
+  mockup for these states: use shared components and submit the layout for
+  owner review.
+- On the Raspberry Pi the owner can authorize from a MacBook over SSH port
+  forwarding, so no Spotify password needs typing on the touchscreen. Phone QR
+  authorization is a possible later enhancement, not part of the MVP.
 - Preserve physical playback controls across all three views. Test track change,
   long title, unavailable lyrics, stale playback, device failure and reduced
   motion. F074 remains separately gated for authorised lyrics research and

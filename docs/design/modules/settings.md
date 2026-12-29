@@ -3,7 +3,8 @@ References: `settings`, `settings-display`, `settings-controls`; design v0.2.
 F030, F041, F056, F067–F069, F081–F084.
 
 Services show safe integration status and only separately authorised actions;
-never expose secrets. Appearance supports fixed mode with any of Paper, Carbon
+never expose secrets. Spotify offers Connect and Disconnect (F088, see
+[spotify.md](spotify.md)); provider selection and credentials stay read-only. Appearance supports fixed mode with any of Paper, Carbon
 or Midnight, and automatic mode with independent day/night palettes and start
 times. Defaults: Automatic, Paper 07:00, Carbon 21:00, configured application
 timezone or Australia/Melbourne. Reject identical day and night start times;

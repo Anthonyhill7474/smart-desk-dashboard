@@ -459,17 +459,29 @@ def flagged_lines(text):
     return lines
 
 
-def introduces_sensitive_content(text, base, name):
-    """Ignore pattern matches only on lines already committed in the same baseline file."""
+def sensitive_locations(text, base, name):
+    """Ignore pattern matches only on lines already committed in the same baseline file.
+
+    Returns line numbers and fixed labels, never content, so the result is safe to report.
+    """
     found = flagged_lines(text)
     if not found:
-        return False
+        return []
     committed = subprocess.run(
         ["git", "-c", "core.fsmonitor=false", "show", f"{base}:{name}"],
         cwd=ROOT, env=controlled_env(), capture_output=True,
     )
     known = flagged_lines(committed.stdout.decode("utf-8", "replace")) if committed.returncode == 0 else Counter()
-    return any("PRIVATE KEY-----" in line for line in found) or bool(found - known)
+    added = found - known
+    locations = {}
+    for match in SENSITIVE_CONTENT.finditer(text):
+        start = text.rfind("\n", 0, match.start()) + 1
+        end = text.find("\n", match.end())
+        line = text[start:end if end >= 0 else len(text)]
+        if line in added or "PRIVATE KEY-----" in line:
+            kind = "repeats a committed line" if line in known else "new or edited"
+            locations[text.count("\n", 0, match.start()) + 1] = kind
+    return [f"{number} ({kind})" for number, kind in sorted(locations.items())]
 
 
 def retain_source(workspace, destination, after, changes, metadata):
@@ -496,10 +508,16 @@ def retain_source(workspace, destination, after, changes, metadata):
         except UnicodeDecodeError:
             raise RetentionRefused("Candidate contains non-text content; only metadata was retained."
                                    + committed_path_note(name)) from None
-        if ("\0" in text or hashlib.sha256(data).hexdigest() != after[name][1]
-                or introduces_sensitive_content(text, metadata["base"], name)):
-            raise RetentionRefused("Candidate contains sensitive or changed content; only metadata was retained."
+        if "\0" in text:
+            raise RetentionRefused("Candidate contains non-text content; only metadata was retained."
                                    + committed_path_note(name))
+        if hashlib.sha256(data).hexdigest() != after[name][1]:
+            raise RetentionRefused("Candidate content changed during retention; only metadata was retained."
+                                   + committed_path_note(name))
+        locations = sensitive_locations(text, metadata["base"], name)
+        if locations:
+            raise RetentionRefused("Candidate contains credential-like content; only metadata was retained."
+                                   + committed_path_note(name) + f" Lines: {', '.join(locations[:5])}")
         content[name] = data
     manifest = {"feature": metadata["feature"], "base": metadata["base"], "changes": []}
     for name in sorted(changes):
@@ -630,7 +648,15 @@ def import_candidate(source, dest, paths, after):
 
 
 def ensure_baseline(head, branch):
-    require_clean_repository()
+    if run_git("status", "--porcelain", "--untracked-files=all"):
+        tracked = run_git("diff", "--name-only", "HEAD").splitlines()
+        untracked = run_git("ls-files", "--others", "--exclude-standard").splitlines()
+        raise RuntimeError(
+            "The original checkout has uncommitted changes made while the run was in progress; "
+            "nothing was imported. Do not edit it, or let other tools or agent sessions write to it, "
+            f"during a run. Changed committed files: {', '.join(tracked) or 'none'}. "
+            f"New files (names withheld): {len(untracked)}."
+        )
     if run_git("rev-parse", "HEAD") != head or run_git("symbolic-ref", "--short", "HEAD") != branch:
         raise RuntimeError("Git HEAD or branch changed during execution.")
 

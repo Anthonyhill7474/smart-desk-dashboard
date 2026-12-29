@@ -263,6 +263,7 @@ class HarnessTests(unittest.TestCase):
 
     def test_default_session_assigns_reviewed_design_foundation_first(self):
         plan = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        next(item for item in plan if item["id"] == "F081")["status"] = "pending"
         self.baseline(plan)
         _, execution = self.session(FakeRunner([self.ready("F081")]))
         self.assertEqual(execution["verified"], ["F081"])
@@ -643,6 +644,41 @@ class HarnessTests(unittest.TestCase):
                                             self.owner, FakeRunner(), record())
         self.assertFalse(self.git("status", "--porcelain"))
 
+    def test_successful_iterations_commit_and_leave_the_checkout_clean(self):
+        self.baseline([feature("F046"), feature("F051")])
+        _, execution = self.session(FakeRunner([self.ready("F046"), self.ready("F051")]),
+                                    max_iterations=2, autocommit=True)
+        self.assertEqual(execution["verified"], ["F046", "F051"])
+        self.assertEqual(self.git("rev-parse", "--short", "HEAD"),
+                         self.git("rev-parse", "--short", execution["commits"][-1]))
+        self.assertEqual(self.git("rev-list", "--count", "HEAD"), "3")
+        self.assertFalse(self.git("status", "--porcelain", "--untracked-files=all"))
+
+    def test_owner_checkout_edit_during_coding_is_preserved_and_reported(self):
+        self.baseline([feature("F046")])
+        head = self.git("rev-parse", "HEAD")
+
+        def action(workspace):
+            self.ready("F046")(workspace)
+            (self.root / "README.md").write_text("Concurrent owner edit\n")
+            (self.root / "private-name.txt").write_text("Concurrent new file\n")
+
+        runner = FakeRunner([action])
+        execution = record()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError) as failure:
+            harness.run_sessions(arguments(autocommit=True, retain_failed_candidate=True),
+                                 self.owner, runner, execution)
+        message = str(failure.exception)
+        self.assertIn("while the run was in progress", message)
+        self.assertIn("Changed committed files: README.md.", message)
+        self.assertIn("New files (names withheld): 1.", message)
+        self.assertNotIn("private-name", message)
+        self.assertNotIn("verify", runner.calls)
+        self.assertEqual(self.git("rev-parse", "HEAD"), head)
+        self.assertEqual((self.root / "README.md").read_text(), "Concurrent owner edit\n")
+        self.assertEqual(harness.load_features()[0]["status"], "pending")
+        self.assertEqual(len(execution["retained_candidates"]), 1)
+
     def test_source_retention_refuses_sensitive_content(self):
         self.baseline([feature("F046")])
 
@@ -680,6 +716,9 @@ class HarnessTests(unittest.TestCase):
             self.assertEqual("retained_candidates" in execution, retained)
             if not retained:
                 self.assertIn("File: frontend/tests/ui.test.mjs", execution["retention_failure"])
+                expected = ("1 (repeats a committed line), 2 (repeats a committed line)" if added == fixture
+                            else "2 (new or edited)")
+                self.assertTrue(execution["retention_failure"].endswith(f"Lines: {expected}"))
                 self.assertNotIn("brand-new-value", output.getvalue() + execution["retention_failure"])
 
     def test_failed_verification_names_stage_and_committed_checkpoint_only(self):

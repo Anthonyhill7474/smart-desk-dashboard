@@ -1762,7 +1762,8 @@
     "acceptanceCriteria": [
       "Draft configuration specifies an unprivileged service, persistent data location, loopback health check, logging and browser startup order.",
       "Documentation explains operator review, failure diagnostics and rollback without including secrets or running privileged commands.",
-      "Static checks validate referenced paths against the release layout; actual boot and display behavior remain unverified."
+      "Static checks validate referenced paths against the release layout; actual boot and display behavior remain unverified.",
+      "The draft serves the backend and kiosk on 127.0.0.1:5080 only, so the existing Spotify callback and SSH-forwarded authorization apply; it starts without Spotify or a network, supplies Spotify configuration from outside the release with restricted permissions, and documents returning the kiosk to the dashboard if it is left on an authorization page."
     ],
     "status": "pending",
     "milestone": "packaging",
@@ -1866,7 +1867,7 @@
   {
     "id": "F076",
     "name": "Add reusable protected OAuth credential storage",
-    "description": "Provide provider- and client-bound refresh credential storage with a macOS Keychain adapter and safe unavailable behavior elsewhere.",
+    "description": "Provide provider- and client-bound refresh credential storage with a macOS Keychain adapter and safe unavailable behavior elsewhere. An implementation already exists (commit 8067067): review it against these criteria and add only what is missing; do not rewrite it.",
     "dependencies": [
       "F041",
       "F042"
@@ -1887,7 +1888,7 @@
   {
     "id": "F077",
     "name": "Restore Spotify authorization after restart",
-    "description": "Persist the minimum refresh credential and restore Spotify authorization without exposing tokens to the browser.",
+    "description": "Persist the minimum refresh credential and restore Spotify authorization without exposing tokens to the browser. An implementation already exists (commit 8067067): review it against these criteria and add only what is missing; do not rewrite it.",
     "dependencies": [
       "F076",
       "F044"
@@ -1895,7 +1896,8 @@
     "acceptanceCriteria": [
       "Synthetic restart tests restore a refresh credential, refresh an access token, persist rotated credentials and preserve the current refresh credential when no replacement is supplied.",
       "Concurrent refresh and disconnect are serialized safely; invalid grants remove credentials and transient failures retain them.",
-      "Storage failures are explicit, disconnect clears local credentials and existing PKCE, origin and browser-bound callback protections remain in place; live acceptance is deferred to F079."
+      "Storage failures are explicit, disconnect clears local credentials and existing PKCE, origin and browser-bound callback protections remain in place; live acceptance is deferred to F079.",
+      "Synthetic host tests show that startup restores authorization without user action, and that a missing, expired or revoked credential or an unreachable Spotify leaves the backend healthy and other modules usable; an expired or revoked grant reports disconnected until the owner authorizes again."
     ],
     "status": "pending",
     "milestone": "spotify",
@@ -1908,7 +1910,7 @@
   {
     "id": "F078",
     "name": "Launch the local dashboard with one command",
-    "description": "Start and supervise the simulated backend and Vite frontend in mock or explicitly selected Spotify mode.",
+    "description": "Start and supervise the simulated backend and Vite frontend in mock or explicitly selected Spotify mode. An implementation already exists (commit 8067067): review it against these criteria and add only what is missing; do not rewrite it.",
     "dependencies": [
       "F006",
       "F077"
@@ -1962,14 +1964,17 @@
     "description": "OWNER GATE: select and review a writable protected Linux credential store before implementing persistent authorization on Raspberry Pi.",
     "dependencies": [
       "F076",
-      "F071"
+      "F071",
+      "F077"
     ],
     "acceptanceCriteria": [
       "The owner approves a protected application-writable rotating-credential design with an unprivileged service account, key protection, atomic updates, recovery and removal.",
       "Automated tests use synthetic credentials and verify the approved implementation without accessing owner secrets.",
       "Actual Linux and Raspberry Pi access restrictions and unattended reboot recovery require separately recorded owner and device verification.",
       "Document and verify remote OAuth authorisation from the owner's MacBook using SSH local port forwarding and the existing registered loopback callback, without exposing the OAuth endpoint publicly.",
-      "Verify that owner-authorised integrations automatically reconnect after a complete Raspberry Pi reboot without requiring further user interaction, provided their refresh credentials remain valid."
+      "Verify that owner-authorised integrations automatically reconnect after a complete Raspberry Pi reboot without requiring further user interaction, provided their refresh credentials remain valid.",
+      "The approved Linux store implements the existing storage boundary, keeps refresh tokens readable only by the unprivileged service account and outside release directories, survives update and rollback, and fails closed when it is missing, corrupt, unavailable or has unsafe permissions; tokens never appear in logs, arguments, environment variables or browser responses.",
+      "The documented MacBook procedure forwards 127.0.0.1:5080 to the Pi's 127.0.0.1:5080, fails if the local port is already in use, and closes the tunnel afterwards; the backend keeps its loopback binding and existing Host, Origin, state, PKCE and browser-bound cookie checks, with no LAN or public listener."
     ],
     "status": "pending",
     "milestone": "packaging",
@@ -2017,7 +2022,7 @@
   {
     "id": "F088",
     "name": "Refine Spotify now playing and devices",
-    "description": "Refine existing Spotify views and reuse F044 device support. References: design v0.2 docs/design/modules/spotify.md and mockup screens spotify and devices.",
+    "description": "Refine existing Spotify views, reuse F044 device support, and add connection controls to the Spotify page and Settings using the existing backend authorization page. References: design v0.2 docs/design/modules/spotify.md and mockup screens spotify and devices.",
     "dependencies": [
       "F086",
       "F044"
@@ -2026,7 +2031,12 @@
       "Present artwork, track metadata, progress, existing playback actions and available-device selection using the shared design without reimplementing provider behavior.",
       "Fixture tests cover paused, disconnected, unavailable artwork, long metadata, no device and device action failure; unrelated global navigation remains usable.",
       "Browser and simulated hardware tests preserve existing playback mappings across now-playing and device subviews and verify accessible touch and keyboard controls at 1024 by 600.",
-      "Do not enable additional live services or treat playback authorization as lyrics authorization."
+      "Do not enable additional live services or treat playback authorization as lyrics authorization.",
+      "When Spotify is selected but not authorized, including after expiry or revocation, the Spotify page shows a disconnected state saying authorization is required, with a Connect Spotify action; Settings offers Connect or Disconnect to match the connection state.",
+      "Both actions navigate to the existing loopback authorization page, where the owner confirms by POST; no token, secret or authorization URL reaches the React app, and Host, Origin, CORS, state, PKCE and cookie protections are not relaxed.",
+      "An allowlisted non-secret status field says whether authorization is configured; when it is not, or the current origin cannot open the loopback page, show setup guidance instead of a failing link. Mock playback is unaffected.",
+      "The authorization page offers a fixed, non-request-controlled way back to the dashboard and mentions the SSH-forwarded MacBook option; the Spotify page and Settings reflect connection changes made in another browser without a manual reload.",
+      "Fixture tests cover the connected, disconnected, not configured and storage error states, keyboard and touch access, and continued use of every other module while Spotify is not authorized."
     ],
     "status": "pending",
     "milestone": "design",

@@ -677,6 +677,34 @@ Spotify status defaults to **Disconnected**. For local status testing, set
 continues to use its own provider selection. To enable the backend PKCE
 authorization flow, see the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATION.md).
 
+#### Dashboard preferences API
+
+`GET /api/settings/preferences` reads local preferences.
+`PUT /api/settings/preferences` replaces them and returns the saved values.
+Send all three fields in the JSON body.
+
+| Field | Accepted values | Default when the file is absent |
+| --- | --- | --- |
+| `location` | `null` or a place name of up to 100 characters. Start with a letter and use letters, accents, digits, spaces, periods, commas, apostrophes, hyphens or parentheses. | `null` |
+| `timeZone` | An IANA identifier available to the backend, such as `Australia/Melbourne`. | `Australia/Melbourne` |
+| `enabledModules` | An array of unique optional module IDs chosen from `spotify` and `productivity`. An empty array is valid. | `["spotify", "productivity"]` |
+
+This API stores choices for later use by dashboard modules. The current Home
+clock and Device Settings display use the browser timezone. The registered pages
+and provider selection continue to use their existing configuration.
+
+Preferences are stored in `preferences.json` in the current user's local
+application-data directory under `SmartDeskDashboard`. Set
+`Preferences__DataDirectory` or pass `--Preferences:DataDirectory` to select
+another directory. Relative paths resolve from the backend content root.
+Invalid requests return HTTP 400. The API accepts only the fields listed above.
+
+If the file is malformed or contains invalid values, the API returns HTTP 503
+and preserves the file. Stop the backend, back up `preferences.json`, and
+restore a valid copy or move the damaged file aside to use defaults. Restart
+the backend and retry. Health, tasks and navigation operate independently of
+preference storage.
+
 ### API errors
 
 The backend uses `application/problem+json` for request binding failures,

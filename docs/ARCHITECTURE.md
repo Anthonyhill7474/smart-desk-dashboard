@@ -78,6 +78,7 @@ simulator work.
 | `Integrations__OAuth__Storage=Keychain` | Selects macOS Keychain persistence; other platforms fail closed. Omit for process-memory-only authorization. The owner launcher sets this only in Spotify mode. |
 | `Spotify__Enabled=true` or `--Spotify:Enabled true` | Enables Spotify connection status in Device Settings. With no status source, it reports configured. The default reports disconnected. |
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
+| `Preferences__DataDirectory` or `--Preferences:DataDirectory` | Selects the directory for `preferences.json`. Relative paths resolve from the backend content root. See the [preferences API and recovery procedure](../README.md#dashboard-preferences-api). |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
 
@@ -129,6 +130,7 @@ be supplied.
 | --- | --- |
 | `GET /api/health`, `GET /api/settings` | Health reports host liveness. Settings separately reports `hardwareProvider` and `isHardwareAvailable`. |
 | `GET /api/settings/integrations` | Returns an uncached snapshot with one allowlisted `spotify` state in Development and Production. |
+| `GET /api/settings/preferences`, `PUT /api/settings/preferences` | Read or replace validated non-secret preferences. Storage failures are reported only on this route. |
 | `GET /api/navigation`, `PUT /api/navigation` | List pages and select a page by `pageId`. Returns the selected page and ordered page list. |
 | `GET /api/dashboard/state` | Reads the current dashboard snapshot, with the same shape as the dashboard hub. |
 | `/api/playback`, `/api/focus-timer`, `/api/tasks` | Read and change the module state. Request bodies and response fields are documented in the [README](../README.md#playback-api). |

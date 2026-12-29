@@ -708,7 +708,10 @@
     "id": "F081",
     "name": "Establish shared semantic design tokens",
     "description": "Build the shared visual foundation for the approved direction. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md and mockup screens home and settings-display.",
-    "dependencies": ["F008", "F030"],
+    "dependencies": [
+      "F008",
+      "F030"
+    ],
     "acceptanceCriteria": [
       "One shared semantic-token and reusable component foundation supports Paper, Carbon and Midnight without separate screen implementations or remote font dependencies.",
       "Automated component and browser tests exercise all three palettes, contrast of at least 4.5:1 for normal text and 3:1 for large text and essential controls, visible keyboard focus and at least 48 by 48 CSS-pixel touch targets.",
@@ -717,7 +720,17 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F056",
@@ -731,7 +744,7 @@
       "A corrupt preferences file is preserved and produces an actionable error without preventing tasks, health or navigation.",
       "Settings responses exclude tokens and credentials; simulated and Production provider gates remain unchanged."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "productivity",
     "gates": {
       "packages": [
@@ -749,7 +762,10 @@
     "id": "F082",
     "name": "Persist validated appearance preferences",
     "description": "Extend F056 non-secret preferences for appearance. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, modules/settings.md and mockup settings-display.",
-    "dependencies": ["F056", "F081"],
+    "dependencies": [
+      "F056",
+      "F081"
+    ],
     "acceptanceCriteria": [
       "Persist fixed or automatic mode, fixed palette, independent day and night palettes and local start times using validated non-secret preferences; default to Automatic, Paper 07:00 and Carbon 21:00.",
       "Use the configured application timezone when available and Australia/Melbourne otherwise; validate palette identifiers, time format and timezone without external services.",
@@ -758,13 +774,25 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F083",
     "name": "Schedule automatic day and night appearance",
     "description": "Calculate and update the effective theme from F082 preferences. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md, modules/settings.md and screen settings-display.",
-    "dependencies": ["F082"],
+    "dependencies": [
+      "F082"
+    ],
     "acceptanceCriteria": [
       "On startup and during runtime, choose the fixed palette or the configured day/night palette using local wall-clock time in the configured timezone, without a network service or reload.",
       "Deterministic clock and timezone tests cover fixed mode, default 07:00 and 21:00 boundaries, independent palettes, overnight schedules, preference and timezone changes, restart recovery, and skipped and repeated local times at daylight-saving transitions.",
@@ -773,13 +801,28 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F085",
     "name": "Refine shared layout and global navigation",
     "description": "Apply the approved visual direction to the shared shell without changing global navigation authority. References: design v0.2 docs/design/DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md and screens home and settings.",
-    "dependencies": ["F081", "F009", "F013", "F032"],
+    "dependencies": [
+      "F081",
+      "F009",
+      "F013",
+      "F032"
+    ],
     "acceptanceCriteria": [
       "Render registered available applications using shared semantic tokens and accessible active-page indications; do not expose unimplemented pages as working integrations.",
       "Browser and simulated hardware tests verify touch and global buttons 1 through 3 select the same backend-authoritative page and preserve existing wraparound and Production gates.",
@@ -788,13 +831,27 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F086",
     "name": "Add accessible contextual subview navigation",
     "description": "Provide reusable presentation-level tabs and conflict-safe horizontal gestures. References: design v0.2 docs/design/INTERACTION_GUIDELINES.md and screens spotify, calendar-week and productivity.",
-    "dependencies": ["F085", "F026", "F032"],
+    "dependencies": [
+      "F085",
+      "F026",
+      "F032"
+    ],
     "acceptanceCriteria": [
       "Subviews expose labelled keyboard- and touch-operable tabs or equivalent controls, visible active state and a horizontal gesture alternative with cancellable transitions and reduced-motion behavior.",
       "Automated browser tests cover left and right gestures, cancellation, insufficient or ambiguous movement, vertical scrolling, sliders, playback controls and form inputs without accidental navigation or lost interactions.",
@@ -803,13 +860,27 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F084",
     "name": "Add appearance settings and preview",
     "description": "Implement the approved appearance controls without device brightness or sleep changes. References: design v0.2 docs/design/modules/settings.md and mockup settings-display.",
-    "dependencies": ["F081", "F083", "F086"],
+    "dependencies": [
+      "F081",
+      "F083",
+      "F086"
+    ],
     "acceptanceCriteria": [
       "Accessible Settings controls select fixed or automatic mode, any fixed palette, independent day/night palettes and start times, and preview the effective choice immediately.",
       "Preview changes immediately without saving; an explicit Apply persists valid preferences, and Cancel restores the previously saved settings and their effective theme at the current time.",
@@ -819,7 +890,17 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F045",
@@ -1786,7 +1867,10 @@
     "id": "F076",
     "name": "Add reusable protected OAuth credential storage",
     "description": "Provide provider- and client-bound refresh credential storage with a macOS Keychain adapter and safe unavailable behavior elsewhere.",
-    "dependencies": ["F041", "F042"],
+    "dependencies": [
+      "F041",
+      "F042"
+    ],
     "acceptanceCriteria": [
       "A dependency-injected storage boundary reads, writes and removes versioned refresh credentials with provider and client separation and explicit missing, corrupt and unavailable states.",
       "The macOS adapter uses the approved Security framework generic-password service without passing secrets in arguments or logs; other platforms fail closed when persistent storage is selected.",
@@ -1794,13 +1878,20 @@
     ],
     "status": "pending",
     "milestone": "foundations",
-    "gates": {"verification": ["fixtures"]}
+    "gates": {
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F077",
     "name": "Restore Spotify authorization after restart",
     "description": "Persist the minimum refresh credential and restore Spotify authorization without exposing tokens to the browser.",
-    "dependencies": ["F076", "F044"],
+    "dependencies": [
+      "F076",
+      "F044"
+    ],
     "acceptanceCriteria": [
       "Synthetic restart tests restore a refresh credential, refresh an access token, persist rotated credentials and preserve the current refresh credential when no replacement is supplied.",
       "Concurrent refresh and disconnect are serialized safely; invalid grants remove credentials and transient failures retain them.",
@@ -1808,13 +1899,20 @@
     ],
     "status": "pending",
     "milestone": "spotify",
-    "gates": {"verification": ["fixtures"]}
+    "gates": {
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F078",
     "name": "Launch the local dashboard with one command",
     "description": "Start and supervise the simulated backend and Vite frontend in mock or explicitly selected Spotify mode.",
-    "dependencies": ["F006", "F077"],
+    "dependencies": [
+      "F006",
+      "F077"
+    ],
     "acceptanceCriteria": [
       "The launcher defaults to mock mode, loads owner configuration only for Spotify, filters child environments and starts the backend and frontend on their documented loopback ports.",
       "Fixture tests exercise health readiness, occupied ports, startup failure, unexpected exits, signals and cleanup of owned process groups without live credentials.",
@@ -1822,13 +1920,20 @@
     ],
     "status": "pending",
     "milestone": "foundations",
-    "gates": {"verification": ["fixtures"]}
+    "gates": {
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F079",
     "name": "Verify macOS persistent Spotify authorization",
     "description": "OWNER AND LIVE-ACCESS GATE: review Keychain restrictions and verify restart recovery and disconnect using the owner-reviewed application.",
-    "dependencies": ["F077", "F078"],
+    "dependencies": [
+      "F077",
+      "F078"
+    ],
     "acceptanceCriteria": [
       "The owner verifies actual Keychain access restrictions and same-user runtime limitations without disclosing credentials.",
       "The owner verifies authorization, restart recovery, rotation where observable, and disconnect across restart separately from synthetic tests.",
@@ -1836,13 +1941,29 @@
     ],
     "status": "pending",
     "milestone": "spotify",
-    "gates": {"verification": ["fixtures"], "approvals": ["oauth.live"], "authorization": ["oauth.access"], "manual": ["oauth.live"]}
+    "gates": {
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "oauth.live"
+      ],
+      "authorization": [
+        "oauth.access"
+      ],
+      "manual": [
+        "oauth.live"
+      ]
+    }
   },
   {
     "id": "F080",
     "name": "Approve and verify Linux OAuth credential storage",
     "description": "OWNER GATE: select and review a writable protected Linux credential store before implementing persistent authorization on Raspberry Pi.",
-    "dependencies": ["F076", "F071"],
+    "dependencies": [
+      "F076",
+      "F071"
+    ],
     "acceptanceCriteria": [
       "The owner approves a protected application-writable rotating-credential design with an unprivileged service account, key protection, atomic updates, recovery and removal.",
       "Automated tests use synthetic credentials and verify the approved implementation without accessing owner secrets.",
@@ -1852,13 +1973,27 @@
     ],
     "status": "pending",
     "milestone": "packaging",
-    "gates": {"verification": ["fixtures", "linux-arm64"], "approvals": ["linux.oauth-storage"], "manual": ["oauth.linux-device"]}
+    "gates": {
+      "verification": [
+        "fixtures",
+        "linux-arm64"
+      ],
+      "approvals": [
+        "linux.oauth-storage"
+      ],
+      "manual": [
+        "oauth.linux-device"
+      ]
+    }
   },
   {
     "id": "F087",
     "name": "Refine Home using the shared design",
     "description": "Refine existing Home content without requiring unfinished integrations. References: design v0.2 docs/design/modules/home.md and mockup home.",
-    "dependencies": ["F085", "F031"],
+    "dependencies": [
+      "F085",
+      "F031"
+    ],
     "acceptanceCriteria": [
       "Show prominent readable time and date, registered-app shortcuts and available playback, task and focus summaries using shared tokens; leave unavailable weather or calendar data explicitly unavailable until their features supply it.",
       "Fixture browser tests independently exercise loading, stale, unavailable and error summaries so one failure does not hide other summaries or navigation.",
@@ -1867,13 +2002,26 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F088",
     "name": "Refine Spotify now playing and devices",
     "description": "Refine existing Spotify views and reuse F044 device support. References: design v0.2 docs/design/modules/spotify.md and mockup screens spotify and devices.",
-    "dependencies": ["F086", "F044"],
+    "dependencies": [
+      "F086",
+      "F044"
+    ],
     "acceptanceCriteria": [
       "Present artwork, track metadata, progress, existing playback actions and available-device selection using the shared design without reimplementing provider behavior.",
       "Fixture tests cover paused, disconnected, unavailable artwork, long metadata, no device and device action failure; unrelated global navigation remains usable.",
@@ -1882,13 +2030,25 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F089",
     "name": "Build synthetic synchronized lyrics interface",
     "description": "Build only a timed synthetic lyrics subview. References: design v0.2 docs/design/modules/spotify.md and mockup lyrics. F074 remains separately gated for authorised provider and display rights.",
-    "dependencies": ["F088"],
+    "dependencies": [
+      "F088"
+    ],
     "acceptanceCriteria": [
       "Use original synthetic timed fixtures only; show the current line distinctly, automatically scroll when appropriate and offer a clear unavailable fallback and a way to return after manual scrolling.",
       "Deterministic tests cover playback progress, pause, resume, seeking, track changes and stale or missing timing; synchronize against playback snapshots without copying protected lyrics or scraping.",
@@ -1897,13 +2057,28 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F090",
     "name": "Refine Productivity views",
     "description": "Refine existing focus and task views alongside F055 priorities. References: design v0.2 docs/design/modules/productivity.md and mockup screens productivity, tasks and priorities.",
-    "dependencies": ["F086", "F025", "F029", "F055"],
+    "dependencies": [
+      "F086",
+      "F025",
+      "F029",
+      "F055"
+    ],
     "acceptanceCriteria": [
       "Present focus status and existing timer actions, task list and daily priorities using the shared design and accessible contextual subviews.",
       "Automated browser and simulated hardware tests preserve the current encoder controls, timer RGB feedback and active focus session across application and subview navigation.",
@@ -1912,13 +2087,34 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F091",
     "name": "Independently verify cross-module design",
     "description": "Verify shared appearance and module consistency against design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md, all module specs and their listed mockup screens.",
-    "dependencies": ["F084", "F087", "F089", "F090", "F047", "F052", "F059", "F063", "F068", "F069"],
+    "dependencies": [
+      "F084",
+      "F087",
+      "F089",
+      "F090",
+      "F047",
+      "F052",
+      "F059",
+      "F063",
+      "F068",
+      "F069"
+    ],
     "acceptanceCriteria": [
       "Independent browser verification at 1024 by 600 covers all available modules and palettes with synthetic normal and relevant loading, empty, stale, disconnected and error states.",
       "Automated cross-module checks cover semantic theme consistency, fixed and automatic switching, accessible names and focus, keyboard and touch access, gesture conflicts, reduced motion and long content; assert viewport and component bounds have no unintended overflow or clipping, excluding intentional scroll regions.",
@@ -1927,13 +2123,25 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
   },
   {
     "id": "F092",
     "name": "Obtain owner software visual acceptance",
     "description": "OWNER MANUAL-ACCEPTANCE GATE: review the independently verified software against design v0.2 docs/design/README.md, module specifications and referenced mockup screens.",
-    "dependencies": ["F091"],
+    "dependencies": [
+      "F091"
+    ],
     "acceptanceCriteria": [
       "Independent software verification and the fixture screenshot report cover the approved direction, appearance modes and all planned available module views at 1024 by 600.",
       "The owner reviews the actual software, design references, deviations and outstanding decisions and explicitly accepts each available module's visual layout or documented exceptions; automated checks alone cannot satisfy this gate.",
@@ -1941,6 +2149,19 @@
     ],
     "status": "pending",
     "milestone": "design",
-    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"], "manual": ["design.visual"]}
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "manual": [
+        "design.visual"
+      ]
+    }
   }
 ]

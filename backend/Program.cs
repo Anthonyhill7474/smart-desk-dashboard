@@ -58,10 +58,14 @@ internal partial class Program
         }
         builder.Services.AddSingleton<Playback>();
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
-        var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");
+        var defaultDataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");
+        var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ?? defaultDataDirectory;
         builder.Services.AddSingleton(new LocalTaskStore(
             Path.GetFullPath(taskDataDirectory, builder.Environment.ContentRootPath)));
+        var preferencesDataDirectory = builder.Configuration["Preferences:DataDirectory"] ?? defaultDataDirectory;
+        builder.Services.AddSingleton(new DashboardPreferenceStore(
+            Path.GetFullPath(preferencesDataDirectory, builder.Environment.ContentRootPath)));
         builder.Services.AddSignalR();
         var isDevelopment = builder.Environment.IsDevelopment();
         var historyCapacity = isDevelopment ? builder.Configuration.GetValue("Hardware:EventHistoryCapacity", 100) : 0;
@@ -141,6 +145,7 @@ internal partial class Program
         app.MapPlayback();
         app.MapFocusTimer();
         app.MapLocalTasks();
+        app.MapDashboardPreferences();
         if (isDevelopment)
         {
             app.MapGet("/api/diagnostics/control-mappings", (PageControls controls, HttpContext context) =>

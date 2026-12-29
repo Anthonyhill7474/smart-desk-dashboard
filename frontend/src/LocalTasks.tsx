@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { completeTask, createTask, getTasks, isTaskStorageCorrupted, removeTask, type LocalTask } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 
 type TaskError = { message: string; retry: () => void };
-const storageError = 'Task storage is corrupted. Stop the backend and back up tasks.json before repairing it or restoring a valid backup. Restart the backend, then tap Retry.';
+export const taskStorageError = 'Task storage is corrupted. Stop the backend and back up tasks.json before repairing it or restoring a valid backup. Restart the backend, then tap Retry.';
 
-export function LocalTasks() {
+export function LocalTasks({ title, onTitleChange }: { title: string; onTitleChange: Dispatch<SetStateAction<string>> }) {
   const [tasks, setTasks] = useState<LocalTask[]>();
-  const [title, setTitle] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadError, setLoadError] = useState<string>();
   const [saving, setSaving] = useState(false);
@@ -19,7 +18,7 @@ export function LocalTasks() {
       if (!controller.signal.aborted) setTasks(result);
     }, error => {
       if (!controller.signal.aborted) {
-        setLoadError(isTaskStorageCorrupted(error) ? storageError : 'Tasks unavailable.');
+        setLoadError(isTaskStorageCorrupted(error) ? taskStorageError : 'Tasks unavailable.');
       }
     });
     return () => controller.abort();
@@ -33,7 +32,7 @@ export function LocalTasks() {
     } catch (error) {
       if (isTaskStorageCorrupted(error)) {
         setTasks(undefined);
-        setLoadError(storageError);
+        setLoadError(taskStorageError);
       } else {
         setSaveError({ message, retry: () => { void save(operation, message); } });
       }
@@ -60,13 +59,13 @@ export function LocalTasks() {
             void save(async () => {
               const task = await createTask(title.trim());
               setTasks([...tasks, task]);
-              setTitle('');
+              onTitleChange(current => current === title ? '' : current);
             }, 'Could not save the task.');
           }}>
             <label htmlFor="local-task-title">Task title</label>
             <input id="local-task-title" type="text" required disabled={saving} value={title}
               onInput={event => {
-                setTitle(event.currentTarget.value);
+                onTitleChange(event.currentTarget.value);
                 setSaveError(undefined);
               }} />
             <button type="submit" disabled={saving || !title.trim()}>Add task</button>
@@ -76,7 +75,7 @@ export function LocalTasks() {
             {saveError && <ErrorState message={saveError.message} onRetry={saveError.retry} />}
           </div>
           {tasks.length === 0 ? <EmptyState message="No tasks yet." /> : (
-            <ul className="local-tasks__list" role="list" tabIndex={0} aria-label="Local tasks">
+            <ul className="local-tasks__list" role="list" tabIndex={0} aria-label="Local tasks" data-subview-scroll>
               {tasks.map(task => (
                 <li key={task.id}>
                   <div>

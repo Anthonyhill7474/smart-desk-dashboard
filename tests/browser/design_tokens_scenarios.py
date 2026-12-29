@@ -276,6 +276,9 @@ def verify_design_tokens(page, url):
 
     open_page("Productivity")
     expect(main.get_by_role("timer")).to_have_text("10:43")
+    focus_tab = main.get_by_role("tab", name="Focus", exact=True)
+    tasks_tab = main.get_by_role("tab", name="Tasks", exact=True)
+    tasks_tab.tap()
     expect(main.get_by_text(TASK_TITLE, exact=True)).to_be_visible()
     draft = main.get_by_label("Task title", exact=True)
     draft.fill("Unsaved fixture draft")
@@ -290,8 +293,6 @@ def verify_design_tokens(page, url):
     for palette in PALETTES:
         apply_palette(palette)
         expect_controls_accessible(dashboard)
-        expect(main.get_by_role("timer")).to_have_text("10:43")
-        expect(main.get_by_role("button", name="Resume", exact=True)).to_be_enabled()
         expect(draft).to_have_value("Unsaved fixture draft")
         expect_contrast(main.get_by_text("Completed", exact=True), "color", 4.5)
         assert main.evaluate("""element => element.getAnimations({subtree: true}).length === 0""")
@@ -300,6 +301,9 @@ def verify_design_tokens(page, url):
     assert active == "productivity"
     expect(nav.get_by_role("button", name="Productivity", exact=True)).to_have_attribute("aria-current", "page")
 
+    focus_tab.tap()
+    expect(main.get_by_role("timer")).to_have_text("10:43")
+    expect(main.get_by_role("button", name="Resume", exact=True)).to_be_enabled()
     main.get_by_role("button", name="Resume", exact=True).tap()
     expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
     timer = main.get_by_role("timer")
@@ -312,6 +316,7 @@ def verify_design_tokens(page, url):
     expect(timer).to_have_attribute("data-fixture", "mounted")
     expect(timer).not_to_have_text("10:43")
     expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
+    tasks_tab.tap()
     expect(draft).to_have_value("Unsaved fixture draft")
     expect(nav.get_by_role("button", name="Productivity", exact=True)).to_have_attribute("aria-current", "page")
     assert navigation_requests == reads[0]

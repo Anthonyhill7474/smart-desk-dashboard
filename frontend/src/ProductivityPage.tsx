@@ -4,7 +4,9 @@ import {
   type FocusTimerAction, type FocusTimerSnapshot,
 } from './api';
 import { ErrorState, LoadingState } from './DashboardStates';
+import { DailyPriorities } from './DailyPriorities';
 import { LocalTasks } from './LocalTasks';
+import { SubviewNavigation } from './SubviewNavigation';
 import { useControlRefresh } from './useControlRefresh';
 
 type TimerRequest = { action?: FocusTimerAction; durationSeconds?: number };
@@ -31,14 +33,27 @@ function formatRemaining(milliseconds: number) {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
 }
 
-export function ProductivityPage({ refreshVersion = 0 }: { refreshVersion?: number }) {
+export type ProductivitySubview = 'focus' | 'tasks' | 'priorities';
+
+export function ProductivityPage({
+  refreshVersion = 0, subview, onSelectSubview,
+}: {
+  refreshVersion?: number;
+  subview: ProductivitySubview;
+  onSelectSubview: (view: ProductivitySubview) => void;
+}) {
+  const [draft, setDraft] = useState('');
   return (
-    <section aria-labelledby="productivity-title">
-      <h1 id="productivity-title">Productivity</h1>
-      <div className="productivity__panels">
-        <div><FocusTimer refreshVersion={refreshVersion} /></div>
-        <LocalTasks />
-      </div>
+    <section className="productivity" aria-labelledby="productivity-title">
+      <SubviewNavigation
+        heading={<h1 id="productivity-title">{subview === 'priorities' ? 'Daily priorities' : 'Productivity'}</h1>}
+        label="Productivity views" activeId={subview} onSelect={onSelectSubview}
+        views={[
+          { id: 'focus', label: 'Focus', content: <FocusTimer refreshVersion={refreshVersion} /> },
+          { id: 'tasks', label: 'Tasks', content: <LocalTasks title={draft} onTitleChange={setDraft} /> },
+          { id: 'priorities', label: 'Priorities', content: <DailyPriorities /> },
+        ]}
+      />
     </section>
   );
 }

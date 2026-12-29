@@ -623,6 +623,31 @@ the backup. For a disposable walkthrough directory, stop the backend and
 remove its `tasks.json` when you no longer need the sample tasks. A backend
 restart resets navigation, mock playback, focus timer and LED overrides.
 
+#### Daily priorities
+
+In Productivity, open **Priorities**, choose an open task and select **Add
+priority**. A task completed in **Tasks** remains on today's priority list until
+it is removed or the day changes. **Remove priority** leaves the task and its
+completion state in the task list. Priorities use the Melbourne calendar date
+and reset at Melbourne midnight. The list refreshes as the day changes while
+the Priorities view is open.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/tasks/priorities` | HTTP 200 with the Melbourne `date`, `refreshAfterMs` until the next date, `priorities`, and open `availableTasks`. |
+| `PUT /api/tasks/priorities/{date}/{id}` | Assigns an open task for that date and returns the updated list with HTTP 200. |
+| `DELETE /api/tasks/priorities/{date}/{id}` | Clears the assignment for that date and returns the updated list with HTTP 200. |
+
+Use the date from the latest response in `YYYY-MM-DD` form. A date that has
+rolled over or an attempt to newly assign a completed task returns HTTP 409.
+An unknown task returns HTTP 404. Repeating an assignment or removal for the
+same task and date succeeds with the current list.
+
+Assignments are stored as an optional `priorityDate` on the task in
+`tasks.json` and can appear in task API responses. Existing task files without
+that field remain readable. The same store and backup procedure apply to tasks
+and priorities.
+
 #### Recover corrupted task storage
 
 A missing `tasks.json` starts an empty task list. If the file contains malformed

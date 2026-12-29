@@ -784,8 +784,7 @@ test('Productivity configures the duration and starts, pauses, resumes and reset
     if (method === 'PUT') assert.deepEqual(JSON.parse(options.body), { durationSeconds: 1560 });
     return Response.json(response);
   });
-  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
-  const container = await render(t, ProductivityPage);
+  const container = await renderProductivity(t);
   const duration = container.querySelector('#focus-duration');
   const durationControls = container.querySelector('.focus-timer fieldset');
   const timerCalls = () => fetch.mock.calls.filter(({ arguments: [url] }) => url.startsWith(focusTimerPath));
@@ -889,8 +888,7 @@ test('Productivity reloads timer state after a failed action', async (t) => {
     assert.equal(url, focusTimerPath);
     return Response.json(snapshot);
   });
-  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
-  const container = await render(t, ProductivityPage);
+  const container = await renderProductivity(t);
   const button = label => Array.from(container.querySelectorAll('button')).find(node => node.textContent === label);
 
   await act(() => button('Start').click());
@@ -903,6 +901,19 @@ test('Productivity reloads timer state after a failed action', async (t) => {
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url).filter(url => url.startsWith(focusTimerPath)),
     [focusTimerPath, `${focusTimerPath}/start`, focusTimerPath]);
 });
+
+async function renderProductivity(t, initialView = 'focus') {
+  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
+  return render(t, function ProductivityFixture() {
+    const [subview, onSelectSubview] = useState(initialView);
+    return createElement(ProductivityPage, { subview, onSelectSubview });
+  });
+}
+
+function selectProductivityView(container, label) {
+  return act(() => Array.from(container.querySelectorAll('[role="tab"]'))
+    .find(tab => tab.textContent === label).click());
+}
 
 function taskControls(container) {
   const panel = container.querySelector('[aria-labelledby="local-tasks-title"]');
@@ -943,10 +954,8 @@ test('Productivity manages local tasks and restores the saved list on a fresh lo
     saved = saved.filter(task => task.id !== 'old');
     return new Response(null, { status: 204 });
   });
-  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
-
   await t.test('create, complete and remove with the task controls', async (step) => {
-    const container = await render(step, ProductivityPage);
+    const container = await renderProductivity(step, 'tasks');
     const { panel, input, enterTitle, submit, tap } = taskControls(container);
     assert.match(panel.textContent, /Old task/);
     await enterTitle('  Water the plants  ');
@@ -966,7 +975,7 @@ test('Productivity manages local tasks and restores the saved list on a fresh lo
   });
 
   await t.test('read persisted tasks when the page mounts again', async (step) => {
-    const container = await render(step, ProductivityPage);
+    const container = await renderProductivity(step, 'tasks');
     const { panel } = taskControls(container);
     assert.equal(panel.querySelectorAll('li').length, 1);
     assert.match(panel.querySelector('li').textContent, /Water the plantsCompleted/);
@@ -988,8 +997,7 @@ test('Productivity shows an empty list and retries a failed save with the origin
     if (++attempts === 1) return new Response(null, { status: 503 });
     return retry.promise;
   });
-  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
-  const container = await render(t, ProductivityPage);
+  const container = await renderProductivity(t, 'tasks');
   const { panel, input, enterTitle, submit, tap } = taskControls(container);
 
   assert.match(panel.textContent, /No tasks yet/);
@@ -1002,8 +1010,6 @@ test('Productivity shows an empty list and retries a failed save with the origin
   assert.match(panel.textContent, /Could not save the task/);
   assert.equal(input.value, 'Write notes');
   assert.equal(panel.querySelectorAll('li').length, 0);
-  assert.equal(container.querySelector('.focus-timer__primary').disabled, false);
-
   await tap('Retry');
   assert.equal(attempts, 2);
   assert.ok(input.disabled);
@@ -1014,6 +1020,8 @@ test('Productivity shows an empty list and retries a failed save with the origin
   assert.equal(input.value, '');
   assert.match(panel.querySelector('li').textContent, /Write notes/);
   assert.doesNotMatch(panel.textContent, /Could not save|No tasks yet/);
+  await selectProductivityView(container, 'Focus');
+  assert.equal(container.querySelector('.focus-timer__primary').disabled, false);
 });
 
 test('Task storage corruption allows timer, navigation and playback actions and retries the task list', async (t) => {
@@ -1042,6 +1050,7 @@ test('Task storage corruption allows timer, navigation and playback actions and 
   const container = await render(t, App);
   const tap = label => act(() => Array.from(container.querySelectorAll('button'))
     .find(node => (node.getAttribute('aria-label') ?? node.textContent) === label).click());
+  await selectProductivityView(container, 'Tasks');
   const { panel } = taskControls(container);
   assert.match(panel.textContent, /Task storage is corrupted/);
   assert.match(panel.textContent, /back up tasks\.json before repairing it or restoring a valid backup/);
@@ -1050,8 +1059,10 @@ test('Task storage corruption allows timer, navigation and playback actions and 
 
   await tap('Retry');
   assert.match(panel.textContent, /Task storage is corrupted/);
+  await selectProductivityView(container, 'Focus');
   await tap('Start');
   assert.equal(container.querySelector('[data-status="Running"]').textContent, 'Focusing');
+  await selectProductivityView(container, 'Tasks');
   await tap('Spotify');
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
   await tap('Play');
@@ -1073,8 +1084,7 @@ test('Corruption during a save reloads tasks on retry and preserves the draft', 
     requests.push(method);
     return method === 'POST' ? corruptedTasksResponse() : Response.json([]);
   });
-  const { ProductivityPage } = await vite.ssrLoadModule('/src/ProductivityPage.tsx');
-  const container = await render(t, ProductivityPage);
+  const container = await renderProductivity(t, 'tasks');
   const { panel, enterTitle, submit, tap } = taskControls(container);
   await enterTitle('Keep this draft');
   await submit();
@@ -1082,6 +1092,57 @@ test('Corruption during a save reloads tasks on retry and preserves the draft', 
   await tap('Retry');
   assert.deepEqual(requests, ['GET', 'POST', 'GET']);
   assert.equal(taskControls(container).input.value, 'Keep this draft');
+});
+
+test('Daily priorities show an empty list, preserve confirmed updates and recover after a failed write', async (t) => {
+  const path = tasksPath + '/priorities';
+  const date = '2026-12-29';
+  const task = { id: 'review', title: 'Review the dashboard', isCompleted: false };
+  let assigned = false;
+  let fail = false;
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url, { method = 'GET' }) => {
+    requests.push([method, url]);
+    if (method !== 'GET') {
+      assert.equal(url, path + '/' + date + '/' + task.id);
+      if (fail) throw new Error('Synthetic connection failure');
+      assigned = method === 'PUT';
+    } else {
+      assert.equal(url, path);
+    }
+    return Response.json({
+      date, refreshAfterMs: 120_000, priorities: assigned ? [{ ...task, isCompleted: true }] : [],
+      availableTasks: assigned ? [] : [task],
+    });
+  });
+  const container = await renderProductivity(t, 'priorities');
+  const panel = container.querySelector('[role="tabpanel"]:not([hidden])');
+  const choose = panel.querySelector('select');
+  const button = label => Array.from(panel.querySelectorAll('button'))
+    .find(element => (element.getAttribute('aria-label') ?? element.textContent) === label);
+  assert.match(panel.textContent, /No priorities today/);
+  assert.equal(button('Add priority').disabled, true);
+  await act(() => {
+    choose.value = task.id;
+    choose.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  assert.equal(button('Add priority').disabled, false);
+  await act(() => panel.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
+  assert.match(panel.querySelector('li').textContent, /Review the dashboard.*Completed/);
+
+  fail = true;
+  const remove = 'Remove priority for Review the dashboard';
+  await act(() => button(remove).click());
+  assert.match(panel.textContent, /Could not update daily priorities/);
+  assert.match(panel.textContent, /Showing the last loaded list/);
+  assert.equal(button(remove).disabled, true);
+
+  fail = false;
+  await act(() => button('Retry').click());
+  assert.equal(button(remove).disabled, false);
+  await act(() => button(remove).click());
+  assert.match(panel.textContent, /No priorities today/);
+  assert.deepEqual(requests.map(([method]) => method), ['GET', 'PUT', 'DELETE', 'GET', 'DELETE']);
 });
 
 test('App follows the backend snapshot before and after a selection request', async (t) => {
@@ -1226,7 +1287,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const second = DashboardSocket.instances.at(-1);
   await act(() => second.accept(dashboardUpdate('productivity', false, 3)));
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
 
   await act(() => {
     first.receive(dashboardUpdate('spotify', true, 8));
@@ -1234,7 +1295,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     delayedTouch.resolve(navigationResponse('home'));
   });
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Ready', 'No tasks yet.', 'Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
   await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
   assert.equal(active(), 'Device Settings');
   assert.deepEqual(status(), ['Connected', 'Disconnected']);

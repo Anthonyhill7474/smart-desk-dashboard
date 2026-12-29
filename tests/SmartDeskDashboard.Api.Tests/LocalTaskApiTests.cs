@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using SmartDeskDashboard.Api;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace SmartDeskDashboard.Api.Tests;
@@ -10,6 +11,72 @@ namespace SmartDeskDashboard.Api.Tests;
 public class LocalTaskApiTests
 {
     private const string Path = "/api/tasks";
+
+    [Fact]
+    public async Task PriorityApiUpdatesExistingTasksAndPersistsAcrossHosts()
+    {
+        var directory = Directory.CreateTempSubdirectory("smart-desk-tasks-");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        var clock = new CalendarScheduleTests.FixedClock(new DateTimeOffset(2026, 12, 29, 0, 0, 0, TimeSpan.Zero));
+        try
+        {
+            var id = await WithHost(async client =>
+            {
+                var tasks = await CreateCompleteAndRemoveTasks(client, token);
+                var priorities = await ReadPriorities(client, token);
+                Assert.Empty(priorities.Priorities);
+                Assert.Equal(tasks[0], Assert.Single(priorities.AvailableTasks));
+                using var dayChanged = await client.PutAsync($"{Path}/priorities/2026-12-28/{tasks[0].Id}", null, token);
+                AssertProblem(dayChanged, HttpStatusCode.Conflict);
+                using var completed = await client.PutAsync($"{Path}/priorities/{priorities.Date:yyyy-MM-dd}/{tasks[1].Id}", null, token);
+                AssertProblem(completed, HttpStatusCode.Conflict);
+                using var missing = await client.PutAsync($"{Path}/priorities/{priorities.Date:yyyy-MM-dd}/{Guid.NewGuid()}", null, token);
+                AssertProblem(missing, HttpStatusCode.NotFound);
+
+                using var added = await client.PutAsync($"{Path}/priorities/{priorities.Date:yyyy-MM-dd}/{tasks[0].Id}", null, token);
+                added.EnsureSuccessStatusCode();
+                Assert.True(added.Headers.CacheControl?.NoStore);
+                var updated = Assert.IsType<DailyPriorities>(await added.Content.ReadFromJsonAsync<DailyPriorities>(token));
+                Assert.Equal(tasks[0].Id, Assert.Single(updated.Priorities).Id);
+                using var complete = await client.PutAsync($"{Path}/{tasks[0].Id}/complete", null, token);
+                complete.EnsureSuccessStatusCode();
+                return tasks[0].Id;
+            });
+
+            await WithHost(async client =>
+            {
+                var restored = await ReadPriorities(client, token);
+                var priority = Assert.Single(restored.Priorities);
+                Assert.Equal(id, priority.Id);
+                Assert.True(priority.IsCompleted);
+                for (var attempt = 0; attempt < 2; attempt++)
+                {
+                    using var removed = await client.DeleteAsync($"{Path}/priorities/{restored.Date:yyyy-MM-dd}/{id}", token);
+                    removed.EnsureSuccessStatusCode();
+                    Assert.Empty(Assert.IsType<DailyPriorities>(
+                        await removed.Content.ReadFromJsonAsync<DailyPriorities>(token)).Priorities);
+                }
+                Assert.Contains(await List(client, token), task => task.Id == id && task.IsCompleted);
+                return true;
+            });
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+
+        Task<T> WithHost<T>(Func<HttpClient, Task<T>> verify) =>
+            RunWithHost("Development", directory, token, verify, clock);
+    }
+
+    private static async Task<DailyPriorities> ReadPriorities(HttpClient client, CancellationToken token)
+    {
+        using var response = await client.GetAsync($"{Path}/priorities", token);
+        response.EnsureSuccessStatusCode();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        return Assert.IsType<DailyPriorities>(await response.Content.ReadFromJsonAsync<DailyPriorities>(token));
+    }
 
     [Theory]
     [InlineData("Development")]
@@ -59,6 +126,9 @@ public class LocalTaskApiTests
             {
                 var id = expected[0].Id;
                 await AssertCorruption(client.GetAsync(Path, token));
+                await AssertCorruption(client.GetAsync($"{Path}/priorities", token));
+                await AssertCorruption(client.PutAsync($"{Path}/priorities/2026-12-29/{id}", null, token));
+                await AssertCorruption(client.DeleteAsync($"{Path}/priorities/2026-12-29/{id}", token));
                 await AssertCorruption(client.PostAsJsonAsync(Path, new { title = "New task" }, token));
                 await AssertCorruption(client.PutAsync($"{Path}/{id}/complete", null, token));
                 await AssertCorruption(client.DeleteAsync($"{Path}/{id}", token));
@@ -107,11 +177,12 @@ public class LocalTaskApiTests
     }
 
     private static async Task<T> RunWithHost<T>(string environment, DirectoryInfo directory, CancellationToken token,
-        Func<HttpClient, Task<T>> verify)
+        Func<HttpClient, Task<T>> verify, TimeProvider? clock = null)
     {
         await using var app = Program.BuildApplication(
             ["--environment", environment, "--urls", "http://127.0.0.1:0",
-                "--Tasks:DataDirectory", directory.FullName]);
+                "--Tasks:DataDirectory", directory.FullName],
+            configureServices: clock is null ? null : services => services.AddSingleton(clock));
         await app.StartAsync(token);
         try
         {

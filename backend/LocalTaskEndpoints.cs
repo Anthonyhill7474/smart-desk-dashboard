@@ -36,6 +36,30 @@ internal static class LocalTaskEndpoints
             store.Complete(id) is { } task ? Results.Ok(task) : Results.NotFound());
         tasksApi.MapDelete("/{id:guid}", (Guid id, LocalTaskStore store) =>
             store.Remove(id) ? Results.NoContent() : Results.NotFound());
+        tasksApi.MapGet("/priorities", (LocalTaskStore store, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return store.ListPriorities();
+        });
+        tasksApi.MapPut("/priorities/{date}/{id:guid}", (DateOnly date, Guid id, LocalTaskStore store, HttpContext context) =>
+            UpdatePriority(date, id, true, store, context));
+        tasksApi.MapDelete("/priorities/{date}/{id:guid}", (DateOnly date, Guid id, LocalTaskStore store, HttpContext context) =>
+            UpdatePriority(date, id, false, store, context));
+    }
+
+    private static IResult UpdatePriority(DateOnly date, Guid id, bool assigned, LocalTaskStore store, HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return store.SetPriority(date, id, assigned, out var snapshot) switch
+        {
+            PriorityUpdate.Saved => Results.Ok(snapshot),
+            PriorityUpdate.MissingTask => Results.NotFound(),
+            PriorityUpdate.CompletedTask => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: "The task is already complete"),
+            PriorityUpdate.DayChanged => Results.Problem(
+                statusCode: StatusCodes.Status409Conflict, title: "The priority date has changed"),
+            _ => throw new InvalidOperationException("Unexpected priority update result.")
+        };
     }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

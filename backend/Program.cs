@@ -74,8 +74,9 @@ internal partial class Program
         var defaultDataDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");
         var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ?? defaultDataDirectory;
-        builder.Services.AddSingleton(new LocalTaskStore(
-            Path.GetFullPath(taskDataDirectory, builder.Environment.ContentRootPath)));
+        builder.Services.AddSingleton(services => new LocalTaskStore(
+            Path.GetFullPath(taskDataDirectory, builder.Environment.ContentRootPath),
+            services.GetRequiredService<TimeProvider>()));
         var preferencesDataDirectory = builder.Configuration["Preferences:DataDirectory"] ?? defaultDataDirectory;
         builder.Services.AddSingleton(new DashboardPreferenceStore(
             Path.GetFullPath(preferencesDataDirectory, builder.Environment.ContentRootPath)));

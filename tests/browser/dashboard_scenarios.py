@@ -258,6 +258,7 @@ def verify_transport_recovery(page, url):
 
 
 def pause_focus_session_before_restart(page):
+    page.get_by_role("tab", name="Focus", exact=True).tap()
     timer = page.get_by_role("region", name="Focus timer")
     duration = timer.get_by_label("Duration (seconds)")
     duration.fill("180")
@@ -304,6 +305,7 @@ def verify_live_restart(page):
     expect(timer.get_by_label("Duration (seconds)")).to_have_value("1500")
     expect(timer.get_by_role("timer")).to_have_text("25:00")
     expect(timer.get_by_role("button", name="Start", exact=True)).to_be_enabled()
+    main.get_by_role("tab", name="Tasks", exact=True).tap()
     verify_task_rows(main.get_by_role("region", name="Tasks", exact=True))
 
 
@@ -318,6 +320,8 @@ def verify_task_rows(tasks):
 
 
 def create_tasks(page):
+    tasks_tab = page.get_by_role("tab", name="Tasks", exact=True)
+    tasks_tab.tap()
     tasks = page.get_by_role("region", name="Tasks", exact=True)
     expect(tasks.get_by_text("No tasks yet.", exact=True)).to_be_visible()
     expect_controls_fit(page, tasks)
@@ -327,6 +331,17 @@ def create_tasks(page):
         tasks.get_by_role("button", name="Add task", exact=True).tap()
         expect(tasks.get_by_text(title, exact=True)).to_be_visible()
 
+    page.get_by_role("tab", name="Priorities", exact=True).tap()
+    expect(page.get_by_text("No priorities today.", exact=True)).to_be_visible()
+    priority_task = page.get_by_label("Task to prioritise")
+    for title in (OPEN_TASK, COMPLETED_TASK):
+        priority_task.select_option(label=title)
+        page.get_by_role("button", name="Add priority", exact=True).tap()
+        expect(page.get_by_role("heading", name=title, exact=True)).to_be_visible()
+    page.get_by_role("button", name=f"Remove priority for {OPEN_TASK}", exact=True).tap()
+    expect(page.get_by_role("heading", name=OPEN_TASK, exact=True)).to_have_count(0)
+
+    tasks_tab.tap()
     task_row(tasks, COMPLETED_TASK).get_by_role("button", name=f"Complete {COMPLETED_TASK}").tap()
     verify_task_rows(tasks)
     expect_controls_fit(page, tasks)
@@ -341,6 +356,10 @@ def verify_persisted_tasks(page, url):
     expect(page.get_by_text("Backend: healthy", exact=True)).to_be_visible()
     expect(page.get_by_text("1 open task · 1 completed", exact=True)).to_be_visible()
     touch_page(page, "Productivity")
+    page.get_by_role("tab", name="Priorities", exact=True).tap()
+    priority = page.get_by_role("listitem").filter(has_text=COMPLETED_TASK)
+    expect(priority.get_by_text("Completed", exact=True)).to_be_visible()
+    page.get_by_role("tab", name="Tasks", exact=True).tap()
     tasks = page.get_by_role("region", name="Tasks", exact=True)
     verify_task_rows(tasks)
     expect_controls_fit(page, tasks)

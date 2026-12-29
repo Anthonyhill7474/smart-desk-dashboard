@@ -1774,3 +1774,24 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F055 Add persistent daily priorities
+
+- Status **ready** for independent fixture verification. F028, F029, F037, F081, F086 and their transitive dependencies are complete. No structured blocker or feature-specific manual gate applies.
+- Criterion 1 passed. Productivity has Focus, Tasks and Priorities tabs. The Priorities view assigns open tasks and removes assignments by touch, displays Open or Completed, and remembers the selected tab during dashboard navigation. The existing JSON task file carries the optional assignment date and stays compatible with files created before this change. The browser confirmed that both the tasks and today's assignments persisted across backend restart and that removing a priority left its task available.
+- Criterion 2 passed. Tests checked Melbourne midnight and the 25-hour daylight-saving transition, stale date rejection, missing and completed tasks, idempotent retries, deleting a priority's task, and corrupted JSON or priority dates. Corruption returns the existing task storage problem and preserves the original bytes. Melbourne matches the Calendar display timezone, and the running dashboard uses the backend's refresh delay and date for rollover.
+- Criterion 3 passed. Component and browser tests covered the empty and loading lists, unavailable reads, failed updates, stale data and Retry. Failed writes retain the last confirmed list with its date and disable changes until a successful refresh. Existing task operations and timer actions passed, including the timer reset on backend restart.
+- Criterion 4 passed against design v0.2. Reviewed `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/productivity.md`. Viewed the 1024 × 600 `productivity.png`, `tasks.png` and `priorities.png` references under both `docs/design/references/paper/` and `docs/design/references/carbon/`. The priorities cards use shared tokens and accessible tabs. A task picker and Remove priority controls implement assignment management. Completion is shown on the card and managed in Tasks. The number of cards follows the saved assignments. The Focus view retains the existing timer controls, and the Tasks view retains the existing task form and list. Browser checks covered all three palettes, long text, viewport and rail clearance, contrast, touch targets, visible keyboard focus, swipe gesture exclusions and reduced motion. The implemented UI was not visually inspected in the sandbox. Owner layout review and physical-device readability and touch acceptance remain outstanding.
+- Files changed are `backend/{LocalTaskEndpoints,LocalTaskStore,Program}.cs`, `frontend/src/{App.tsx,DailyPriorities.tsx,LocalTasks.tsx,ProductivityPage.tsx,api.ts,dashboard.css}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/{LocalTaskApiTests,LocalTaskStoreTests}.cs`, `tests/browser/{dashboard_scenarios,design_tokens_scenarios,priority_scenarios,run_smoke}.py`, `README.md`, `.agent/feature_list.json` and this entry. The README records the new endpoints and optional field. No configuration changes are required.
+- In-session `test_backend` with no arguments passed the build, startup and all 279 tests. `test_frontend` with no arguments passed the build and all 65 tests on the final run. `test_browser` with no arguments passed the full `npm run test:e2e` suite after a loading-fixture timing assumption was corrected. `.venv/bin/python -m py_compile tests/browser/priority_scenarios.py tests/browser/dashboard_scenarios.py tests/browser/design_tokens_scenarios.py tests/browser/run_smoke.py` and `git diff --check` passed.
+- All feature checks used synthetic data and simulated hardware. The host harness still needs to run independent verification.
+
+### Independent verification: F055
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

@@ -8,7 +8,7 @@ import { HomePage } from './HomePage';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
 import { HardwareSimulator } from './HardwareSimulator';
 import { SpotifyPage, type SpotifySubview } from './SpotifyPage';
-import { ProductivityPage } from './ProductivityPage';
+import { ProductivityPage, type ProductivitySubview } from './ProductivityPage';
 import { DeviceSettingsPage } from './DeviceSettingsPage';
 import { SubviewNavigation } from './SubviewNavigation';
 import { useDashboardPalette } from './useDashboardPalette';
@@ -34,6 +34,7 @@ export function App() {
   const [calendarSubview, setCalendarSubview] = useState<CalendarSubview>('day');
   const [calendarDate, setCalendarDate] = useState<string>();
   const [weatherSubview, setWeatherSubview] = useState<WeatherSubview>('today');
+  const [productivitySubview, setProductivitySubview] = useState<ProductivitySubview>('focus');
   const [settingsSubview, setSettingsSubview] = useState<'services' | 'display'>('services');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
@@ -131,7 +132,10 @@ export function App() {
     ['weather', () => (
       <WeatherPage weather={weather} subview={weatherSubview} onSelectSubview={setWeatherSubview} />
     )],
-    ['productivity', () => <ProductivityPage refreshVersion={dashboard.refreshVersion} />],
+    ['productivity', () => (
+      <ProductivityPage refreshVersion={dashboard.refreshVersion}
+        subview={productivitySubview} onSelectSubview={setProductivitySubview} />
+    )],
     ['device-settings', () => (
       <SubviewNavigation
         heading={<h1 id="device-settings-heading">{settingsSubview === 'display' ? 'Display' : 'Device Settings'}</h1>}

@@ -444,6 +444,13 @@ export function setFocusTimerDuration(durationSeconds: number, signal: AbortSign
 export type LocalTask = { id: string; title: string; isCompleted: boolean };
 const tasksPath = '/api/tasks';
 
+export type DailyPrioritiesSnapshot = {
+  date: string;
+  refreshAfterMs: number;
+  priorities: LocalTask[];
+  availableTasks: LocalTask[];
+};
+
 export function isTaskStorageCorrupted(error: unknown): boolean {
   return error instanceof ApiError && error.problemType === 'urn:smart-desk-dashboard:problem:task-storage-corrupted';
 }
@@ -461,6 +468,28 @@ export async function getTasks(signal: AbortSignal): Promise<LocalTask[]> {
     throw new ApiError('invalid-response', 'The backend returned an invalid task list.');
   }
   return body;
+}
+
+async function requestPriorities(path: string, options: RequestInit): Promise<DailyPrioritiesSnapshot> {
+  const body = await getJson(path, 'Daily priorities', options);
+  if (typeof body !== 'object' || body === null || !('date' in body) || !isDateOnly(body.date)
+    || !('refreshAfterMs' in body) || typeof body.refreshAfterMs !== 'number'
+    || !Number.isSafeInteger(body.refreshAfterMs) || body.refreshAfterMs <= 0 || body.refreshAfterMs > 90_000_000
+    || !('priorities' in body) || !Array.isArray(body.priorities) || !body.priorities.every(isLocalTask)
+    || !('availableTasks' in body) || !Array.isArray(body.availableTasks) || !body.availableTasks.every(isLocalTask)) {
+    throw new ApiError('invalid-response', 'The backend returned invalid daily priorities.');
+  }
+  return { date: body.date, refreshAfterMs: body.refreshAfterMs, priorities: body.priorities, availableTasks: body.availableTasks };
+}
+
+export function getDailyPriorities(signal: AbortSignal): Promise<DailyPrioritiesSnapshot> {
+  return requestPriorities(`${tasksPath}/priorities`, { signal });
+}
+
+export function updateDailyPriority(date: string, id: string, assigned: boolean): Promise<DailyPrioritiesSnapshot> {
+  return requestPriorities(`${tasksPath}/priorities/${date}/${encodeURIComponent(id)}`, {
+    method: assigned ? 'PUT' : 'DELETE',
+  });
 }
 
 async function requestTask(path: string, options: RequestInit): Promise<LocalTask> {

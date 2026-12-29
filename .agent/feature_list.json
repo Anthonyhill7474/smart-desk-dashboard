@@ -1238,7 +1238,7 @@
       "Frontend tests cover an empty priority list and update failures; existing timer and task controls remain usable.",
       "Follow design v0.2 docs/design/modules/productivity.md and mockup screen priorities; use shared semantic tokens and accessible subview navigation without altering timer restart behavior."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "productivity",
     "gates": {
       "packages": [

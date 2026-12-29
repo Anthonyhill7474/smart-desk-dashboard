@@ -20,6 +20,7 @@ from dashboard_scenarios import (
     verify_controls, verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
 )
 from test_simulator_refinements import verify_development, verify_production
+from priority_scenarios import verify_priorities
 from weather_scenarios import verify_weather
 
 
@@ -204,9 +205,12 @@ def main():
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as weather_context:
                     verify_weather(weather_context.new_page(), url)
                     print("PASS: Synthetic weather forecasts, Home summary and simulated section selection", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as priority_context:
+                    verify_priorities(priority_context.new_page(), url)
+                    print("PASS: Priority loading, recovery, layout, and accessible Productivity tabs", flush=True)
                 touch_page(page, "Productivity")
                 create_tasks(page)
-                print("PASS: Task creation, completion, and control layout", flush=True)
+                print("PASS: Task and priority management, completion, and control layout", flush=True)
                 pause_focus_session_before_restart(page)
 
             expect_live_interruption(page)
@@ -217,7 +221,7 @@ def main():
                       flush=True)
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as fresh_context:
                     verify_persisted_tasks(fresh_context.new_page(), url)
-                    print("PASS: Task state and Home summary after backend restart", flush=True)
+                    print("PASS: Task and priority state and Home summary after backend restart", flush=True)
                     verify_appearance_after_restart(fresh_context.new_page(), url)
                     print("PASS: Applied automatic appearance after backend restart", flush=True)
 

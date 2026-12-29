@@ -4,9 +4,19 @@ import {
   setPlaybackVolume, type PlaybackAction, type PlaybackDevice, type PlaybackSnapshot,
 } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
+import { SubviewNavigation } from './SubviewNavigation';
 import { useControlRefresh } from './useControlRefresh';
 
 type PlaybackRequest = { action: PlaybackAction } | { volume: number } | { deviceId: string } | null;
+export type SpotifySubview = 'playing' | 'devices';
+
+type SpotifyPageProps = {
+  refreshVersion?: number;
+  subview: SpotifySubview;
+  onSelectSubview: (view: SpotifySubview) => void;
+};
+
+const deviceSelectionUnavailable = 'Device selection is unavailable.';
 
 function formatPosition(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000);
@@ -52,7 +62,7 @@ function DeviceChooser({ disabled, onSelect }: { disabled: boolean; onSelect: (i
   const canSwitch = devices.some(device => device.id === selection && device.isSelectable && !device.isActive);
   return (
     <>
-      {devices.length === 0 ? <EmptyState message="No playback devices are available." /> : (
+      {devices.length === 0 ? <EmptyState message={`No playback devices are available. ${deviceSelectionUnavailable}`} /> : (
         <div className="playback__controls">
           <label htmlFor="playback-device">Playback device</label>
           <select id="playback-device" value={selection} disabled={disabled}
@@ -72,13 +82,12 @@ function DeviceChooser({ disabled, onSelect }: { disabled: boolean; onSelect: (i
   );
 }
 
-export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number }) {
+export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: SpotifyPageProps) {
   const [request, setRequest] = useState<{ command: PlaybackRequest }>({ command: null });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [readError, setReadError] = useState<string>();
   const [actionError, setActionError] = useState<string>();
-  const [chooseDevice, setChooseDevice] = useState(false);
   const [progress, setProgress] = useState({ position: 0, sampledAt: 0 });
 
   useEffect(() => {
@@ -96,7 +105,7 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
       setProgress({ position: playback.progressMs, sampledAt: performance.now() });
       setStatus('ready');
       setReadError(undefined);
-      if (command && 'deviceId' in command) setChooseDevice(false);
+      if (command && 'deviceId' in command) onSelectSubview('playing');
     }, error => {
       if (signal.aborted) return;
       const message = playbackErrorMessage(error);
@@ -115,7 +124,7 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
     });
 
     return () => controller.abort();
-  }, [request]);
+  }, [request, onSelectSubview]);
 
   const duration = snapshot?.track?.durationMs ?? 0;
   const isPlaying = Boolean(snapshot?.isPlaying && progress.position < duration);
@@ -145,67 +154,80 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
   const error = readError ?? actionError;
   useControlRefresh(refreshVersion, status === 'loading', () => requestPlayback(null, false));
 
+  const playback = snapshot && (
+    <div className="playback">
+      <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null}
+        spotify={snapshot.isSpotify || snapshot.isReadOnly} />
+      <div className="playback__details">
+        {snapshot.track ? (
+          <>
+            <h2>{snapshot.track.spotifyUrl
+              ? <a href={snapshot.track.spotifyUrl} target="_blank" rel="noreferrer">{snapshot.track.title}</a>
+              : snapshot.track.title}</h2>
+            <p>{snapshot.track.artist} · {snapshot.track.album}</p>
+            <p>{isPlaying ? 'Playing' : 'Paused'} · {snapshot.device ?? 'No playback device'}</p>
+            <progress aria-label="Playback progress" value={progress.position} max={duration} />
+            <div className="playback__times">
+              <span>{formatPosition(progress.position)}</span>
+              <span>{formatPosition(duration)}</span>
+            </div>
+          </>
+        ) : <EmptyState message="No track is playing." />}
+        {!snapshot.isReadOnly && (snapshot.track || snapshot.isSpotify) && (
+          <div className="playback__controls" role="group" aria-label="Playback controls">
+            <button type="button" disabled={controlsDisabled}
+              onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
+            <button type="button" disabled={controlsDisabled}
+              onClick={() => requestPlayback({ action: canPause ? 'pause' : 'play' })}>
+              {canPause ? 'Pause' : 'Play'}
+            </button>
+            <button type="button" disabled={controlsDisabled}
+              onClick={() => requestPlayback({ action: 'next' })}>Next</button>
+          </div>
+        )}
+        {(snapshot.track || snapshot.isSpotify) && volume !== null && (
+          snapshot.isReadOnly || (snapshot.isSpotify && !snapshot.canChangeVolume)
+            ? <p>Volume {volume}%</p>
+            : <div className="playback__controls" role="group" aria-label="Volume controls">
+              <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
+                onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
+              <span>Volume {volume}%</span>
+              <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
+                onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
+            </div>
+        )}
+        {snapshot.isSpotify && (
+          <>
+            {!snapshot.track && <p>{snapshot.device ?? 'No playback device'}</p>}
+            {snapshot.isReadOnly && snapshot.device && <p>Playback controls are unavailable on this device.</p>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <section aria-labelledby="spotify-title">
-      <h1 id="spotify-title">Spotify</h1>
-      {status === 'loading' && !snapshot && <LoadingState message="Loading playback…" />}
-      {error && <ErrorState message={error} onRetry={() => requestPlayback()} />}
-      {snapshot && (
-        <div className="playback">
-          <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null}
-            spotify={snapshot.isSpotify || snapshot.isReadOnly} />
-          <div className="playback__details">
-            {snapshot.track ? (
-              <>
-                <h2>{snapshot.track.spotifyUrl
-                  ? <a href={snapshot.track.spotifyUrl} target="_blank" rel="noreferrer">{snapshot.track.title}</a>
-                  : snapshot.track.title}</h2>
-                <p>{snapshot.track.artist} · {snapshot.track.album}</p>
-                <p>{isPlaying ? 'Playing' : 'Paused'} · {snapshot.device ?? 'No playback device'}</p>
-                <progress aria-label="Playback progress" value={progress.position} max={duration} />
-                <div className="playback__times">
-                  <span>{formatPosition(progress.position)}</span>
-                  <span>{formatPosition(duration)}</span>
-                </div>
-              </>
-            ) : <EmptyState message="No track is playing." />}
-            {!snapshot.isReadOnly && (snapshot.track || snapshot.isSpotify) && (
-              <div className="playback__controls" role="group" aria-label="Playback controls">
-                <button type="button" disabled={controlsDisabled}
-                  onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
-                <button type="button" disabled={controlsDisabled}
-                  onClick={() => requestPlayback({ action: canPause ? 'pause' : 'play' })}>
-                  {canPause ? 'Pause' : 'Play'}
-                </button>
-                <button type="button" disabled={controlsDisabled}
-                  onClick={() => requestPlayback({ action: 'next' })}>Next</button>
-              </div>
-            )}
-            {(snapshot.track || snapshot.isSpotify) && volume !== null && (
-              snapshot.isReadOnly || (snapshot.isSpotify && !snapshot.canChangeVolume)
-                ? <p>Volume {volume}%</p>
-                : <div className="playback__controls" role="group" aria-label="Volume controls">
-                  <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
-                    onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
-                  <span>Volume {volume}%</span>
-                  <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
-                    onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
-                </div>
-            )}
-            {snapshot.isSpotify && (
-              <>
-                {!snapshot.track && <p>{snapshot.device ?? 'No playback device'}</p>}
-                {snapshot.isReadOnly && snapshot.device && <p>Playback controls are unavailable on this device.</p>}
-                <div className="playback__controls">
-                  <button type="button" disabled={controlsDisabled} aria-expanded={chooseDevice}
-                    onClick={() => setChooseDevice(open => !open)}>Playback devices</button>
-                </div>
-                {chooseDevice && <DeviceChooser disabled={controlsDisabled} onSelect={deviceId => requestPlayback({ deviceId })} />}
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <SubviewNavigation
+        heading={<h1 id="spotify-title">Spotify</h1>}
+        label="Spotify views"
+        activeId={subview}
+        onSelect={onSelectSubview}
+        feedback={<>
+          {status === 'loading' && !snapshot && <LoadingState message="Loading playback…" />}
+          {error && <ErrorState message={error} onRetry={() => requestPlayback()} />}
+        </>}
+        views={[
+          { id: 'playing', label: 'Playing', content: playback },
+          {
+            id: 'devices', label: 'Devices', content: snapshot && (
+              snapshot.isSpotify
+                ? <DeviceChooser disabled={controlsDisabled} onSelect={deviceId => requestPlayback({ deviceId })} />
+                : <EmptyState message={deviceSelectionUnavailable} />
+            ),
+          },
+        ]}
+      />
     </section>
   );
 }

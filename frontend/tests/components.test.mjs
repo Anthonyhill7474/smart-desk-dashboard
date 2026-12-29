@@ -25,6 +25,14 @@ async function render(t, component, { strict = false } = {}) {
   return container;
 }
 
+async function renderSpotify(t, options) {
+  const { SpotifyPage } = await vite.ssrLoadModule('/src/SpotifyPage.tsx');
+  return render(t, function SpotifyFixture() {
+    const [subview, onSelectSubview] = useState('playing');
+    return createElement(SpotifyPage, { subview, onSelectSubview });
+  }, options);
+}
+
 const vite = await createServer({
   server: { middlewareMode: true, ws: false, hmr: false, watch: null },
   optimizeDeps: { noDiscovery: true, include: [] },
@@ -600,8 +608,7 @@ test('Spotify renders playback and updates it through the touch controls', async
     }
     return Response.json(playback);
   });
-  const { SpotifyPage } = await vite.ssrLoadModule('/src/SpotifyPage.tsx');
-  const container = await render(t, SpotifyPage);
+  const container = await renderSpotify(t);
   const messages = () => container.textContent;
   const times = () => Array.from(container.querySelectorAll('.playback__times span'), node => node.textContent);
   const artwork = () => container.querySelector('img')?.getAttribute('src');
@@ -1070,6 +1077,40 @@ test('App can retry loading navigation after a failed request', async (t) => {
   await act(() => container.querySelector('main button').click());
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
   assert.equal(container.querySelector('nav [aria-current="page"]').textContent, 'Spotify');
+});
+
+test('App remembers the Spotify view without sending it to the backend', async (t) => {
+  const selections = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === simulatorPath) return new Response(null, { status: 404 });
+    if (url === preferencesPath) return Response.json({ timeZone: 'Australia/Melbourne' });
+    if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === settingsPath) return Response.json(initialSettings);
+    if (url === integrationsPath) return Response.json(initialIntegrations);
+    assert.equal(url, '/api/navigation');
+    if (options.method !== 'PUT') return navigationResponse('spotify');
+    const { pageId } = JSON.parse(options.body);
+    selections.push(pageId);
+    return navigationResponse(pageId);
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const selected = () => container.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
+  const activate = label => Array.from(container.querySelectorAll('button')).find(button => button.textContent === label);
+
+  assert.equal(selected(), 'Playing');
+  await act(() => activate('Devices').click());
+  assert.equal(selected(), 'Devices');
+  assert.match(container.querySelector('main').textContent, /Device selection is unavailable/);
+  assert.deepEqual(selections, []);
+  await act(() => activate('Device Settings').click());
+  assert.equal(selected(), undefined);
+  await act(() => activate('Spotify').click());
+  assert.equal(selected(), 'Devices');
+  assert.deepEqual(selections, ['device-settings', 'spotify']);
+
+  const fresh = await render(t, App);
+  assert.equal(fresh.querySelector('[role="tab"][aria-selected="true"]').textContent, 'Playing');
 });
 
 test('App follows live dashboard updates and replaces stale state once on reconnect', async (t) => {
@@ -1735,15 +1776,19 @@ function playbackProblem(status, code) {
 }
 
 test('Spotify loads available devices and switches from idle playback', async (t) => {
+  let deviceReads = 0;
   let playback = {
     ...initialPlayback, track: null, device: null, volume: null, isSpotify: true, isReadOnly: true,
   };
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === playbackPath) return Response.json(playback);
-    if (url === playbackPath + '/devices') return Response.json([
-      { id: 'fixture-speaker', name: 'Fixture speaker', isActive: false, isSelectable: true },
-      { id: 'fixture-restricted', name: 'Restricted speaker', isActive: false, isSelectable: false },
-    ]);
+    if (url === playbackPath + '/devices') {
+      deviceReads++;
+      return Response.json([
+        { id: 'fixture-speaker', name: 'Fixture speaker', isActive: false, isSelectable: true },
+        { id: 'fixture-restricted', name: 'Restricted speaker', isActive: false, isSelectable: false },
+      ]);
+    }
     assert.equal(url, playbackPath + '/device');
     assert.equal(options.method, 'PUT');
     assert.deepEqual(JSON.parse(options.body), { deviceId: 'fixture-speaker' });
@@ -1751,11 +1796,14 @@ test('Spotify loads available devices and switches from idle playback', async (t
     return Response.json(playback);
   });
 
-  const { SpotifyPage } = await vite.ssrLoadModule('/src/SpotifyPage.tsx');
-  const container = await render(t, SpotifyPage);
+  const container = await renderSpotify(t);
   const button = label => Array.from(container.querySelectorAll('button')).find(node => node.textContent === label);
   assert.match(container.textContent, /No track is playing/);
-  await act(() => button('Playback devices').click());
+  assert.equal(deviceReads, 0);
+  assert.equal(button('Playing').getAttribute('aria-selected'), 'true');
+  await act(() => button('Devices').click());
+  assert.equal(deviceReads, 1);
+  assert.equal(button('Devices').getAttribute('aria-selected'), 'true');
   const chooser = container.querySelector('#playback-device');
   assert.equal(chooser.querySelector('option[value="fixture-restricted"]').disabled, true);
   assert.equal(button('Switch device').disabled, true);
@@ -1766,6 +1814,7 @@ test('Spotify loads available devices and switches from idle playback', async (t
     delete chooser.value;
   });
   await act(() => button('Switch device').click());
+  assert.equal(button('Playing').getAttribute('aria-selected'), 'true');
   assert.match(container.textContent, /Paused · Fixture speaker/);
   assert.match(container.textContent, /Volume 35%/);
   assert.equal(container.querySelectorAll('[aria-label="Volume controls"]').length, 0);
@@ -1789,8 +1838,7 @@ test('Spotify shows distinct action failures and Retry reads without repeating a
         assert.equal(url, playbackPath + '/next');
         return playbackProblem(status, code);
       });
-      const { SpotifyPage } = await vite.ssrLoadModule('/src/SpotifyPage.tsx');
-      const container = await render(t, SpotifyPage, { strict: true });
+      const container = await renderSpotify(t, { strict: true });
       const click = label => act(() => Array.from(container.querySelectorAll('button'))
         .find(button => button.textContent === label).click());
       requests.length = 0;

@@ -99,7 +99,7 @@ Authorization material and provider response bodies stay in the backend.
 The Spotify page and the simulated button and encoder mappings use the same
 backend commands. With an active, controllable device, the page offers
 previous, next, play and pause. Volume changes require a device that reports
-volume control. Open **Playback devices** to list Spotify Connect devices
+volume control. Open the **Devices** tab to list Spotify Connect devices
 and switch to a selectable device even when playback is idle. Restricted
 devices and devices without an ID appear as unsupported.
 

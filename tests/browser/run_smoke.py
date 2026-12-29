@@ -112,7 +112,8 @@ def dashboard_frontend(env, test_data, stage, backend_url):
 def launch_browser():
     with sync_playwright() as playwright:
         chromium = playwright.chromium
-        options = {"chromium_sandbox": True, "timeout": 20_000}
+        # Keep real scrollbar gutters: swipe exclusion depends on them, and headless hides them by default.
+        options = {"chromium_sandbox": True, "timeout": 20_000, "ignore_default_args": ["--hide-scrollbars"]}
         if os.environ.get("E2E_CHROME_PATH"):
             options["executable_path"] = os.environ["E2E_CHROME_PATH"]
         elif not Path(chromium.executable_path).is_file():

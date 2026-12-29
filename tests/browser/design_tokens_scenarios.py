@@ -232,9 +232,19 @@ def verify_design_tokens(page, url):
 
     open_page("Spotify")
     expect(main.get_by_role("heading", name=TRACK_TITLE, exact=True)).to_be_visible()
-    main.get_by_role("button", name="Playback devices", exact=True).tap()
+    playing = main.get_by_role("tab", name="Playing")
+    devices = main.get_by_role("tab", name="Devices")
+    devices.tap()
     device = main.get_by_label("Playback device", exact=True)
     device.select_option("fixture-speaker")
+    for palette in PALETTES:
+        apply_palette(palette)
+        expect_controls_accessible(dashboard)
+        expect(device).to_have_value("fixture-speaker")
+        expect(devices).to_have_attribute("aria-selected", "true")
+        expect(main.get_by_role("tabpanel", name="Devices")).to_have_css("animation-name", "none")
+
+    playing.tap()
     progress = main.get_by_role("progressbar")
     progress_mark = progress.evaluate("""node => {
         node.dataset.fixture = 'mounted';
@@ -245,7 +255,7 @@ def verify_design_tokens(page, url):
     for palette in PALETTES:
         apply_palette(palette)
         expect_controls_accessible(dashboard)
-        expect(device).to_have_value("fixture-speaker")
+        expect(playing).to_have_attribute("aria-selected", "true")
         expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
         expect(progress).to_have_attribute("data-fixture", "mounted")
         expect_contrast(progress, "borderTopColor", 3, outside=True)
@@ -256,7 +266,7 @@ def verify_design_tokens(page, url):
     expect(dashboard).to_have_css("background-color", PALETTES["paper"])
     page.clock.set_fixed_time("2026-06-02T11:00:00Z")
     expect(dashboard).to_have_css("background-color", PALETTES["carbon"])
-    expect(device).to_have_value("fixture-speaker")
+    expect(playing).to_have_attribute("aria-selected", "true")
     expect(main.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
     expect(progress).to_have_attribute("data-fixture", "mounted")
     assert progress.evaluate("node => node.value") >= progress_mark

@@ -230,10 +230,12 @@ shortcuts show implemented pages from the server's ordered registry. Touch
 uses the existing REST action and the rail keeps keyboard focus while that
 action is pending. Button 1 selects Home. Buttons 2 and 3 traverse the
 registered order with wraparound. Page-order configuration remains gated by
-F067. F086 adds presentational subview navigation. If a future approved
+F067. Spotify uses the shared subview navigation component for Playing and
+Devices. The React dashboard remembers the last Spotify view until reload.
+The device list loads when its view opens. Both views use the same playback
+snapshot and existing Spotify physical controls. If a future approved
 physical mapping depends on the active subview, define and test a shared
-backend contract. Existing Spotify physical
-playback actions remain active across music subviews. New physical mappings
+backend contract. New physical mappings
 continue through their existing owner gate. The owner reviews individual
 layouts and validates readability and touch on the physical device.
 

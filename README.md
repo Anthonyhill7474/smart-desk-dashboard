@@ -499,6 +499,12 @@ shared by clients and resets when the backend restarts. The fixtures use
 fictional metadata and bundled artwork and require no Spotify account or
 audio files.
 
+In the Spotify dashboard, tap **Playing** or **Devices**, or swipe left or
+right on non-interactive content. With keyboard focus on a tab, use Left
+and Right or Home and End to select a view. The dashboard remembers the
+selected view until reload. Device selection requires a provider with
+available playback devices.
+
 Authorized Spotify playback and device controls are available with the
 backend `Playback__Provider=Spotify` setting. See provider setup, device
 selection and error behavior in the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATION.md#spotify-playback-reads).

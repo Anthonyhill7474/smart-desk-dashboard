@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
 import { HardwareSimulator } from './HardwareSimulator';
-import { SpotifyPage } from './SpotifyPage';
+import { SpotifyPage, type SpotifySubview } from './SpotifyPage';
 import { ProductivityPage } from './ProductivityPage';
 import { DeviceSettingsPage } from './DeviceSettingsPage';
 import { useDashboardPalette } from './useDashboardPalette';
@@ -23,6 +23,7 @@ type DashboardView = {
 export function App() {
   const palette = useDashboardPalette();
   const [pages, setPages] = useState<DashboardPage[]>([]);
+  const [spotifySubview, setSpotifySubview] = useState<SpotifySubview>('playing');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
   const [request, setRequest] = useState<{ pageId?: string }>({});
@@ -87,7 +88,10 @@ export function App() {
         refreshVersion={dashboard.playbackRefreshVersion}
       />
     )],
-    ['spotify', () => <SpotifyPage refreshVersion={dashboard.playbackRefreshVersion} />],
+    ['spotify', () => (
+      <SpotifyPage refreshVersion={dashboard.playbackRefreshVersion}
+        subview={spotifySubview} onSelectSubview={setSpotifySubview} />
+    )],
     ['productivity', () => <ProductivityPage refreshVersion={dashboard.refreshVersion} />],
     ['device-settings', () => (
       <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} />

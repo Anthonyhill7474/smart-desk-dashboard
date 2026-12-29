@@ -3,6 +3,7 @@
 from playwright.sync_api import expect
 
 from design_tokens_scenarios import verify_design_tokens
+from subview_scenarios import verify_subviews
 
 
 VIEWPORT = {"width": 1024, "height": 600}
@@ -93,6 +94,39 @@ def verify_controls(page, url):
     press("Press encoder")
     expect(main.get_by_text("Paused · Demo Desk Speaker", exact=True)).to_be_visible()
 
+    devices = main.get_by_role("tab", name="Devices", exact=True)
+    devices.tap()
+    expect(main.get_by_text("Device selection is unavailable.", exact=True)).to_be_visible()
+
+    def expect_playback_input(control, expected):
+        with page.expect_response(f"{url}/api/playback") as refresh:
+            press(control)
+        assert refresh.value.ok
+        playback = refresh.value.json()
+        for field, value in expected.items():
+            assert (playback["track"]["title"] if field == "title" else playback[field]) == value
+        expect(devices).to_have_attribute("aria-selected", "true")
+        expect_backend_page("spotify", "Spotify")
+
+    expect_playback_input("Button 5", {"title": "Paper Antenna"})
+    expect_playback_input("Button 4", {"title": "Window Signal"})
+    expect_playback_input("Rotate clockwise", {"volume": 55})
+    expect_playback_input("Rotate counter-clockwise", {"volume": 50})
+    expect_playback_input("Press encoder", {"isPlaying": True})
+    expect_playback_input("Press encoder", {"isPlaying": False})
+
+    press("Button 2")
+    expect_backend_page("productivity", "Productivity")
+    press("Button 3")
+    expect_backend_page("spotify", "Spotify")
+    expect(devices).to_have_attribute("aria-selected", "true")
+    press("Button 1")
+    expect_backend_page("home", "Home")
+    touch_page(page, "Spotify")
+    expect(devices).to_have_attribute("aria-selected", "true")
+    main.get_by_role("tab", name="Playing", exact=True).tap()
+    expect(main.get_by_role("heading", name="Window Signal", exact=True)).to_be_visible()
+
     press("Button 2")
     expect_active(page, "Productivity")
     timer = main.get_by_role("region", name="Focus timer")
@@ -149,6 +183,12 @@ def verify_controls(page, url):
     try:
         verify_design_tokens(fixture_page, url)
         print("PASS: Design palettes, contrast, target size and state continuity", flush=True)
+    finally:
+        fixture_page.close()
+    fixture_page = page.context.new_page()
+    try:
+        verify_subviews(fixture_page, url)
+        print("PASS: Spotify subview access, gestures, and playback states", flush=True)
     finally:
         fixture_page.close()
 

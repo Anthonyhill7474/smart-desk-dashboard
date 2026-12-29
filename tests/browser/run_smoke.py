@@ -13,8 +13,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from appearance_scenarios import verify_appearance, verify_appearance_after_restart
 from dashboard_scenarios import (
-    VIEWPORT, create_tasks, expect_active, expect_live_interruption, pause_focus_session_before_restart,
+    VIEWPORT, create_tasks, expect_active, expect_live_interruption, pause_focus_session_before_restart, touch_page,
     verify_controls, verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
 )
 from test_simulator_refinements import verify_development, verify_production
@@ -176,6 +177,7 @@ def main():
     env = {**os.environ, "NO_COLOR": "1", "FORCE_COLOR": "0"}
     with tempfile.TemporaryDirectory(prefix="smart-desk-e2e-") as directory:
         test_data = Path(directory)
+        env["Preferences__DataDirectory"] = str(test_data / "preferences")
         verify_spotify_browser_authorization(env, test_data)
         with ExitStack() as browser_session:
             # Keep the frontend origin and browser page alive when the backend restarts.
@@ -190,6 +192,11 @@ def main():
                 print("PASS: Focus completion and independent RGB output", flush=True)
                 verify_transport_recovery(page, url)
                 print("PASS: REST touch and live snapshot recovery during a transport interruption", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as appearance_context:
+                    verify_appearance(appearance_context.new_page(), url)
+                    print("PASS: Appearance preview, invalid and failed saves, Apply, Cancel, and accessible controls",
+                          flush=True)
+                touch_page(page, "Productivity")
                 create_tasks(page)
                 print("PASS: Task creation, completion, and control layout", flush=True)
                 pause_focus_session_before_restart(page)
@@ -203,6 +210,8 @@ def main():
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as fresh_context:
                     verify_persisted_tasks(fresh_context.new_page(), url)
                     print("PASS: Task state and Home summary after backend restart", flush=True)
+                    verify_appearance_after_restart(fresh_context.new_page(), url)
+                    print("PASS: Applied automatic appearance after backend restart", flush=True)
 
         production_assets = test_data / "production-dist"
         production_env = {

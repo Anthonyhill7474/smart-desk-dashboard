@@ -695,6 +695,8 @@ authorization flow, see the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATI
 `PUT /api/settings/preferences` replaces them and returns the saved values.
 Send `location`, `timeZone` and `enabledModules` in the JSON body. Include
 `appearance` when saving appearance preferences.
+`PUT /api/settings/preferences/appearance` accepts the six appearance fields
+directly, preserves the other preferences and returns the saved snapshot.
 
 | Field | Accepted values | Default when the file is absent |
 | --- | --- | --- |
@@ -716,15 +718,25 @@ Supply all six fields when sending `appearance`. Start times use the saved
 application `timeZone`, which defaults to `Australia/Melbourne`. The backend
 validates the timezone locally. Use fixed mode for a constant palette.
 
-The dashboard uses the saved palette for all modules. It reads preferences at
+Open **Device Settings → Display** to preview an appearance. Automatic mode
+lets you choose separate daytime and nighttime palettes and start times. The
+palette buttons switch to fixed mode. The dashboard previews a valid choice
+as you edit. **Apply** saves it. **Cancel** or leaving Display discards an
+unapplied preview and restores the saved schedule at the current time. If the
+start times are invalid, the dashboard shows the saved palette until you
+correct them or choose fixed mode. A failed Apply leaves the edit available
+for retry or cancellation.
+
+The dashboard reads preferences at
 startup, every 30 seconds and when the page becomes visible, then evaluates
 automatic mode locally against the configured wall clock. Each start is
 inclusive. A day start later than the night start spans midnight. After a
 daylight-saving jump, the palette follows the new wall time, including on
 each pass through a repeated hour. If preference storage is unavailable,
 the open dashboard uses its last valid schedule or the Melbourne defaults
-on a fresh load. The Home clock and Device Settings display use the browser
-timezone.
+on a fresh load. The Display tab shows the application timezone used by the
+schedule. The Home clock and the timezone in the Services tab use the
+browser timezone.
 
 Preferences are stored in `preferences.json` in the current user's local
 application-data directory under `SmartDeskDashboard`. Set

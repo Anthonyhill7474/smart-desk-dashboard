@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getNavigation, selectPage, type DashboardPage } from './api';
+import { AppearanceSettings } from './AppearanceSettings';
 import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
@@ -8,6 +9,7 @@ import { HardwareSimulator } from './HardwareSimulator';
 import { SpotifyPage, type SpotifySubview } from './SpotifyPage';
 import { ProductivityPage } from './ProductivityPage';
 import { DeviceSettingsPage } from './DeviceSettingsPage';
+import { SubviewNavigation } from './SubviewNavigation';
 import { useDashboardPalette } from './useDashboardPalette';
 
 type DashboardView = {
@@ -21,9 +23,10 @@ type DashboardView = {
 };
 
 export function App() {
-  const palette = useDashboardPalette();
+  const appearance = useDashboardPalette();
   const [pages, setPages] = useState<DashboardPage[]>([]);
   const [spotifySubview, setSpotifySubview] = useState<SpotifySubview>('playing');
+  const [settingsSubview, setSettingsSubview] = useState<'services' | 'display'>('services');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
   const [request, setRequest] = useState<{ pageId?: string }>({});
@@ -94,7 +97,18 @@ export function App() {
     )],
     ['productivity', () => <ProductivityPage refreshVersion={dashboard.refreshVersion} />],
     ['device-settings', () => (
-      <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} />
+      <SubviewNavigation
+        heading={<h1 id="device-settings-heading">{settingsSubview === 'display' ? 'Display' : 'Device Settings'}</h1>}
+        label="Settings views"
+        activeId={settingsSubview}
+        onSelect={setSettingsSubview}
+        views={[
+          { id: 'services', label: 'Services', content: (
+            <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} showHeading={false} />
+          ) },
+          { id: 'display', label: 'Display', content: <AppearanceSettings {...appearance} /> },
+        ]}
+      />
     )],
   ]);
   const availablePages = pages.filter(page => pageViews.has(page.id));
@@ -103,7 +117,7 @@ export function App() {
   return (
     <>
       <DashboardShell
-        palette={palette}
+        palette={appearance.palette}
         pages={availablePages}
         activePageId={activePage?.id}
         navigationPending={status === 'loading'}

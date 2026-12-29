@@ -1,4 +1,4 @@
-import { readAppearanceSchedule, type AppearanceSchedule } from './appearance';
+import { readAppearancePreferences, type AppearancePreferences } from './appearance';
 
 export class ApiError extends Error {
   constructor(
@@ -54,13 +54,27 @@ export async function getHealth(signal?: AbortSignal): Promise<{ status: 'health
 export type DashboardPage = { id: string; label: string };
 export type NavigationSnapshot = { activePageId: string; pages: DashboardPage[] };
 
-export async function getAppearanceSchedule(signal: AbortSignal): Promise<AppearanceSchedule> {
-  const body = await getJson('/api/settings/preferences', 'Preferences', { signal });
-  const schedule = readAppearanceSchedule(body);
-  if (!schedule) {
+const preferencesPath = '/api/settings/preferences';
+
+async function readAppearanceResponse(path: string, options: RequestInit) {
+  const body = await getJson(path, 'Appearance preferences', options);
+  const snapshot = readAppearancePreferences(body, options.method !== 'PUT');
+  if (!snapshot) {
     throw new ApiError('invalid-response', 'The backend returned invalid appearance preferences.');
   }
-  return schedule;
+  return snapshot;
+}
+
+export function getAppearancePreferences(signal: AbortSignal) {
+  return readAppearanceResponse(preferencesPath, { signal });
+}
+
+export function saveAppearancePreferences(appearance: AppearancePreferences) {
+  return readAppearanceResponse(`${preferencesPath}/appearance`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(appearance),
+  });
 }
 
 export type DeviceSettingsSnapshot = {

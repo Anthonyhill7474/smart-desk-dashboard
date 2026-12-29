@@ -10,6 +10,7 @@ namespace SmartDeskDashboard.Api.Tests;
 public class DashboardPreferenceApiTests : IDisposable
 {
     private const string Route = "/api/settings/preferences";
+    private const string AppearanceRoute = Route + "/appearance";
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("smart-desk-preferences-api-");
     private readonly CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
 
@@ -79,6 +80,36 @@ public class DashboardPreferenceApiTests : IDisposable
         });
     }
 
+    [Fact]
+    public async Task AppearanceOnlySavePreservesLatestGeneralPreferencesAcrossHostRestart()
+    {
+        var general = new DashboardPreferences("Example City", "UTC", ["productivity"]);
+        var appearance = AppearancePreferences.Defaults with { Mode = "fixed", FixedPalette = "midnight" };
+        var expected = general with { Appearance = appearance };
+
+        await WithHost("Development", async (client, token) =>
+        {
+            using var original = await client.PutAsJsonAsync(Route, general, token);
+            await AssertPreferences(original, general with { Appearance = AppearancePreferences.Defaults }, token);
+
+            using var saved = await client.PutAsJsonAsync(AppearanceRoute, appearance, token);
+            await AssertPreferences(saved, expected, token);
+
+            using var invalid = await client.PutAsJsonAsync(AppearanceRoute,
+                appearance with { NightStart = appearance.DayStart }, token);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+            using var unchanged = await client.GetAsync(Route, token);
+            await AssertPreferences(unchanged, expected, token);
+        });
+
+        await WithHost("Production", async (client, token) =>
+        {
+            using var restored = await client.GetAsync(Route, token);
+            await AssertPreferences(restored, expected, token);
+        });
+    }
+
     [Theory]
     [InlineData("""{"accessToken":"fixture-value"}""")]
     [InlineData("""{"location":null,"timeZone":"Australia/Melbourne","enabledModules":[],"appearance":{"mode":"automatic","fixedPalette":"carbon","dayPalette":"paper","dayStart":"07:00","nightPalette":"carbon","nightStart":"07:00"}}""")]
@@ -93,6 +124,8 @@ public class DashboardPreferenceApiTests : IDisposable
             await AssertCorruption(read, token);
             using var write = await client.PutAsJsonAsync(Route, DashboardPreferences.Defaults, token);
             await AssertCorruption(write, token);
+            using var appearanceWrite = await client.PutAsJsonAsync(AppearanceRoute, AppearancePreferences.Defaults, token);
+            await AssertCorruption(appearanceWrite, token);
             Assert.Equal(original, File.ReadAllText(path));
 
             var health = await client.GetFromJsonAsync<JsonElement>("/api/health", token);

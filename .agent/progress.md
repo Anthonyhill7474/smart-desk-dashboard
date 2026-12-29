@@ -1709,3 +1709,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2027-11-01 — F084 Add appearance settings and preview
+
+- Status **ready** for independent fixture verification. F081, F083, F086 and their transitive dependencies are complete. The session has no blocker or feature-specific manual verification gate.
+- Criterion 1 passed. Device Settings has a Display subview with fixed and automatic modes, all three palettes, separate daytime and nighttime choices and 24-hour start times, and the configured timezone. Keyboard and touch controls use the shared Settings tab navigation and the mounted dashboard previews each valid edit.
+- Criteria 2 and 3 passed. Preview is local until Apply writes through the appearance-only route. That route merges into the latest general preferences under the store lock. Cancel and leaving Display restore the saved schedule at the current time. Tests verify a schedule boundary during preview, no writes before Apply, persistence across backend restart, equal-time rejection, unavailable and corrupt storage, and preservation of the last saved settings after a failed or malformed save response.
+- Criterion 4 passed in component and 1024 × 600 browser checks. The browser exercised touch targets, visible keyboard focus, reduced motion, input gesture exclusion, viewport fit above the rail, loading, unavailable and stale reads, retry, long timezone text, and fresh browser recovery after backend restart.
+- Criterion 5 passed. Palette changes update the mounted shell. Browser coverage exercised Spotify subview continuity and retained the existing playback, timer, task draft and navigation checks. Page ordering remains under F067. Brightness and sleep remain separately gated.
+- Design v0.2 reviewed in `docs/design/README.md`, `docs/design/DESIGN_SYSTEM.md`, `docs/design/INTERACTION_GUIDELINES.md` and `docs/design/modules/settings.md`. Viewed the committed 1024 × 600 `settings`, `settings-display` and `settings-controls` PNGs in both `docs/design/references/paper/` and `docs/design/references/carbon/`. The two appearance panels use native selectors and time inputs and the scoped Settings navigation pairs Display with the existing Services and device status content. The implemented UI was not visually inspected in the sandbox. Owner layout review and physical display readability, scaling and touch acceptance remain outstanding.
+- Files changed are `backend/DashboardPreferenceEndpoints.cs`, `backend/DashboardPreferenceStore.cs`, `frontend/src/{App.tsx,AppearanceSettings.tsx,DeviceSettingsPage.tsx,api.ts,appearance.ts,dashboard-theme.css,dashboard.css,useDashboardPalette.ts}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/DashboardPreferenceApiTests.cs`, `tests/browser/{appearance_scenarios.py,run_smoke.py}`, `README.md`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`. No configuration change is required.
+- In-session `test_backend` passed the build, startup and all 272 tests. `test_frontend` passed the build and all 59 tests after test selectors were updated for Settings tabs. `test_browser` passed the full `npm run test:e2e` suite after correcting the deferred startup responses and returning shared navigation to Productivity for the task scenario. Also passed `npm run build --prefix frontend`, `.venv/bin/python -m py_compile tests/browser/appearance_scenarios.py tests/browser/run_smoke.py` and `git diff --check`.
+- The host harness still needs to run independent verification. All verification used synthetic fixtures. No live provider or physical device was used.
+
+### Independent verification: F084
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

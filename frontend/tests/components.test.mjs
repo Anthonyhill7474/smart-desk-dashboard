@@ -250,7 +250,7 @@ test('dashboard refreshes saved appearance, keeps the last valid schedule on fai
     return saved ? Response.json(saved) : new Response(null, { status: 503 });
   });
   const { useDashboardPalette } = await vite.ssrLoadModule('/src/useDashboardPalette.ts');
-  const view = () => createElement('span', null, useDashboardPalette());
+  const view = () => createElement('span', null, useDashboardPalette().palette);
   const original = await render(t, view);
   assert.equal(original.textContent, 'paper');
   await act(() => t.mock.timers.tick(1000));
@@ -270,6 +270,66 @@ test('dashboard refreshes saved appearance, keeps the last valid schedule on fai
   assert.equal(restarted.textContent, 'midnight');
   const withoutStorage = await render(t, view);
   assert.equal(withoutStorage.textContent, 'carbon');
+});
+
+test('appearance edits preview immediately and only a successful Apply replaces the saved schedule', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: new Date('2026-06-02T10:59:59Z') });
+  let saved = { timeZone: 'Australia/Melbourne', appearance: overnightAppearance };
+  const writes = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === preferencesPath) return Response.json(saved);
+    assert.equal(url, `${preferencesPath}/appearance`);
+    assert.equal(options.method, 'PUT');
+    const appearance = JSON.parse(options.body);
+    writes.push(appearance);
+    if (writes.length === 1) return new Response(null, { status: 503 });
+    if (writes.length === 2) return Response.json({});
+    saved = { ...saved, appearance };
+    return Response.json(saved);
+  });
+
+  const { useDashboardPalette } = await vite.ssrLoadModule('/src/useDashboardPalette.ts');
+  const { AppearanceSettings } = await vite.ssrLoadModule('/src/AppearanceSettings.tsx');
+  const View = () => {
+    const appearance = useDashboardPalette();
+    return createElement('div', { 'data-theme': appearance.palette }, createElement(AppearanceSettings, appearance));
+  };
+  const container = await render(t, View);
+  const button = label => Array.from(container.querySelectorAll('button')).find(node => node.textContent === label);
+  const palette = () => container.firstChild.getAttribute('data-theme');
+
+  assert.equal(palette(), 'paper');
+  await act(() => button('Carbon').click());
+  assert.equal(palette(), 'carbon');
+  assert.equal(button('Fixed').getAttribute('aria-pressed'), 'true');
+  assert.equal(writes.length, 0);
+  await act(() => t.mock.timers.tick(1000));
+  await act(() => button('Cancel').click());
+  assert.equal(palette(), 'midnight');
+  assert.equal(button('Automatic').getAttribute('aria-pressed'), 'true');
+
+  await act(() => button('Paper').click());
+  await act(() => button('Apply').click());
+  assert.equal(palette(), 'paper');
+  assert.match(container.textContent, /Could not save appearance/);
+  assert.deepEqual(saved.appearance, overnightAppearance);
+  await act(() => button('Cancel').click());
+  assert.equal(palette(), 'midnight');
+
+  await act(() => button('Carbon').click());
+  await act(() => button('Apply').click());
+  assert.match(container.textContent, /Could not save appearance/);
+  assert.deepEqual(saved.appearance, overnightAppearance);
+  await act(() => button('Apply').click());
+  assert.match(container.textContent, /Appearance saved/);
+  assert.deepEqual(writes, [
+    { ...overnightAppearance, mode: 'fixed', fixedPalette: 'paper' },
+    { ...overnightAppearance, mode: 'fixed', fixedPalette: 'carbon' },
+    { ...overnightAppearance, mode: 'fixed', fixedPalette: 'carbon' },
+  ]);
+  const reloaded = await render(t, View);
+  assert.equal(reloaded.firstChild.getAttribute('data-theme'), 'carbon');
+  assert.match(reloaded.textContent, /Current palette · Carbon/);
 });
 
 test('palette roles meet the contrast requirements for text, controls and focus', () => {
@@ -505,7 +565,8 @@ test('Device Settings shows the display timezone and follows simulated hardware 
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
   const [socket] = DashboardSocket.instances;
-  const values = () => Array.from(container.querySelectorAll('main > section > dl dd'), node => node.textContent);
+  const values = () => Array.from(container.querySelectorAll('section[aria-labelledby="device-settings-heading"] > dl dd'),
+    node => node.textContent);
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   assert.deepEqual(values(), ['Simulated', 'Connected', zone]);
 
@@ -1104,7 +1165,9 @@ test('App remembers the Spotify view without sending it to the backend', async (
   assert.match(container.querySelector('main').textContent, /Device selection is unavailable/);
   assert.deepEqual(selections, []);
   await act(() => activate('Device Settings').click());
-  assert.equal(selected(), undefined);
+  assert.equal(selected(), 'Services');
+  await act(() => activate('Display').click());
+  assert.equal(selected(), 'Display');
   await act(() => activate('Spotify').click());
   assert.equal(selected(), 'Devices');
   assert.deepEqual(selections, ['device-settings', 'spotify']);

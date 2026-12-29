@@ -33,5 +33,9 @@ internal static class DashboardPreferenceEndpoints
             store.Save(preferences, out var saved) is { } error
                 ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid preferences", detail: error)
                 : Results.Ok(saved));
+        api.MapPut("/appearance", (AppearancePreferences appearance, DashboardPreferenceStore store) =>
+            store.SaveAppearance(appearance, out var saved) is { } error
+                ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid appearance", detail: error)
+                : Results.Ok(saved));
     }
 }

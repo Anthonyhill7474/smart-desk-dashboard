@@ -888,7 +888,7 @@
       "Component and browser tests cover fixed selection, automatic settings, persistence and restart recovery, unavailable storage, reduced motion and keyboard and touch access at 1024 by 600.",
       "Theme changes do not reload or reset other modules; page ordering retains F067 approval and brightness or sleep controls are not introduced without separate approval."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

@@ -6,11 +6,12 @@ import { IntegrationStatusPanel } from './IntegrationStatusPanel';
 type DeviceSettingsPageProps = {
   connection: 'connecting' | 'connected' | 'interrupted';
   isHardwareAvailable?: boolean;
+  showHeading?: boolean;
 };
 
 type SettingsState = DeviceSettingsSnapshot | 'loading' | 'unavailable';
 
-export function DeviceSettingsPage({ connection, isHardwareAvailable }: DeviceSettingsPageProps) {
+export function DeviceSettingsPage({ connection, isHardwareAvailable, showHeading = true }: DeviceSettingsPageProps) {
   const [settings, setSettings] = useState<SettingsState>('loading');
   const [attempt, setAttempt] = useState(0);
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -32,7 +33,7 @@ export function DeviceSettingsPage({ connection, isHardwareAvailable }: DeviceSe
 
   return (
     <section aria-labelledby="device-settings-heading">
-      <h1 id="device-settings-heading">Device Settings</h1>
+      {showHeading && <h1 id="device-settings-heading">Device Settings</h1>}
       <dl className="device-settings">
         <dt>Hardware provider</dt>
         <dd>{snapshot ? (snapshot.hardwareProvider === 'simulated' ? 'Simulated' : 'Unavailable') : 'Unknown'}</dd>

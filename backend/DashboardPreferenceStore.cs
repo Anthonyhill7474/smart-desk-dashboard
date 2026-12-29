@@ -81,25 +81,47 @@ internal sealed class DashboardPreferenceStore(string dataDirectory)
             // Validate existing data before replacement so the operator can recover a damaged file.
             var existing = Read();
             saved = preferences with { Appearance = preferences.Appearance ?? existing.Appearance ?? AppearancePreferences.Defaults };
-            Directory.CreateDirectory(dataDirectory);
-            var temporaryPath = Path.Combine(dataDirectory, $"preferences-{Guid.NewGuid():N}.tmp");
-            try
-            {
-                using (var stream = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write))
-                {
-                    JsonSerializer.Serialize(stream, saved, FileJson);
-                    stream.Flush(flushToDisk: true);
-                }
-
-                File.Move(temporaryPath, filePath, overwrite: true);
-            }
-            finally
-            {
-                File.Delete(temporaryPath);
-            }
+            Write(saved);
         }
 
         return null;
+    }
+
+    public string? SaveAppearance(AppearancePreferences appearance, out DashboardPreferences? saved)
+    {
+        saved = null;
+        var error = appearance.GetValidationError();
+        if (error is not null)
+            return error;
+
+        lock (gate)
+        {
+            var updated = Read() with { Appearance = appearance };
+            Write(updated);
+            saved = updated;
+        }
+
+        return null;
+    }
+
+    private void Write(DashboardPreferences preferences)
+    {
+        Directory.CreateDirectory(dataDirectory);
+        var temporaryPath = Path.Combine(dataDirectory, $"preferences-{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var stream = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write))
+            {
+                JsonSerializer.Serialize(stream, preferences, FileJson);
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryPath, filePath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
     }
 
     private DashboardPreferences Read()

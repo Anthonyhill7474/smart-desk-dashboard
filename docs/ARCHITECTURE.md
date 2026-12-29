@@ -222,8 +222,13 @@ spans midnight. After a skipped hour the new wall time determines the palette
 immediately, and a repeated hour is evaluated on each pass. With an unavailable
 preferences response the dashboard continues using the last valid schedule or
 the Melbourne defaults on a fresh load. The mounted dashboard applies palette
-changes immediately without animation. The Settings preview and Apply and
-Cancel controls are planned for F084. The Home clock remains browser-local.
+changes immediately without animation. F084 gives Settings a Display subview
+and evaluates valid edits with the same schedule as saved preferences. Cancel
+and leaving Display clear the preview. Apply writes through an appearance-only
+route that merges with the latest general preferences under the store lock.
+The dashboard adopts the saved snapshot after a successful response. It keeps
+the prior saved schedule and the editable preview after a failed write. The
+Home clock remains browser-local.
 
 Global active-page state remains backend-authoritative. The rail and Home
 shortcuts show implemented pages from the server's ordered registry. Touch

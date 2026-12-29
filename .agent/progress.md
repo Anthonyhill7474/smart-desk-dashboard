@@ -1753,3 +1753,24 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F052 Display weather forecasts and summary
+
+- Status **ready** for independent fixture verification. F051, F031, F081, F086 and their transitive dependencies are complete. No structured blocker or feature-specific manual gate applies.
+- Criterion 1 passed in component and browser checks. Today shows current conditions, up to six hourly entries and a three-day preview. Week shows the seven daily entries. Checks cover local time and date formatting, highs and lows, rain chance, location, synthetic attribution, and the exact backend timestamp retained for stale forecasts. Home and Weather share one in-memory reading.
+- Criterion 2 passed at 1024 × 600. Touch tabs, swipes, keyboard input and simulated encoder rotation navigate the weather sections. Weather is registered between Calendar and Productivity. Clockwise selects Week and counter-clockwise selects Today. The browser applies new backend section requests while preserving the current selection across page changes. Global buttons 1–3 retain Home, Next and Previous.
+- Criterion 3 passed. Weather loading, empty and unavailable states leave the playback, Calendar and task summaries visible on Home. The checks also cover an offline refresh, a failed response, Retry and recovery. Refresh failures preserve the last usable forecast and its update time.
+- Criterion 4 passed against design v0.2. Reviewed `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/{weather,home}.md`. Viewed both committed 1024 × 600 variants of `weather.png`, `weather-week.png` and `home.png` under `docs/design/references/{paper,carbon}/`. The views use shared tokens and tabs, with text for conditions and precipitation and the weather summary inside the existing Home module shortcut. Browser checks cover viewport and rail clearance, long text, contrast, target sizes, keyboard focus, gesture conflicts and reduced motion. The implemented UI was not visually inspected in the sandbox. Owner layout review and physical display and touch acceptance remain outstanding.
+- Files changed are `backend/{DashboardNavigation,DashboardState,HardwareEventDispatcher,PageControls}.cs`, `frontend/src/{App.tsx,HomePage.tsx,WeatherPage.tsx,api.ts,dashboard.css,dashboardUpdates.ts,useWeather.ts}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/{DashboardNavigation,GlobalNavigationControls,PageControls,PlaybackApi}Tests.cs`, `tests/browser/{calendar_scenarios,dashboard_scenarios,design_tokens_scenarios,run_smoke,test_simulator_refinements,weather_scenarios}.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and this entry. No configuration change is required.
+- In-session `test_backend` passed the build, startup and all 276 backend tests. `test_frontend` passed `npm run build` and all 64 tests in `npm test`. `test_browser` passed the full `npm run test:e2e` suite. Earlier attempts caught a missing backend namespace import, obsolete component fixture assumptions about registered pages and nested Retry buttons, and a browser clock advance that interrupted SignalR before the encoder check. These were corrected before the passing runs.
+- Also passed `.venv/bin/python -m py_compile tests/browser/{weather_scenarios,run_smoke,calendar_scenarios,dashboard_scenarios,design_tokens_scenarios,test_simulator_refinements}.py` and `git diff --check`. The host harness still needs to run independent verification. Feature checks used synthetic forecasts and simulated hardware.
+
+### Independent verification: F052
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

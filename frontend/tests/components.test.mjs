@@ -364,7 +364,8 @@ test('palette roles meet the contrast requirements for text, controls and focus'
   }
 });
 
-test('App starts on Home and opens all four slots with the navigation buttons', async (t) => {
+test('App starts on Home and opens all registered modules with the navigation buttons', async (t) => {
+  const registered = [...pages.slice(0, 2), { id: 'weather', label: 'Weather' }, ...pages.slice(2)];
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
@@ -372,13 +373,14 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
+    if (url === '/api/weather') return Response.json({ status: 'unavailable', forecast: null, lastUpdatedAt: null });
     if (url === '/api/health') {
       return Response.json({ status: 'healthy' });
     }
     assert.equal(url, '/api/navigation');
     return Response.json({
       activePageId: options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home',
-      pages: [pages[0], { id: 'weather', label: 'Weather' }, ...pages.slice(1)],
+      pages: [registered[0], { id: 'fitness', label: 'Fitness' }, ...registered.slice(1)],
     });
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
@@ -388,16 +390,16 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
     .map(button => button.textContent);
   const heading = () => container.querySelector('main h1').textContent;
 
-  assert.deepEqual(buttons.map(button => button.textContent), pages.map(page => page.label));
+  assert.deepEqual(buttons.map(button => button.textContent), registered.map(page => page.label));
   assert.deepEqual(selected(), ['Home']);
   assert.equal(heading(), 'Smart Desk Dashboard');
   assert.deepEqual(
-    [...container.querySelectorAll('nav[aria-label="Modules"] button')].map(button => button.textContent),
-    pages.slice(1).map(page => page.label),
+    [...container.querySelectorAll('nav[aria-label="Modules"] .home__module > button')].map(button => button.textContent),
+    registered.slice(1).map(page => page.label),
   );
 
-  for (const index of [1, 2, 3, 0]) {
-    const page = pages[index];
+  for (const index of [1, 2, 3, 4, 0]) {
+    const page = registered[index];
     await act(() => buttons[index].click());
     assert.deepEqual(selected(), [page.label]);
     assert.equal(heading(), index === 0 ? 'Smart Desk Dashboard' : page.label);
@@ -405,7 +407,7 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
 
   const selections = fetch.mock.calls.flatMap(({ arguments: [url, options] }) =>
     url === '/api/navigation' && options.method === 'PUT' ? [JSON.parse(options.body).pageId] : []);
-  assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings', 'home']);
+  assert.deepEqual(selections, ['spotify', 'weather', 'productivity', 'device-settings', 'home']);
 });
 
 test('Home displays the local date and time and updates both at midnight', async (t) => {
@@ -1994,4 +1996,118 @@ test('Calendar request validates the feed and does not expose invalid event data
     await assert.rejects(getCalendar(signal), error =>
       error.kind === 'invalid-response' && error.message === 'The backend returned an invalid calendar response.');
   }
+});
+
+const weatherFixture = {
+  status: 'available',
+  location: { name: 'Sample Melbourne', timeZone: 'Australia/Melbourne' },
+  lastUpdatedAt: '2026-12-27T22:35:00Z',
+  forecast: {
+    attribution: 'Synthetic weather fixture',
+    current: { observedAt: '2026-12-28T09:35:00+11:00', temperatureCelsius: 24, conditions: 'Clear' },
+    hourly: Array.from({ length: 7 }, (_, index) => ({
+      time: `2026-12-28T${10 + index}:00:00+11:00`, temperatureCelsius: 24 + index,
+      conditions: 'Clear', precipitationProbabilityPercent: 15 + index,
+    })),
+    daily: ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
+      .map((date, index) => ({
+        date, highCelsius: 28 - index, lowCelsius: 17 - index,
+        conditions: index === 1 ? 'Showers' : 'Clear', precipitationProbabilityPercent: index === 1 ? 70 : 20,
+      })),
+  },
+};
+
+test('Weather presents local current, hourly and daily forecasts with the original stale timestamp', async (t) => {
+  const { WeatherPage, WeatherSummary } = await vite.ssrLoadModule('/src/WeatherPage.tsx');
+  const weather = { status: 'stale', reading: weatherFixture, retry() {} };
+  const container = await render(t, function WeatherFixture() {
+    const [subview, onSelectSubview] = useState('today');
+    return createElement('main', null,
+      createElement(WeatherSummary, { weather }),
+      createElement(WeatherPage, { weather, subview, onSelectSubview }));
+  });
+
+  const section = name => container.querySelector(`section[aria-label="${name}"]`);
+  const summary = section('Weather summary');
+  assert.match(summary.textContent, /24 °C · Sample Melbourne · Clear/);
+  assert.match(summary.textContent, /Stale · Last updated/);
+  assert.equal(summary.querySelector('time').dateTime, weatherFixture.lastUpdatedAt);
+  assert.match(summary.textContent, /Synthetic weather fixture/);
+  assert.match(section('Current conditions').textContent, /High 28° · Low 17°.*Rain today 20%/);
+  const hourly = section('Hourly forecast').querySelectorAll('li');
+  assert.equal(hourly.length, 6);
+  assert.match(hourly[0].textContent, /10:00.*24°.*Rain 15%/);
+  assert.equal(section('Extended forecast').querySelectorAll('li').length, 3);
+
+  await act(() => container.querySelectorAll('[role="tab"]')[1].click());
+  const daily = section('Daily forecast').querySelectorAll('li');
+  assert.equal(daily.length, 7);
+  assert.match(daily[1].textContent, /Showers · Rain 70%.*High 27° · Low 16°/);
+  assert.equal(daily[6].querySelector('time').dateTime, '2027-01-03');
+  assert.equal(container.querySelector('.weather__update time').dateTime, weatherFixture.lastUpdatedAt);
+});
+
+test('Weather validates forecasts and supports empty sections and unavailable results', async (t) => {
+  const { getWeather } = await vite.ssrLoadModule('/src/api.ts');
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+
+  let response = weatherFixture;
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, '/api/weather');
+    assert.equal(options.cache, 'no-store');
+    return Response.json(response);
+  };
+  const signal = new AbortController().signal;
+  assert.deepEqual(await getWeather(signal), weatherFixture);
+  response = { ...weatherFixture, status: 'stale' };
+  assert.deepEqual(await getWeather(signal), response);
+  response = { ...weatherFixture, forecast: { ...weatherFixture.forecast, current: null, hourly: [], daily: [] } };
+  assert.deepEqual(await getWeather(signal), response);
+  response = { status: 'unavailable', forecast: null, location: null, lastUpdatedAt: null };
+  assert.deepEqual(await getWeather(signal), { status: 'unavailable' });
+
+  for (const invalid of [
+    { location: { name: 'Sample Melbourne', timeZone: 'Invalid/Zone' } },
+    { lastUpdatedAt: '2026-12-27T22:35:00' },
+    { forecast: { ...weatherFixture.forecast, hourly: [{ ...weatherFixture.forecast.hourly[0], precipitationProbabilityPercent: 101 }] } },
+    { forecast: { ...weatherFixture.forecast, daily: [{ ...weatherFixture.forecast.daily[0], date: '2026-02-30' }] } },
+  ]) {
+    response = { ...weatherFixture, ...invalid };
+    await assert.rejects(getWeather(signal), error => error.kind === 'invalid-response');
+  }
+});
+
+test('Weather applies fresh encoder requests and remembers touch selection through page changes', async (t) => {
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/api/navigation') {
+      return Response.json({ activePageId: 'weather', pages: [...pages, { id: 'weather', label: 'Weather' }] });
+    }
+    if (url === '/api/weather') return Response.json(weatherFixture);
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    if (url === tasksPath) return Response.json([]);
+    if (url === playbackPath) return Response.json(initialPlayback);
+    return new Response(null, { status: 404 });
+  });
+  const container = await render(t, App);
+  const socket = DashboardSocket.instances.find(entry => entry.url.endsWith('/api/dashboard/updates'));
+  const selection = () => container.querySelector('[role="tab"][aria-selected="true"]').textContent;
+  function update(activePageId, revision, section, requestRevision) {
+    const message = dashboardUpdate(activePageId, true, revision);
+    message.arguments[0].weatherSectionRequest = { section, revision: requestRevision };
+    return message;
+  }
+
+  await act(() => socket.accept(update('weather', 3, 'week', 2)));
+  assert.equal(selection(), 'Today');
+  await act(() => socket.receive(update('weather', 4, 'week', 3)));
+  assert.equal(selection(), 'Week');
+  await act(() => container.querySelector('[role="tab"]').click());
+  assert.equal(selection(), 'Today');
+  await act(() => socket.receive(update('home', 5, 'week', 3)));
+  await act(() => socket.receive(update('weather', 6, 'week', 3)));
+  assert.equal(selection(), 'Today');
+  await act(() => socket.receive(update('weather', 7, 'week', 4)));
+  assert.equal(selection(), 'Week');
 });

@@ -68,15 +68,15 @@ export type CalendarSnapshot = {
   upcoming: CalendarOccurrence[];
 };
 
-function isCalendarDate(value: unknown): value is string {
+function isDateOnly(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-function isCalendarInstant(value: unknown): value is string {
+function isOffsetInstant(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:[+-]\d{2}:\d{2}|Z)$/.test(value)
-    && isCalendarDate(value.slice(0, 10)) && Number.isFinite(Date.parse(value));
+    && isDateOnly(value.slice(0, 10)) && Number.isFinite(Date.parse(value));
 }
 
 function isCalendarOccurrence(value: unknown): value is CalendarOccurrence {
@@ -87,13 +87,13 @@ function isCalendarOccurrence(value: unknown): value is CalendarOccurrence {
     || !('kind' in value)) return false;
 
   if (value.kind === 'allDay') {
-    return 'startDate' in value && isCalendarDate(value.startDate)
-      && 'endDateExclusive' in value && isCalendarDate(value.endDateExclusive)
+    return 'startDate' in value && isDateOnly(value.startDate)
+      && 'endDateExclusive' in value && isDateOnly(value.endDateExclusive)
       && value.startDate < value.endDateExclusive;
   }
   return value.kind === 'timed'
-    && 'start' in value && isCalendarInstant(value.start)
-    && 'end' in value && isCalendarInstant(value.end) && Date.parse(value.start) < Date.parse(value.end)
+    && 'start' in value && isOffsetInstant(value.start)
+    && 'end' in value && isOffsetInstant(value.end) && Date.parse(value.start) < Date.parse(value.end)
     && 'eventTimeZone' in value && typeof value.eventTimeZone === 'string';
 }
 
@@ -102,8 +102,8 @@ export async function getCalendar(signal: AbortSignal): Promise<CalendarSnapshot
   if (typeof body === 'object' && body !== null
     && 'status' in body && (body.status === 'available' || body.status === 'empty'
       || body.status === 'loading' || body.status === 'unavailable')
-    && 'date' in body && isCalendarDate(body.date)
-    && 'endDateExclusive' in body && isCalendarDate(body.endDateExclusive)
+    && 'date' in body && isDateOnly(body.date)
+    && 'endDateExclusive' in body && isDateOnly(body.endDateExclusive)
     && Date.parse(body.endDateExclusive) - Date.parse(body.date) === 7 * 86_400_000
     && 'displayTimeZone' in body && typeof body.displayTimeZone === 'string'
     && 'today' in body && Array.isArray(body.today) && body.today.every(isCalendarOccurrence)
@@ -117,6 +117,73 @@ export async function getCalendar(signal: AbortSignal): Promise<CalendarSnapshot
     }
   }
   throw new ApiError('invalid-response', 'The backend returned an invalid calendar response.');
+}
+
+type CurrentWeather = { observedAt: string; temperatureCelsius: number; conditions: string };
+type HourlyWeather = { time: string; temperatureCelsius: number; conditions: string; precipitationProbabilityPercent: number };
+export type DailyWeather = {
+  date: string; highCelsius: number; lowCelsius: number; conditions: string; precipitationProbabilityPercent: number;
+};
+type WeatherForecast = { attribution: string; current: CurrentWeather | null; hourly: HourlyWeather[]; daily: DailyWeather[] };
+export type WeatherReading = {
+  location: { name: string; timeZone: string };
+  forecast: WeatherForecast;
+  lastUpdatedAt: string;
+};
+type WeatherSnapshot = { status: 'unavailable' } | ({ status: 'available' | 'stale' } & WeatherReading);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isTemperature(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value);
+}
+
+function isPrecipitation(value: unknown): value is number {
+  return isTemperature(value) && value >= 0 && value <= 100;
+}
+
+function isCurrentWeather(value: unknown): value is CurrentWeather {
+  return isRecord(value) && isOffsetInstant(value.observedAt)
+    && isTemperature(value.temperatureCelsius) && typeof value.conditions === 'string';
+}
+
+function isHourlyWeather(value: unknown): value is HourlyWeather {
+  return isRecord(value) && isOffsetInstant(value.time) && isTemperature(value.temperatureCelsius)
+    && typeof value.conditions === 'string' && isPrecipitation(value.precipitationProbabilityPercent);
+}
+
+function isDailyWeather(value: unknown): value is DailyWeather {
+  return isRecord(value) && isDateOnly(value.date) && isTemperature(value.highCelsius)
+    && isTemperature(value.lowCelsius) && typeof value.conditions === 'string'
+    && isPrecipitation(value.precipitationProbabilityPercent);
+}
+
+function isWeatherForecast(value: unknown): value is WeatherForecast {
+  return isRecord(value) && typeof value.attribution === 'string' && value.attribution.trim() !== ''
+    && (value.current === null || isCurrentWeather(value.current))
+    && Array.isArray(value.hourly) && value.hourly.every(isHourlyWeather)
+    && Array.isArray(value.daily) && value.daily.every(isDailyWeather);
+}
+
+export async function getWeather(signal: AbortSignal): Promise<WeatherSnapshot> {
+  const body = await getJson('/api/weather', 'Weather', { signal, cache: 'no-store' });
+  if (isRecord(body)) {
+    const { status, location, forecast, lastUpdatedAt } = body;
+    if (status === 'unavailable' && forecast === null && lastUpdatedAt === null) return { status };
+    if ((status === 'available' || status === 'stale') && isRecord(location)
+      && typeof location.name === 'string' && location.name.trim() !== ''
+      && typeof location.timeZone === 'string' && isWeatherForecast(forecast) && isOffsetInstant(lastUpdatedAt)) {
+      try {
+        new Intl.DateTimeFormat(undefined, { timeZone: location.timeZone });
+        return { status, location: { name: location.name, timeZone: location.timeZone }, forecast, lastUpdatedAt };
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+    }
+  }
+  throw new ApiError('invalid-response', 'The backend returned an invalid weather response.');
 }
 
 const preferencesPath = '/api/settings/preferences';

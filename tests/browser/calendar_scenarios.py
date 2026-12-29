@@ -144,7 +144,7 @@ def verify_calendar(page, url):
     expect(week_tab).to_have_attribute("aria-selected", "true")
 
     press("Button 2")
-    expect_active(page, "Productivity")
+    expect_active(page, "Weather")
     press("Button 3")
     expect_active(page, "Calendar")
     expect(week_tab).to_have_attribute("aria-selected", "true")

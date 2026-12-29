@@ -15,8 +15,9 @@ public class GlobalNavigationControlsTests
     [Theory]
     [InlineData("home", "device-settings", "spotify")]
     [InlineData("spotify", "home", "calendar")]
-    [InlineData("calendar", "spotify", "productivity")]
-    [InlineData("productivity", "calendar", "device-settings")]
+    [InlineData("calendar", "spotify", "weather")]
+    [InlineData("weather", "calendar", "productivity")]
+    [InlineData("productivity", "weather", "device-settings")]
     [InlineData("device-settings", "productivity", "home")]
     public async Task GlobalMappingsWorkOnEveryPage(string start, string previous, string next)
     {

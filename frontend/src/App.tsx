@@ -13,6 +13,8 @@ import { DeviceSettingsPage } from './DeviceSettingsPage';
 import { SubviewNavigation } from './SubviewNavigation';
 import { useDashboardPalette } from './useDashboardPalette';
 import { useCalendar } from './useCalendar';
+import { useWeather } from './useWeather';
+import { WeatherPage, type WeatherSubview } from './WeatherPage';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -31,29 +33,40 @@ export function App() {
   const [spotifySubview, setSpotifySubview] = useState<SpotifySubview>('playing');
   const [calendarSubview, setCalendarSubview] = useState<CalendarSubview>('day');
   const [calendarDate, setCalendarDate] = useState<string>();
+  const [weatherSubview, setWeatherSubview] = useState<WeatherSubview>('today');
   const [settingsSubview, setSettingsSubview] = useState<'services' | 'display'>('services');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
   const [request, setRequest] = useState<{ pageId?: string }>({});
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
-  useEffect(() => subscribeDashboardUpdates(snapshot => {
-    const received = ++pushCount.current;
-    setDashboard(current => ({
-      connection: 'connected',
-      activePageId: snapshot.activePageId,
-      isHardwareAvailable: snapshot.isHardwareAvailable,
-      controlRevision: snapshot.controlRevision,
-      playbackRevision: snapshot.playbackRevision,
-      calendarScrollSteps: snapshot.calendarScrollSteps,
-      refreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
-        ? current.refreshVersion : received,
-      playbackRefreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
-        && current.playbackRevision === snapshot.playbackRevision ? current.playbackRefreshVersion : received,
-    }));
-  }, () => {
-    setDashboard(current => ({ ...current, connection: 'interrupted' }));
-  }), []);
+  useEffect(() => {
+    let previousWeatherRevision: number | undefined;
+    return subscribeDashboardUpdates(snapshot => {
+      const weatherRequest = snapshot.weatherSectionRequest;
+      if (weatherRequest && snapshot.activePageId === 'weather' && previousWeatherRevision !== undefined
+        && weatherRequest.revision > previousWeatherRevision) {
+        setWeatherSubview(weatherRequest.section);
+      }
+      previousWeatherRevision = weatherRequest?.revision ?? 0;
+      const received = ++pushCount.current;
+      setDashboard(current => ({
+        connection: 'connected',
+        activePageId: snapshot.activePageId,
+        isHardwareAvailable: snapshot.isHardwareAvailable,
+        controlRevision: snapshot.controlRevision,
+        playbackRevision: snapshot.playbackRevision,
+        calendarScrollSteps: snapshot.calendarScrollSteps,
+        refreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
+          ? current.refreshVersion : received,
+        playbackRefreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
+          && current.playbackRevision === snapshot.playbackRevision ? current.playbackRefreshVersion : received,
+      }));
+    }, () => {
+      previousWeatherRevision = undefined;
+      setDashboard(current => ({ ...current, connection: 'interrupted' }));
+    });
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,6 +102,8 @@ export function App() {
   const isHardwareAvailable = dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined;
   const calendar = useCalendar(pages.some(page => page.id === 'calendar')
     && (dashboard.activePageId === 'home' || dashboard.activePageId === 'calendar'));
+  const weather = useWeather(pages.some(page => page.id === 'weather')
+    && (dashboard.activePageId === 'home' || dashboard.activePageId === 'weather'));
   const pageViews = new Map([
     ['home', () => (
       <HomePage
@@ -98,6 +113,7 @@ export function App() {
         isHardwareAvailable={isHardwareAvailable}
         refreshVersion={dashboard.playbackRefreshVersion}
         calendar={calendar}
+        weather={weather}
       />
     )],
     ['spotify', () => (
@@ -111,6 +127,9 @@ export function App() {
           setCalendarSubview('day');
         }}
         scrollSteps={dashboard.connection === 'connected' ? dashboard.calendarScrollSteps : undefined} />
+    )],
+    ['weather', () => (
+      <WeatherPage weather={weather} subview={weatherSubview} onSelectSubview={setWeatherSubview} />
     )],
     ['productivity', () => <ProductivityPage refreshVersion={dashboard.refreshVersion} />],
     ['device-settings', () => (

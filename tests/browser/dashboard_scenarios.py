@@ -21,8 +21,8 @@ def expect_active(page, name):
         "aria-current", "page",
     )
     main = page.get_by_role("main")
-    if name == "Calendar":
-        expect(main.get_by_role("tablist", name="Calendar views")).to_be_visible()
+    if name in ("Calendar", "Weather"):
+        expect(main.get_by_role("tablist", name=f"{name} views")).to_be_visible()
     else:
         heading = "Smart Desk Dashboard" if name == "Home" else name
         expect(main.get_by_role("heading", name=heading, exact=True)).to_be_visible()
@@ -122,7 +122,11 @@ def verify_controls(page, url):
     press("Button 2")
     expect_backend_page("calendar", "Calendar")
     press("Button 2")
+    expect_backend_page("weather", "Weather")
+    press("Button 2")
     expect_backend_page("productivity", "Productivity")
+    press("Button 3")
+    expect_backend_page("weather", "Weather")
     press("Button 3")
     expect_backend_page("calendar", "Calendar")
     press("Button 3")
@@ -137,6 +141,8 @@ def verify_controls(page, url):
 
     press("Button 2")
     expect_active(page, "Calendar")
+    press("Button 2")
+    expect_active(page, "Weather")
     press("Button 2")
     expect_active(page, "Productivity")
     timer = main.get_by_role("region", name="Focus timer")
@@ -157,6 +163,8 @@ def verify_controls(page, url):
     timer.get_by_role("button", name="Reset", exact=True).tap()
     expect(timer.get_by_role("status")).to_have_text("Ready")
 
+    press("Button 3")
+    expect_active(page, "Weather")
     press("Button 3")
     expect_active(page, "Calendar")
     press("Button 3")

@@ -2,6 +2,8 @@ using SmartDeskDashboard.Api.Hardware;
 
 namespace SmartDeskDashboard.Api;
 
+internal sealed record WeatherSectionRequest(string Section, long Revision);
+
 internal sealed class PageControls(
     DashboardNavigation navigation, GlobalNavigationControls globalControls, Playback playback, FocusTimer timer)
 {
@@ -9,6 +11,10 @@ internal sealed class PageControls(
     private long calendarScrollSteps;
 
     public long CalendarScrollSteps => Interlocked.Read(ref calendarScrollSteps);
+    public WeatherSectionRequest? WeatherSectionRequest { get; private set; }
+
+    private void RequestWeatherSection(string section) =>
+        WeatherSectionRequest = new(section, (WeatherSectionRequest?.Revision ?? 0) + 1);
 
     private sealed record Mapping(
         HardwareEvent Input, string Action, Func<PageControls, CancellationToken, ValueTask> Apply)
@@ -49,6 +55,13 @@ internal sealed class PageControls(
                 controls => Interlocked.Increment(ref controls.calendarScrollSteps)),
             new(new EncoderRotationEvent(EncoderDirection.CounterClockwise), "Scroll calendar up",
                 controls => Interlocked.Decrement(ref controls.calendarScrollSteps))
+        ],
+        ["weather"] =
+        [
+            new(new EncoderRotationEvent(EncoderDirection.Clockwise), "Show week forecast",
+                controls => controls.RequestWeatherSection("week")),
+            new(new EncoderRotationEvent(EncoderDirection.CounterClockwise), "Show today's forecast",
+                controls => controls.RequestWeatherSection("today"))
         ],
         ["productivity"] =
         [

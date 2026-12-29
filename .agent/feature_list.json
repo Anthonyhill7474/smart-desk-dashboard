@@ -1138,7 +1138,7 @@
       "Empty, loading and unavailable weather do not hide unrelated Home summaries.",
       "Follow design v0.2 docs/design/modules/weather.md and mockup screens weather and weather-week; use the shared semantic tokens and accessible subview navigation."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "weather",
     "gates": {
       "packages": [

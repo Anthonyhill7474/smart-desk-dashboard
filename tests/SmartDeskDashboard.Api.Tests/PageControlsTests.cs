@@ -104,6 +104,24 @@ public class PageControlsTests
         Assert.Equal(playback, await ReadPlayback());
 
         await PressButton(ButtonId.Button2);
+        var weather = await ReadDashboard();
+        Assert.Equal("weather", weather.ActivePageId);
+        Assert.Null(weather.WeatherSectionRequest);
+        await AssertMappings("Show week forecast", "Show today's forecast");
+        await Rotate(EncoderDirection.Clockwise);
+        var week = await ReadDashboard();
+        Assert.Equal(new WeatherSectionRequest("week", 1), week.WeatherSectionRequest);
+        Assert.Equal(weather.ControlRevision + 1, week.ControlRevision);
+        await Rotate(EncoderDirection.Clockwise);
+        Assert.Equal(new WeatherSectionRequest("week", 2), (await ReadDashboard()).WeatherSectionRequest);
+        await Rotate(EncoderDirection.CounterClockwise);
+        await ClickEncoder();
+        Assert.Equal(new WeatherSectionRequest("today", 3), (await ReadDashboard()).WeatherSectionRequest);
+        Assert.Equal(weather.CalendarScrollSteps, (await ReadDashboard()).CalendarScrollSteps);
+        Assert.Equal(initialTimer, await ReadTimer());
+        Assert.Equal(playback, await ReadPlayback());
+
+        await PressButton(ButtonId.Button2);
         var productivity = await ReadDashboard();
         Assert.Equal("productivity", productivity.ActivePageId);
         await AssertMappings("Add one minute", "Subtract one minute", "Start / pause / resume");
@@ -133,7 +151,11 @@ public class PageControlsTests
         Assert.Equal(running.SessionId, resumed.SessionId);
         Assert.Equal(playback, await ReadPlayback());
         await PressButton(ButtonId.Button3);
-        Assert.Equal("calendar", (await ReadDashboard()).ActivePageId);
+        Assert.Equal("weather", (await ReadDashboard()).ActivePageId);
+        await PressButton(ButtonId.Button3);
+        var backToCalendar = await ReadDashboard();
+        Assert.Equal("calendar", backToCalendar.ActivePageId);
+        Assert.Equal(new WeatherSectionRequest("today", 3), backToCalendar.WeatherSectionRequest);
         await PressButton(ButtonId.Button3);
         Assert.Equal("spotify", (await ReadDashboard()).ActivePageId);
         await PressButton(ButtonId.Button1);

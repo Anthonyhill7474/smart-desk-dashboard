@@ -9,6 +9,7 @@ internal sealed class DashboardNavigation
         new("home", "Home"),
         new("spotify", "Spotify"),
         new("calendar", "Calendar"),
+        new("weather", "Weather"),
         new("productivity", "Productivity"),
         new("device-settings", "Device Settings")
     ]);

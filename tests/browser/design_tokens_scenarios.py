@@ -76,7 +76,7 @@ def verify_design_tokens(page, url):
     pages = [
         {"id": "home", "label": "Home"},
         {"id": "spotify", "label": "Spotify"},
-        {"id": "weather", "label": "Weather"},
+        {"id": "fitness", "label": "Fitness"},
         {"id": "productivity", "label": "Productivity"},
         {"id": "device-settings", "label": SETTINGS_LABEL},
     ]

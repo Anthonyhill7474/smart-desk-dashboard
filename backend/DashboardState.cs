@@ -1,8 +1,9 @@
+using SmartDeskDashboard.Api;
 using SmartDeskDashboard.Api.Hardware;
 
 internal sealed record DashboardSnapshot(
     string ActivePageId, bool IsHardwareAvailable, long Revision, long ControlRevision = 0, long PlaybackRevision = 0,
-    long CalendarScrollSteps = 0);
+    long CalendarScrollSteps = 0, WeatherSectionRequest? WeatherSectionRequest = null);
 
 internal sealed class DashboardState(DashboardNavigation navigation, HardwareEventDispatcher dispatcher)
 {
@@ -87,5 +88,6 @@ internal sealed class DashboardState(DashboardNavigation navigation, HardwareEve
     }
 
     private DashboardSnapshot Snapshot(string activePageId) =>
-        new(activePageId, isHardwareAvailable, revision, controlRevision, playbackRevision, dispatcher.CalendarScrollSteps);
+        new(activePageId, isHardwareAvailable, revision, controlRevision, playbackRevision,
+            dispatcher.CalendarScrollSteps, dispatcher.WeatherSectionRequest);
 }

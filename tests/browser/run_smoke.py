@@ -20,6 +20,7 @@ from dashboard_scenarios import (
     verify_controls, verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
 )
 from test_simulator_refinements import verify_development, verify_production
+from weather_scenarios import verify_weather
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -200,6 +201,9 @@ def main():
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as calendar_context:
                     verify_calendar(calendar_context.new_page(), url)
                     print("PASS: Calendar views, Home summary, stale recovery and simulated scrolling", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as weather_context:
+                    verify_weather(weather_context.new_page(), url)
+                    print("PASS: Synthetic weather forecasts, Home summary and simulated section selection", flush=True)
                 touch_page(page, "Productivity")
                 create_tasks(page)
                 print("PASS: Task creation, completion, and control layout", flush=True)

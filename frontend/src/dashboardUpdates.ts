@@ -1,5 +1,14 @@
 import { subscribeSnapshots } from './liveSnapshots';
 
+type WeatherSectionRequest = { section: 'today' | 'week'; revision: number };
+
+function isWeatherSectionRequest(value: unknown): value is WeatherSectionRequest {
+  return typeof value === 'object' && value !== null
+    && 'section' in value && (value.section === 'today' || value.section === 'week')
+    && 'revision' in value && typeof value.revision === 'number'
+    && Number.isSafeInteger(value.revision) && value.revision > 0;
+}
+
 export type DashboardSnapshot = {
   activePageId: string;
   isHardwareAvailable: boolean;
@@ -7,6 +16,7 @@ export type DashboardSnapshot = {
   controlRevision?: number;
   playbackRevision?: number;
   calendarScrollSteps?: number;
+  weatherSectionRequest?: WeatherSectionRequest | null;
 };
 
 function isSnapshot(value: unknown): value is DashboardSnapshot {
@@ -20,7 +30,9 @@ function isSnapshot(value: unknown): value is DashboardSnapshot {
     && (!('playbackRevision' in value) || (typeof value.playbackRevision === 'number'
       && Number.isSafeInteger(value.playbackRevision) && value.playbackRevision >= 0))
     && (!('calendarScrollSteps' in value) || (typeof value.calendarScrollSteps === 'number'
-      && Number.isSafeInteger(value.calendarScrollSteps)));
+      && Number.isSafeInteger(value.calendarScrollSteps)))
+    && (!('weatherSectionRequest' in value) || value.weatherSectionRequest === null
+      || isWeatherSectionRequest(value.weatherSectionRequest));
 }
 
 export function subscribeDashboardUpdates(

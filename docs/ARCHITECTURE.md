@@ -129,7 +129,7 @@ them to diagnostics.
 
 The week view shows the seven local dates in the API window, starting
 today. The day view uses the same window when opened from a week column.
-The backend inserts Calendar between Spotify and Productivity and routes
+The backend registers Calendar after Spotify and routes
 encoder rotation through `PageControls`. Dashboard snapshots carry a
 signed count of Calendar encoder steps so that clients can apply the net
 movement even when intermediate SignalR snapshots are coalesced. The
@@ -156,6 +156,21 @@ last successful forecast and update time, or `unavailable` with a null
 forecast and update time if no refresh has succeeded. Invalid location
 settings return `unavailable` with a null location and attempt time before
 calling the provider. The cache is process-local.
+
+Weather and the Home weather summary share one in-memory reading. The browser
+reads the endpoint on entry from another module and once per minute while
+Weather or Home is open. The Today tab shows current conditions, up to six
+hourly forecasts, and up to three following days. Week shows the full daily
+forecast. Times are formatted in the weather location's timezone. Both pages
+display the provider attribution and the backend's last successful update time.
+A failed read keeps the last usable forecast visible with a stale indicator.
+
+Weather sits between Calendar and Productivity. Its contextual encoder mapping
+selects Week clockwise and Today counter-clockwise. Each rotation publishes
+the requested section and its revision in `weatherSectionRequest` on the
+dashboard snapshot. The browser applies fresh requests while Weather is active.
+Tabs, swipes and the current selection stay local to the open dashboard.
+Buttons 1–3 continue to use the shared backend navigation.
 
 ## Mock fitness API
 

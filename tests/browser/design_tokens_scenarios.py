@@ -11,7 +11,7 @@ PALETTES = {
     "paper": "rgb(245, 243, 235)",
     "midnight": "rgb(17, 23, 35)",
 }
-SETTINGS_LABEL = "Device Settings for the demonstration desk"
+SETTINGS_LABEL = "Device Settings for " + "DemonstrationDeskWithAnUnbrokenLabel" * 3
 TRACK_TITLE = "DemonstrationTrackWithAnUnbrokenTitle" * 3
 TASK_TITLE = "DemonstrationTaskWithAnUnbrokenTitle" * 3
 
@@ -54,10 +54,29 @@ def expect_controls_accessible(dashboard):
             expect_contrast(control, "borderTopColor", 3, outside=True)
 
 
+def expect_rail_layout(nav):
+    assert nav.evaluate("""rail => {
+        const bounds = rail.getBoundingClientRect();
+        const main = rail.parentElement.querySelector('main').getBoundingClientRect();
+        if (main.bottom > bounds.top || bounds.bottom !== innerHeight ||
+            rail.scrollHeight > rail.clientHeight || rail.scrollWidth > rail.clientWidth) return false;
+        return Array.from(rail.querySelectorAll('button')).every(button => {
+            const box = button.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(button.firstElementChild);
+            return Array.from(text.getClientRects()).every(line =>
+                line.left >= box.left && line.right <= box.right &&
+                line.top >= box.top && line.bottom <= box.bottom);
+        });
+    }"""), "The app rail overlaps the page or clips a label"
+    expect(nav.locator('[aria-current="page"]')).to_have_count(1)
+
+
 def verify_design_tokens(page, url):
     pages = [
         {"id": "home", "label": "Home"},
         {"id": "spotify", "label": "Spotify"},
+        {"id": "weather", "label": "Weather"},
         {"id": "productivity", "label": "Productivity"},
         {"id": "device-settings", "label": SETTINGS_LABEL},
     ]
@@ -65,6 +84,7 @@ def verify_design_tokens(page, url):
     stage = "initial"
     pending_health = []
     navigation_requests = 0
+    reject_selection = False
     playback_requests = 0
     timer_requests = 0
     appearance = {
@@ -92,6 +112,9 @@ def verify_design_tokens(page, url):
         elif path == "/api/navigation":
             navigation_requests += 1
             if route.request.method == "PUT":
+                if reject_selection:
+                    route.fulfill(status=503)
+                    return
                 active = route.request.post_data_json["pageId"]
             route.fulfill(json={"activePageId": active, "pages": pages})
         elif path == "/api/health" and stage == "initial":
@@ -159,6 +182,7 @@ def verify_design_tokens(page, url):
     # StrictMode on the dev server: one aborted health request, then the live one.
     assert len(pending_health) == 2, len(pending_health)
     home = nav.get_by_role("button", name="Home", exact=True)
+    expect(nav.get_by_role("button")).to_have_text(["Home", "Spotify", "Productivity", SETTINGS_LABEL])
     page.keyboard.press("Tab")
     expect(home).to_be_focused()
     for palette in PALETTES:
@@ -169,13 +193,27 @@ def verify_design_tokens(page, url):
         expect_contrast(main.locator(".home__time"), "color", 3)
         expect_contrast(main.locator(".home__date"), "color", 4.5)
         expect_controls_accessible(dashboard)
+        expect_rail_layout(nav)
     pending_health.pop().fulfill(status=503)
     expect(main.get_by_text("Backend health unavailable.", exact=True)).to_be_visible()
     expect_contrast(main.get_by_text("Backend health unavailable.", exact=True), "color", 4.5)
     expect_controls_accessible(dashboard)
 
     stage = "normal"
-    open_page(SETTINGS_LABEL)
+    reject_selection = True
+    nav.get_by_role("button", name="Spotify", exact=True).tap()
+    expect(main.get_by_text("Dashboard navigation unavailable.", exact=True)).to_be_visible()
+    expect(home).to_have_attribute("aria-current", "page")
+    expect_rail_layout(nav)
+    reject_selection = False
+
+    home.focus()
+    for label in ["Spotify", "Productivity", SETTINGS_LABEL]:
+        page.keyboard.press("Tab")
+        expect(nav.get_by_role("button", name=label, exact=True)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(nav.get_by_role("button", name=SETTINGS_LABEL, exact=True)).to_have_attribute("aria-current", "page")
+    expect(nav.get_by_role("button", name=SETTINGS_LABEL, exact=True)).to_be_focused()
     hardware = main.get_by_role("status", name="Hardware connection")
     integration = main.get_by_role("status", name="Spotify")
     expect(hardware).to_have_text("Unknown")
@@ -189,6 +227,8 @@ def verify_design_tokens(page, url):
         expect_contrast(hardware, "color", 4.5)
         expect_contrast(integration, "color", 4.5)
         expect_controls_accessible(dashboard)
+        expect_rail_layout(nav)
+        assert nav.evaluate("rail => rail.getAnimations({subtree: true}).length === 0")
 
     open_page("Spotify")
     expect(main.get_by_role("heading", name=TRACK_TITLE, exact=True)).to_be_visible()

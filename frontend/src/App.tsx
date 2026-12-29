@@ -76,14 +76,31 @@ export function App() {
     setRequest({ pageId });
   }
 
-  const activePage = pages.find(page => page.id === dashboard.activePageId);
   const isHardwareAvailable = dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined;
+  const pageViews = new Map([
+    ['home', () => (
+      <HomePage
+        pages={availablePages}
+        navigationPending={status === 'loading'}
+        onSelectPage={requestNavigation}
+        isHardwareAvailable={isHardwareAvailable}
+        refreshVersion={dashboard.playbackRefreshVersion}
+      />
+    )],
+    ['spotify', () => <SpotifyPage refreshVersion={dashboard.playbackRefreshVersion} />],
+    ['productivity', () => <ProductivityPage refreshVersion={dashboard.refreshVersion} />],
+    ['device-settings', () => (
+      <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} />
+    )],
+  ]);
+  const availablePages = pages.filter(page => pageViews.has(page.id));
+  const activePage = availablePages.find(page => page.id === dashboard.activePageId);
 
   return (
     <>
       <DashboardShell
         palette={palette}
-        pages={pages}
+        pages={availablePages}
         activePageId={activePage?.id}
         navigationPending={status === 'loading'}
         onSelectPage={requestNavigation}
@@ -92,20 +109,7 @@ export function App() {
         {status === 'unavailable' && (
           <ErrorState message="Dashboard navigation unavailable." onRetry={() => requestNavigation()} />
         )}
-        {activePage?.id === 'home' ? (
-          <HomePage
-            pages={pages}
-            navigationPending={status === 'loading'}
-            onSelectPage={requestNavigation}
-            isHardwareAvailable={isHardwareAvailable}
-            refreshVersion={dashboard.playbackRefreshVersion}
-          />
-        ) : activePage?.id === 'spotify' ? <SpotifyPage refreshVersion={dashboard.playbackRefreshVersion} />
-          : activePage?.id === 'productivity' ? <ProductivityPage refreshVersion={dashboard.refreshVersion} />
-          : activePage?.id === 'device-settings' ? (
-            <DeviceSettingsPage connection={dashboard.connection} isHardwareAvailable={isHardwareAvailable} />
-          )
-          : activePage && <h1>{activePage.label}</h1>}
+        {activePage && pageViews.get(activePage.id)?.()}
         {dashboard.connection === 'interrupted' && <p role="status">Dashboard updates interrupted. Reconnecting…</p>}
         {activePage?.id !== 'home' && activePage?.id !== 'device-settings' && dashboard.connection === 'connected' && (
           <p role="status">Hardware: {dashboard.isHardwareAvailable ? 'available' : 'unavailable'}</p>

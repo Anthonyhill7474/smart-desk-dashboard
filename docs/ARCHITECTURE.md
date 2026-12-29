@@ -120,8 +120,9 @@ for the existing shell, panels and controls. The `DashboardShell` palette
 prop updates a data attribute on the mounted dashboard. The development
 simulator is outside the dashboard palette scope. Controls use
 a higher-contrast border role alongside the v0.2 decorative border.
-Typography uses local system fonts. The existing sidebar and page layouts
-remain in place for F085 and the module-specific refinements.
+Typography uses local system fonts. F085 gives the shared shell an independently
+scrollable content region above the bottom app rail. Rail labels wrap and the
+active button uses the accent palette roles and `aria-current="page"`.
 
 F082 adds mode, fixed palette, and independent day and night palettes and
 local start times to the F056 non-secret preference store. The schedule uses
@@ -142,12 +143,14 @@ the Melbourne defaults on a fresh load. The mounted dashboard applies palette
 changes immediately without animation. The Settings preview and Apply and
 Cancel controls are planned for F084. The Home clock remains browser-local.
 
-Global active-page state remains backend-authoritative, with existing touch
-and physical navigation contracts. F085–F086 refine the shared shell and
-presentational subview navigation; tabs, gestures and animation state can
-remain in the frontend. If a future approved physical mapping depends on the
-active subview, define and test a shared backend contract rather than
-maintaining inconsistent independent state. Existing Spotify physical
+Global active-page state remains backend-authoritative. The rail and Home
+shortcuts show implemented pages from the server's ordered registry. Touch
+uses the existing REST action and the rail keeps keyboard focus while that
+action is pending. Button 1 selects Home. Buttons 2 and 3 traverse the
+registered order with wraparound. Page-order configuration remains gated by
+F067. F086 adds presentational subview navigation. If a future approved
+physical mapping depends on the active subview, define and test a shared
+backend contract. Existing Spotify physical
 playback actions remain active across music subviews. New physical mappings
 continue through their existing owner gate. The owner reviews individual
 layouts and validates readability and touch on the physical device.

@@ -829,7 +829,7 @@
       "At 1024 by 600 the global navigation and long page labels remain reachable without overlap or unintended clipping in all three palettes and relevant unavailable or disconnected states.",
       "Do not introduce page ordering before F067 approval or claim physical-device validation."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

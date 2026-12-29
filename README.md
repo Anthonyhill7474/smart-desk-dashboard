@@ -427,14 +427,14 @@ The development server centres a 1024 × 600 dashboard preview when the
 browser viewport is large enough. At exactly 1024 × 600, the dashboard fills
 the viewport. Production builds use the full viewport. To check the layout,
 use the browser's responsive mode at 1024 × 600, then at 1280 × 800. Confirm
-that all four navigation buttons and the page stay within the dashboard
-surface. Scroll below the preview to reach the simulator if needed. Tap each
-navigation button and check that
-the selected indicator and page change together.
+that all four navigation buttons fit in the bottom rail and that the content
+scrolls above it. Scroll the document below the preview to reach the
+simulator if needed. Tap each navigation button and check that the selected
+indicator and page change together.
 
 Home shows the date and a live clock using the browser's locale and timezone.
 The Spotify, Productivity and Device Settings shortcuts use the same touch
-navigation as the sidebar. Home displays backend health and hardware availability
+navigation as the app rail. Home displays backend health and hardware availability
 separately. At 1024 × 600, disconnect the simulated hardware and check that the
 clock, status and all three shortcuts remain visible and the shortcuts still work.
 
@@ -450,7 +450,7 @@ progress, device and volume. Tap **Play** and **Pause** to check that the
 position advances and then holds. **Previous** and **Next** switch fixtures,
 and the volume buttons adjust the level in five-point steps. **Paper Antenna**
 shows the artwork fallback. If playback is unavailable, **Retry** reloads the
-current state and the sidebar remains available.
+current state and the app rail remains available.
 
 Open **Productivity** at 1024 × 600 and check that the countdown and all
 controls fit on screen. Adjust **Duration (seconds)** with the one-minute
@@ -470,7 +470,7 @@ the title stays in the field and **Retry** attempts the save again. Reload the
 dashboard and reopen **Productivity** to see the saved list.
 
 At 1024 × 600, add enough tasks to fill the list, then scroll to the last one.
-Check that the sidebar and focus timer controls stay reachable while the list
+Check that the app rail and focus timer controls stay reachable while the list
 scrolls.
 
 ### Dashboard navigation

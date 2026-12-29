@@ -23,10 +23,12 @@ export function DashboardShell({
             key={id}
             type="button"
             aria-current={id === activePageId ? 'page' : undefined}
-            disabled={navigationPending}
-            onClick={() => onSelectPage(id)}
+            aria-disabled={navigationPending || undefined}
+            onClick={() => {
+              if (!navigationPending) onSelectPage(id);
+            }}
           >
-            {label}
+            <span>{label}</span>
           </button>
         ))}
       </nav>

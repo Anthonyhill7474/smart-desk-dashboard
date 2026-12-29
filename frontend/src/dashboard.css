@@ -22,8 +22,8 @@ body {
 
 .dashboard {
   display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   inline-size: 100%;
   block-size: 100dvh;
   background: var(--background);
@@ -38,12 +38,15 @@ body {
 }
 
 .dashboard__nav {
-  display: flex;
-  flex-direction: column;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
   gap: 0.5rem;
-  padding: 1rem;
+  min-block-size: 76px;
+  max-block-size: clamp(76px, 35dvh, 210px);
+  padding: 10px clamp(1rem, 3.5vw, 2.25rem);
   background: var(--background);
-  border-inline-end: 1px solid var(--border);
+  border-block-start: 1px solid var(--border);
   overflow: auto;
 }
 
@@ -144,18 +147,26 @@ body {
   cursor: pointer;
 }
 
-.dashboard__nav button {
-  max-inline-size: 100%;
-  justify-content: flex-start;
-  flex-shrink: 0;
-  text-align: start;
-  border-inline-start-width: 3px;
+.dashboard .dashboard__nav button {
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+  text-align: center;
 }
 
-.dashboard__nav button[aria-current="page"] {
-  background: var(--surface);
-  color: var(--accent);
-  border-inline-start-color: var(--accent);
+.dashboard__nav button span {
+  min-inline-size: 0;
+}
+
+.dashboard__nav button[aria-disabled="true"] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.dashboard .dashboard__nav button[aria-current="page"] {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  font-weight: 700;
 }
 
 :is(.dashboard, .simulator) :focus-visible {
@@ -168,8 +179,9 @@ body {
 }
 
 .dashboard__page {
+  grid-row: 1;
   overflow: auto;
-  padding: clamp(1rem, 4vw, 2.5rem);
+  padding: 1.5rem clamp(1rem, 3.5vw, 2.25rem);
 }
 
 .dashboard__page h1 {
@@ -509,17 +521,6 @@ body {
 }
 
 @media (max-width: 600px) {
-  .dashboard {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .dashboard__nav {
-    flex-direction: row;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--border);
-  }
-
   .playback {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -125,6 +125,16 @@ def verify_production(page, url):
         assert response.status == 404, f"{method} {path} returned {response.status}"
         assert response.headers["content-type"].startswith("application/problem+json")
 
+    nav = page.get_by_role("navigation", name="Dashboard", exact=True)
+    expect(nav.get_by_role("button")).to_have_text(["Home", "Spotify", "Productivity", "Device Settings"])
+    settings = nav.get_by_role("button", name="Device Settings", exact=True)
+    settings.click()
+    expect(settings).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("main").get_by_role("heading", name="Device Settings", exact=True)).to_be_visible()
+    response = page.request.get(f"{url}/api/navigation")
+    assert response.ok and response.json()["activePageId"] == "device-settings"
+    expect(page.get_by_role("region", name="Hardware simulator")).to_have_count(0)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

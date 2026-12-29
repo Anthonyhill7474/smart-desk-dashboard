@@ -130,7 +130,7 @@ function dashboardUpdate(activePageId, isHardwareAvailable, revision, controlRev
   return { type: 1, target: 'DashboardState', arguments: [{ activePageId, isHardwareAvailable, revision, controlRevision }] };
 }
 
-test('DashboardShell puts navigation beside a focusable page region in the development preview', async (t) => {
+test('DashboardShell renders the app rail and a focusable page region in the development preview', async (t) => {
   const { DashboardShell } = await vite.ssrLoadModule('/src/DashboardShell.tsx');
   const container = await render(t, () => createElement(DashboardShell, {
     pages, activePageId: 'home', navigationPending: false, onSelectPage() {},
@@ -308,7 +308,10 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
       return Response.json({ status: 'healthy' });
     }
     assert.equal(url, '/api/navigation');
-    return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home');
+    return Response.json({
+      activePageId: options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home',
+      pages: [pages[0], { id: 'weather', label: 'Weather' }, ...pages.slice(1)],
+    });
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
@@ -320,6 +323,10 @@ test('App starts on Home and opens all four slots with the navigation buttons', 
   assert.deepEqual(buttons.map(button => button.textContent), pages.map(page => page.label));
   assert.deepEqual(selected(), ['Home']);
   assert.equal(heading(), 'Smart Desk Dashboard');
+  assert.deepEqual(
+    [...container.querySelectorAll('nav[aria-label="Modules"] button')].map(button => button.textContent),
+    pages.slice(1).map(page => page.label),
+  );
 
   for (const index of [1, 2, 3, 0]) {
     const page = pages[index];
@@ -1009,13 +1016,18 @@ test('Corruption during a save reloads tasks on retry and preserves the draft', 
 
 test('App follows the backend snapshot before and after a selection request', async (t) => {
   const selection = Promise.withResolvers();
+  let selectionRequests = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === settingsPath) return Response.json(initialSettings);
     if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === tasksPath) return Response.json([]);
     if (url === focusTimerPath) return Response.json(initialTimer);
-    return options.method === 'PUT' ? selection.promise : navigationResponse('device-settings');
+    if (url === '/api/navigation' && options.method === 'PUT') {
+      selectionRequests++;
+      return selection.promise;
+    }
+    return navigationResponse('device-settings');
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
   const container = await render(t, App);
@@ -1025,14 +1037,20 @@ test('App follows the backend snapshot before and after a selection request', as
   assert.equal(heading(), 'Device Settings');
   assert.equal(selected(), 'Device Settings');
 
-  await act(() => [...container.querySelectorAll('nav button')].find(
-    button => button.textContent === 'Spotify').click());
+  const spotify = [...container.querySelectorAll('nav button')].find(button => button.textContent === 'Spotify');
+  await act(() => spotify.click());
   assert.equal(heading(), 'Device Settings');
   assert.equal(selected(), 'Device Settings');
+  assert.equal(spotify.disabled, false, 'The rail button remains keyboard-focusable while pending');
+  assert.equal(spotify.getAttribute('aria-disabled'), 'true');
+  await act(() => spotify.click());
+  assert.equal(selectionRequests, 1);
 
   await act(() => selection.resolve(navigationResponse('productivity')));
   assert.equal(heading(), 'Productivity');
   assert.equal(selected(), 'Productivity');
+  assert.equal(spotify.hasAttribute('aria-disabled'), false);
+  assert.ok(container.contains(spotify), 'The rail button stays mounted after selection');
 });
 
 test('App can retry loading navigation after a failed request', async (t) => {

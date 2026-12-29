@@ -78,6 +78,10 @@ public class GlobalNavigationControlsTests
             await AssertInput(ButtonId.Button2, InputEdge.Released, "spotify");
             await AssertInput(ButtonId.Button3, InputEdge.Pressed, "home");
             await AssertInput(ButtonId.Button3, InputEdge.Released, "home");
+            await AssertInput(ButtonId.Button3, InputEdge.Pressed, "device-settings");
+            await AssertInput(ButtonId.Button3, InputEdge.Released, "device-settings");
+            await AssertInput(ButtonId.Button2, InputEdge.Pressed, "home");
+            await AssertInput(ButtonId.Button2, InputEdge.Released, "home");
 
             async Task AssertInput(ButtonId button, InputEdge edge, string expectedPage)
             {

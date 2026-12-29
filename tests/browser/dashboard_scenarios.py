@@ -58,6 +58,13 @@ def verify_controls(page, url):
     def press(name):
         simulator.get_by_role("button", name=name, exact=True).click()
 
+    def expect_backend_page(page_id, label):
+        expect_active(page, label)
+        response = page.request.get(f"{url}/api/navigation")
+        assert response.ok
+        assert response.json()["activePageId"] == page_id
+        expect(nav.locator('[aria-current="page"]')).to_have_count(1)
+
     expect_active(page, "Home")
     expect(main.get_by_text("Backend: healthy", exact=True)).to_be_visible()
     expect(main.get_by_text("Hardware: available", exact=True)).to_be_visible()
@@ -111,7 +118,12 @@ def verify_controls(page, url):
     press("Button 1")
     expect_active(page, "Home")
 
+    press("Button 3")
+    expect_backend_page("device-settings", "Device Settings")
+    press("Button 2")
+    expect_backend_page("home", "Home")
     touch_page(page, "Device Settings")
+    expect_backend_page("device-settings", "Device Settings")
     expect(main.get_by_text("Simulated", exact=True)).to_be_visible()
     hardware = main.get_by_role("status", name="Hardware connection")
     expect(hardware).to_have_text("Connected")
@@ -131,7 +143,7 @@ def verify_controls(page, url):
     touch_page(page, "Device Settings")
     expect(hardware).to_have_text("Connected")
     press("Button 1")
-    expect_active(page, "Home")
+    expect_backend_page("home", "Home")
 
     fixture_page = page.context.new_page()
     try:

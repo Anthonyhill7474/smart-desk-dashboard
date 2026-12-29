@@ -10,6 +10,9 @@ synthetic-only lyrics F089.
   Avoid fighting manual scrolling; offer return to the current line. Show a
   clear unavailable state, and respect reduced motion.
 - Devices: active device, available list, permitted volume and device actions only. F044 already implements device capability; do not duplicate it.
+- Subviews: F086 adds the Playing and Devices tabs without restyling; F088
+  refines them and F089 adds Lyrics. See the
+  [approved subview behaviour](../INTERACTION_GUIDELINES.md#subview-navigation-owner-approved-2026-12-29).
 - Connection (F088): when Spotify is selected but not authorized, replace
   playback content with a calm disconnected state that says authorization is
   required and offers **Connect Spotify**. The same applies after expiry or

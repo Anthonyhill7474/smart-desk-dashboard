@@ -89,10 +89,14 @@ lyrics fixtures do not grant rights to real lyrics.
   Cancel restores saved settings. Preserve existing physical button mappings
   initially; use horizontal swipes and selectable tabs for subviews. The owner
   will approve individual layouts incrementally as each module is refined.
+- 2026-12-29 subview addendum: the owner approved the gesture thresholds,
+  direction, end behaviour, transition, view memory, touch-and-pen input and
+  the F086 Spotify Playing/Devices split recorded in the
+  [interaction contract](INTERACTION_GUIDELINES.md#subview-navigation-owner-approved-2026-12-29).
 - Confirm actual layout, font/icon licensing and physical-device readability
   during design review. No proprietary application should be copied.
-- Confirm exact gesture thresholds and any new contextual physical control
-  mappings before use.
+- Confirm any new contextual physical control mappings before use. Gesture
+  feel on the physical touchscreen is still unverified.
 - Provider access, lyrics rights, holdings, live checks, enclosure dimensions,
   brightness and sleep each retain their separate approvals. The current focus
   timer still resets on backend restart; no persistent session is approved.

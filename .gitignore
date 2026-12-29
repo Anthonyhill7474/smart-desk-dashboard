@@ -13,9 +13,14 @@ dist/
 coverage/
 
 # Python
-__pycache__/
-*.pyc
 .venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Browser test artifacts
+playwright-report/
+test-results/
 
 # IDE
 .vscode/
@@ -32,3 +37,5 @@ __pycache__/
 # Temporary files
 *.log
 tmp/
+# Owner-only configuration
+/config/owner-config.json

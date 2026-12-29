@@ -465,7 +465,14 @@ output state that will drive the physical RGB module.
 - Display recent logical hardware events.
 - Display the currently active dashboard page.
 - Display current control mappings.
-- Display current RGB colours.
+- Display current backend-applied RGB colours and active diagnostic overrides.
+- Set a diagnostic RGB colour or turn off any individual LED, turn all LEDs
+  off, and restore application lighting through the shared backend output.
+- While the simulated hardware is connected, each diagnostic override takes
+  precedence on its LED until restored or the backend restarts. Application
+  lighting continues to update in the background and resumes at its latest
+  value when the overrides are cleared. During a disconnect, the simulator
+  shows the last applied output.
 - Simulate hardware unavailability where practical.
 - Support repeatable automated testing.
 
@@ -589,8 +596,8 @@ context-aware.
 | Control | Default Behaviour |
 |---|---|
 | Button 1 | Navigate home |
-| Button 2 | Previous dashboard page |
-| Button 3 | Next dashboard page |
+| Button 2 | Next dashboard page |
+| Button 3 | Previous dashboard page |
 | Button 4 | Previous track or contextual action |
 | Button 5 | Next track or contextual action |
 | Rotate encoder | Volume, scrolling or adjustment |
@@ -726,6 +733,27 @@ metadata or control capabilities.
 - Handle access-token expiration and refresh.
 - Store credentials securely.
 - Never commit credentials.
+
+### Connection and Authorization
+
+- Restore a saved authorization automatically on startup, without user action.
+- When Spotify is selected but not authorized, show a disconnected Spotify page
+  that offers **Connect Spotify**.
+- Provide Connect and Disconnect controls within Settings. Disconnect removes
+  the local credential; revoking access at Spotify is a separate owner action.
+- Report expired or revoked authorization as requiring authorization again.
+- Keep every other dashboard function working without Spotify authorization.
+- Keep authorization on the backend's loopback endpoint. On the Raspberry Pi,
+  the owner can authorize from a MacBook by forwarding its
+  `127.0.0.1:5080` to the Pi's `127.0.0.1:5080` over SSH. Do not expose the
+  callback to the network or relax its existing protections.
+- Persist the refresh token only in protected storage: macOS Keychain, or a
+  separately approved Linux store that needs no elevated privileges. Without
+  approved storage, fail closed rather than writing plaintext configuration.
+- Existing approval, live-access and device verification gates still apply.
+
+Possible future enhancement, not required for the MVP: phone-based QR
+authorization. It would need its own security design and owner approval.
 
 ### Lyrics
 
@@ -1588,3 +1616,65 @@ The project is successful when:
 
 Prioritise a working, understandable and reliable product
 over unnecessary complexity or premature visual polish.
+
+## 35. Product design and user experience
+
+The dashboard targets a 1024 × 600 landscape touchscreen.
+
+Visual and interaction requirements are defined in docs/design/.
+
+Every application must follow the approved design system and
+its corresponding module specification.
+
+Applications may contain multiple contextual subviews with
+touch gestures and accessible alternative navigation.
+
+Substantial visual and interaction changes require owner
+approval before implementation.
+
+Design specifications do not override security requirements,
+provider contracts, architecture decisions or approval gates.
+
+The owner approved the overall minimalist, typographic direction, readable
+touch controls and the Paper (warm light), Carbon (warm dark) and Midnight
+(cool dark) palettes. Individual layouts remain subject to owner review.
+Use one shared component system with semantic colour tokens, not separate
+screen implementations per palette.
+
+Planned Settings appearance supports fixed mode using any palette, and
+automatic mode with independently selected daytime and nighttime palettes and
+start times. Defaults are Automatic, Paper at 07:00 and Carbon at 21:00, in
+the configured application timezone or Australia/Melbourne when not configured.
+Changes preview immediately and temporarily; an explicit Apply saves valid
+preferences, while Cancel restores previously saved settings. Reject identical
+day and night start times and direct users to fixed mode for a constant
+appearance. Validated applied preferences persist across application/device
+restarts. Calculate the effective theme at startup and
+update it while running, including overnight and daylight-saving transitions,
+without external services, page reloads or resetting timers, playback, active
+applications or subviews. Invalid preferences are rejected or safely recovered
+using documented defaults. Respect reduced motion.
+Physical brightness, screen sleep and other device capabilities are separately
+approved work.
+
+Global application navigation and existing physical button and encoder meanings remain
+backend-authoritative. Within applications, provide labelled accessible tabs
+and horizontal gestures with active-view indication,
+cancellation and conflict handling for vertical scrolling, sliders, playback
+controls and form inputs. Presentation-only subview state should stay local;
+new subview-specific hardware mappings require an explicit shared contract,
+tests and existing approval gates. Preserve Spotify physical playback controls
+across its subviews.
+
+Planned module scope includes independently available Home summaries; Spotify
+now-playing, devices and a synchronised lyrics subview; read-only calendar day,
+week and upcoming views; current/hourly/extended weather with attribution;
+focus, tasks and daily priorities; read-only fitness trends and nutrition;
+market watchlists and history without trading; and Settings status, appearance,
+ordering and hardware mappings. Module specifications and feature acceptance
+criteria determine supported details. Lyrics UI uses synthetic timed fixtures
+first; F074's separate opt-in, provider and display-rights gates remain
+mandatory for live lyrics. No unauthorised scraping is permitted. Existing
+tasks persist; focus timer state survives navigation but resets on backend
+restart under the existing owner decision. Physical-device acceptance waits
+for hardware.

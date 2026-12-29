@@ -27,6 +27,18 @@ Inspect the current Git status and recent commit history.
 
 Understand the existing architecture before making changes.
 
+For any user-facing feature, additionally follow the Product design section
+of AGENTS.md: read the design README, design system, interaction guidelines,
+relevant module specs and referenced screen IDs. Before modifying code, use
+the `view_image` tool on the committed 1024 × 600 references
+`docs/design/references/paper/<screen-id>.png` and
+`docs/design/references/carbon/<screen-id>.png` for each referenced screen.
+Do not launch Chromium or any browser, and do not render the mockup HTML.
+Identify conflicts and approval gaps, and stop with the existing structured
+blocker when a decision is missing. Report `isolation.unavailable` only if a
+required PNG is missing or `view_image` cannot display it. Backend-only work
+needs no unrelated module design.
+
 ## Assigned Feature
 
 The autonomous harness will provide the feature ID
@@ -37,7 +49,7 @@ Implement only that feature.
 Verify that every dependency is complete.
 
 If the assigned feature cannot be implemented safely
-or its dependencies are unavailable, record the blocker
+or its dependencies are unavailable, return the structured blocker described below
 and stop.
 
 Do not choose another feature during this session.
@@ -67,7 +79,7 @@ Do not introduce unrelated refactoring.
 
 If the feature requires a major architectural decision
 that is not covered by the project specification,
-record the decision required and stop.
+submit a structured decision blocker and stop.
 
 ### Step 3: Implement
 
@@ -129,32 +141,90 @@ A feature is complete only if:
 Simulation results must not be represented as
 physical hardware verification.
 
-If a manual verification is required but cannot
-be performed, record it as a blocker.
+Live-only acceptance is handled separately by the owner.
+If the assigned software feature has a declared manual gate, finish its implementation
+and hand it off as ready. The owner supplies live or manual evidence separately.
 
-### Step 6: Update Feature Status
 
-Update the assigned feature in .agent/feature_list.json.
+### Step 6: Hand Off for Independent Verification
 
-Change only its status.
+Update only the assigned feature's status in
+.agent/feature_list.json.
 
-Valid statuses:
+Valid feature statuses:
 
-- complete: All acceptance criteria are verified.
-- blocked: A prerequisite, decision or verification
-  requirement prevents completion.
-- pending: Implementation is incomplete and the
-  feature remains available for future work.
+- pending: Implementation is incomplete.
+- ready: Implementation is finished and ready for
+  independent verification by the Python harness.
+- awaiting_manual_verification: Reserved for the harness after automated verification.
+- blocked: Reserved for a persistent owner-reviewed stop.
+- complete: Reserved exclusively for the Python harness.
 
-Do not change:
+Never set a feature to complete yourself.
 
-- Feature descriptions.
-- Acceptance criteria.
-- Dependencies.
-- Feature IDs.
-- Other feature statuses.
+If implementation is finished and only an independent
+verification command remains, set the feature to ready.
 
-Do not delete or reorder features.
+The Python harness independently executes:
+
+- Backend builds.
+- Backend startup.
+- HTTP smoke tests.
+- Backend automated tests.
+- Frontend builds.
+- Frontend automated tests.
+- Browser end-to-end tests when established.
+
+If the Codex sandbox prevents a supported verification
+command from running, document the restriction and hand
+the feature to the harness using status ready.
+This applies only after the implementation and required
+pre-edit design reference viewing are complete. Record the
+failed command and restriction; independent verification
+must still run and pass. A sandbox permission error alone
+is not evidence that a dependency is unavailable.
+
+If the session offers the harness test tools `test_backend`, `test_frontend`
+and `test_browser`, you must test and repair your work before handing it off:
+
+- Run every suite your change can affect, after the implementation and its
+  tests are written. Any frontend, API or browser-visible change requires
+  `test_browser`. The tools take no arguments and run the fixed suites against
+  this checkout.
+- Read the reported failure, fix the implementation or your test, and run the
+  tool again. Never weaken, skip or remove a test or acceptance criterion.
+- Each tool can be called at most six times in a session. Use narrower sandbox
+  commands for quick iteration where they work.
+- Set the feature to ready only when the affected suites report PASSED. If one
+  still fails and you cannot fix it, leave the feature pending and record the
+  failing check. Report a failure unrelated to your change; do not alter tests
+  to hide it.
+- A tool result is not independent verification. Record it as an in-session
+  result, and do not describe it as visual inspection.
+
+Browser tests run only through `test_browser`. Do not launch Chromium or
+Playwright from your own shell, and do not report that as a blocker.
+Add the feature's browser checks to the `tests/browser/`
+suite run by `npm run test:e2e`.
+
+If no test tools are offered, the browser suite belongs to the host verifier:
+record the checks as not run in the sandbox.
+
+The local `.venv` is a copy. Invoke its tools as `.venv/bin/python -m <module>`,
+not through the other `.venv/bin` scripts.
+
+Do not mark a feature blocked solely because the sandbox
+prevents binding to a local network port.
+
+Do not ignore genuine implementation failures.
+
+Do not change feature definitions, acceptance criteria,
+dependencies or unrelated feature statuses.
+
+Do not modify the verification harness.
+
+Do not create Git commits. The harness will commit the
+feature after independent verification succeeds.
 
 ### Step 7: Record Progress
 
@@ -173,6 +243,10 @@ Include:
 - Remaining issues.
 - Blockers.
 - Recommended continuation actions.
+- For applicable design work: design version, documents and screen IDs
+  and reference PNGs consulted, deviations, browser checks added, and
+  outstanding manual acceptance. State that the implemented UI was not
+  visually inspected in the sandbox.
 
 Be accurate about what was and was not verified.
 
@@ -187,8 +261,41 @@ Return a concise summary containing:
 - Changes implemented.
 - Tests executed and their results.
 - Any remaining issues.
+- Applicable design version, reference IDs, visual checks and remaining
+  owner or device acceptance.
 
 End the session.
+
+## Python Development Environment
+
+- Use the repository-local `.venv` for Python orchestration and browser testing.
+- Install third-party Python dependencies from `requirements.txt`.
+- Do not install Python dependencies globally.
+- Update `requirements.txt` when adding or changing required Python dependencies.
+- Do not commit virtual environments, Python caches or generated browser test artifacts.
+- Browser tests use Playwright with Chromium.
+- Independent verification must be executed successfully before a feature is marked complete.
+- Never bypass or weaken tests to accommodate sandbox or environment limitations. Document blockers for independent verification instead.
+
+## Verification Conventions
+
+- The backend application project is located at
+  backend/SmartDeskDashboard.Api.csproj.
+- Preserve the Development launch profile.
+- The backend must support a configurable loopback port.
+- F003 GET /api/health must return HTTP 200 with
+  JSON containing "status": "healthy".
+- Backend test projects must use VSTest-compatible
+  test infrastructure.
+- Frontend build command: npm run build.
+- Frontend non-interactive test command: npm test.
+- Browser test command: npm run test:e2e.
+
+The Python harness controls final verification and
+Git commits.
+
+Do not weaken tests, suppress test failures or alter
+verification rules to obtain a passing result.
 
 ## Restrictions
 
@@ -205,8 +312,29 @@ End the session.
 - Do not make purchases or configure paid services.
 - Do not commit or push changes automatically.
 
-If package installation or network access is required
-but unavailable, record the exact blocker and stop.
+## Non-interactive prerequisites
+
+Do not ask approval questions or request real credentials. Do not discover
+owner credentials or fabricate approvals, live evidence, or manual acceptance.
+Do not bypass failed verification or mark a manually gated criterion complete
+without owner evidence. Use synthetic identifiers, tokens and HTTP responses. Do not read owner files or platform credential stores, including in native mode, where same-user files can be readable.
+Do not repeat a dependency installation attempt against an unchanged blocker.
+Never contact a live provider or execute commands from an unreviewed report.
+
+For a new prerequisite, leave implementation and tracked files unchanged.
+Create only `.agent/blocker.json`, matching this exact structure and the
+assigned ID:
+
+```json
+{"feature":"F042","prerequisite":"decision.required"}
+```
+
+Allowed prerequisite values are `decision.required`,
+`dependency.unavailable`, `external.unavailable`, and
+`isolation.unavailable`. Supply no free-text fields, commands or credentials.
+If partial changes already exist, preserve them for diagnosis in the session
+handoff and finish. The harness will stop the batch if the structured report
+arrives with other changes. It does not promote those changes to the owner checkout.
 
 ## Stopping Conditions
 
@@ -221,3 +349,4 @@ Stop immediately when:
 - Continuing would require changing unrelated features.
 
 Never begin a second feature.
+

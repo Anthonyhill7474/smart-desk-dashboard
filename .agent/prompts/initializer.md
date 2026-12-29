@@ -27,6 +27,16 @@ of truth.
 
 Treat AGENTS.md as the permanent engineering instructions.
 
+For plans including user-facing work, read the current `docs/design/README.md`,
+`DESIGN_SYSTEM.md`, `INTERACTION_GUIDELINES.md`, relevant module specifications
+and referenced screen IDs. Record the design version, approved direction versus
+pending screen decisions, and conflicts with existing contracts. Inspect screens
+by viewing the committed PNGs in `docs/design/references/`; do not launch a
+browser, and do not claim visual inspection of anything not viewed. Preserve existing
+requirements, gates and completed feature criteria when extending an existing
+plan; the original MVP initialization instructions below do not authorize
+replacing an established backlog.
+
 ## Objectives
 
 1. Understand the project requirements.

@@ -1,0 +1,2177 @@
+[
+  {
+    "id": "F001",
+    "name": "Initialise backend application",
+    "description": "Create a minimal ASP.NET Core host under backend/ with local development startup.",
+    "dependencies": [],
+    "acceptanceCriteria": [
+      "The backend project targets net10.0 and dotnet build succeeds.",
+      "The host starts on a loopback address with no hardware or external service credentials.",
+      "The README records the SDK prerequisite and a working command to start the backend."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F002",
+    "name": "Add backend automated test infrastructure",
+    "description": "Set up repeatable backend unit and in-process API integration tests.",
+    "dependencies": [
+      "F001"
+    ],
+    "acceptanceCriteria": [
+      "A documented dotnet test command runs a passing unit test and an in-process test of a host response without a separately running server.",
+      "Tests run without physical hardware, credentials, or a fixed development port."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F003",
+    "name": "Expose backend health",
+    "description": "Provide an application liveness endpoint for local development and smoke tests.",
+    "dependencies": [
+      "F002"
+    ],
+    "acceptanceCriteria": [
+      "A running backend responds to GET /api/health with HTTP 200 and a documented JSON status.",
+      "An integration test verifies the response without a hardware provider or external account."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F004",
+    "name": "Initialise frontend application",
+    "description": "Create a React and TypeScript application under frontend/ using Vite.",
+    "dependencies": [],
+    "acceptanceCriteria": [
+      "The Vite development server renders a React entry page and npm run build succeeds with TypeScript checking.",
+      "The README records the Node prerequisite and working install, development and build commands."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F005",
+    "name": "Add frontend automated test infrastructure",
+    "description": "Set up a React component test runner that can exercise user interactions and control API responses.",
+    "dependencies": [
+      "F004"
+    ],
+    "acceptanceCriteria": [
+      "A documented npm test command runs non-interactively, renders a React component and asserts the outcome of a user interaction.",
+      "The command returns a failing exit status when an assertion fails."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F006",
+    "name": "Connect the frontend to the backend",
+    "description": "Establish a relative REST client and a local Vite proxy using the health endpoint as the first request.",
+    "dependencies": [
+      "F003",
+      "F005"
+    ],
+    "acceptanceCriteria": [
+      "With both development servers running, the browser displays a successful health result fetched through the Vite origin.",
+      "A frontend test verifies that a failed request and an invalid success response produce a defined client error.",
+      "The frontend uses relative API requests and the documented local ports or overrides work without enabling unrestricted CORS."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F007",
+    "name": "Standardise API and dashboard error states",
+    "description": "Provide consistent backend error responses and reusable frontend loading, empty and error states.",
+    "dependencies": [
+      "F006"
+    ],
+    "acceptanceCriteria": [
+      "Integration tests assert machine-readable responses and appropriate status codes for a malformed request and a controlled server error.",
+      "Frontend tests exercise loading, empty, failure and successful retry.",
+      "The server error response omits exception details and the client displays a readable fallback when the backend is unreachable."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F008",
+    "name": "Build the touchscreen dashboard shell",
+    "description": "Create the shared dashboard frame, initial dark styling and landscape preview.",
+    "dependencies": [
+      "F005"
+    ],
+    "acceptanceCriteria": [
+      "At a 1024 × 600 browser viewport, the shell keeps its navigation and page region inside the viewport without horizontal or document-level vertical scrolling.",
+      "On a larger development viewport the preview can present a 1024 × 600 dashboard surface.",
+      "Primary shell controls remain visible and can be operated by touch without hover."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F009",
+    "name": "Implement shared dashboard navigation",
+    "description": "Register Home, Spotify, Productivity and Device Settings and share active-page state with backend actions.",
+    "dependencies": [
+      "F007",
+      "F008"
+    ],
+    "acceptanceCriteria": [
+      "Home is selected at startup and touch navigation can open each of the four page slots.",
+      "Backend tests verify Home, previous and next navigation against the same ordered set and reject unknown page IDs. Boundary behaviour is documented and tested.",
+      "A frontend test verifies that the selected page and navigation indicator follow backend state."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F010",
+    "name": "Define hardware abstraction contracts",
+    "description": "Define hardware-independent C# contracts for input, LED output, provider lifecycle and availability.",
+    "dependencies": [
+      "F002"
+    ],
+    "acceptanceCriteria": [
+      "The contracts represent button press and release for IDs 1 through 5, both encoder directions, encoder press and release, and hardware connection changes.",
+      "LED commands address LEDs 1 through 3 independently and represent RGB colour and off.",
+      "A contract test uses a fake provider to exercise input, output and lifecycle without any GPIO or I2C library."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F011",
+    "name": "Register the simulated hardware provider",
+    "description": "Add an in-process provider selected through trusted backend configuration and supply a safe unavailable state when no provider is configured.",
+    "dependencies": [
+      "F010"
+    ],
+    "acceptanceCriteria": [
+      "An integration test confirms that the Development host resolves the simulated provider through dependency injection and receives its logical events in order.",
+      "Provider startup and shutdown set availability, and cancellation or disposal terminates event reading cleanly.",
+      "The default Production host can start and report unavailable hardware without opening GPIO or I2C."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F012",
+    "name": "Process hardware events in the application",
+    "description": "Connect provider events to a central application dispatcher and keep a bounded history for development diagnostics.",
+    "dependencies": [
+      "F009",
+      "F011"
+    ],
+    "acceptanceCriteria": [
+      "An integration test submits input through the simulated provider and observes it at the application dispatcher with its logical identity and direction or edge intact.",
+      "An automated test fills the configured history capacity and verifies that the oldest entries are dropped.",
+      "The event consumer shuts down with the host and application actions can be tested using a fake provider."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F013",
+    "name": "Map global physical navigation controls",
+    "description": "Route buttons 1 through 3 to the same application navigation actions used by touch.",
+    "dependencies": [
+      "F012"
+    ],
+    "acceptanceCriteria": [
+      "An integration test starting on a non-Home page verifies that button 1 opens Home, button 2 selects the next page, and button 3 selects the previous page.",
+      "A matching release does not repeat a navigation action.",
+      "Global mappings apply across all four registered pages and can be queried by the diagnostics view."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F014",
+    "name": "Publish hardware and dashboard updates in real time",
+    "description": "Deliver server updates for input, active page and availability using the reviewed real-time transport.",
+    "dependencies": [
+      "F013"
+    ],
+    "acceptanceCriteria": [
+      "A connected test client receives a logical input event and the resulting active page after a simulated navigation press without polling.",
+      "A client receives an availability update when the provider reports a change.",
+      "The development event feed respects server-side environment gating and the update contract is documented."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F015",
+    "name": "Synchronise dashboard state in the browser",
+    "description": "Use real-time updates to render hardware-driven state and resynchronise after reconnect.",
+    "dependencies": [
+      "F014"
+    ],
+    "acceptanceCriteria": [
+      "While connected, the visible page follows a hardware navigation action without a browser refresh.",
+      "With the connection interrupted, the UI signals the interruption. After reconnect, a snapshot restores the active page and hardware availability, including changes made during the interruption.",
+      "A test verifies that reconnecting does not register duplicate listeners or allow older updates to overwrite the current snapshot."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F016",
+    "name": "Simulate five physical pushbuttons",
+    "description": "Provide a development-only browser panel and validated injection for all five buttons.",
+    "dependencies": [
+      "F012",
+      "F015"
+    ],
+    "acceptanceCriteria": [
+      "The panel is separate from the 1024 × 600 dashboard preview and exposes controls labelled Button 1 through Button 5.",
+      "Integration tests exercise both press and release for each button through the provider and reject invalid button IDs or edges without dispatching an event.",
+      "A Production-host test confirms the panel is absent and the button injection route is unavailable."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F017",
+    "name": "Simulate the clickable rotary encoder",
+    "description": "Add independent clockwise, counter-clockwise and encoder push controls to the simulator.",
+    "dependencies": [
+      "F016"
+    ],
+    "acceptanceCriteria": [
+      "Tests verify one logical rotation event per requested step in each direction and both press and release events for the encoder pushbutton.",
+      "Invalid rotation or click inputs are rejected without dispatching an event.",
+      "The encoder controls and injection route are unavailable in Production."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F018",
+    "name": "Implement application RGB output state",
+    "description": "Provide a shared application output for three independently controllable RGB LEDs through the hardware interface.",
+    "dependencies": [
+      "F011"
+    ],
+    "acceptanceCriteria": [
+      "Automated tests set three distinct RGB values and verify that changing or switching off one LED leaves the other two values intact.",
+      "An invalid LED ID or RGB value is rejected without changing output, and the simulator exposes the resulting state from the shared output path.",
+      "A write while hardware is unavailable leaves the dashboard running and reports that the output could not be applied."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F019",
+    "name": "Visualise simulated RGB output",
+    "description": "Display all three LEDs and drive their browser indicators from live application output.",
+    "dependencies": [
+      "F014",
+      "F015",
+      "F016",
+      "F018"
+    ],
+    "acceptanceCriteria": [
+      "A test drives three distinct output values through the application and the simulator shows each matching colour and subsequent off state without refresh.",
+      "After reconnect the indicators show the current output snapshot, including changes made while disconnected.",
+      "The Development simulator can set each LED, turn one or all LEDs off, and restore application lighting through shared backend output. Indicators, diagnostics controls and associated routes are absent in Production."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F020",
+    "name": "Add simulator diagnostics and availability controls",
+    "description": "Show recent events, current page and effective mappings, and exercise simulated disconnection and recovery.",
+    "dependencies": [
+      "F013",
+      "F017",
+      "F019"
+    ],
+    "acceptanceCriteria": [
+      "The development panel shows the active page, a bounded history of recent logical events and the effective control mappings for that page.",
+      "A development-only availability control emits disconnection and reconnection events through the provider. Tests verify unavailable input is not dispatched and inputs work after reconnection.",
+      "When the simulator reports hardware unavailable, the dashboard remains operable by touch. Production rejects availability injection."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F021",
+    "name": "Build the Home dashboard",
+    "description": "Show the current date and time, links to available modules and local device status.",
+    "dependencies": [
+      "F015"
+    ],
+    "acceptanceCriteria": [
+      "Home displays the current date and time, and a clock-controlled test verifies the displayed time advances.",
+      "Touch links open Spotify, Productivity and Device Settings.",
+      "Home displays the detected hardware status and remains readable at 1024 × 600 when hardware is unavailable."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F022",
+    "name": "Implement mock playback state",
+    "description": "Provide deterministic local mock Spotify metadata and playback state using fictional data and local artwork.",
+    "dependencies": [
+      "F007"
+    ],
+    "acceptanceCriteria": [
+      "The playback API returns fixture track, artist, album, artwork reference, progress, duration, playback state, volume and device data.",
+      "Integration tests exercise play, pause, next, previous and volume changes, and verify progress remains within the track duration and volume within the documented range.",
+      "Test fixtures represent idle playback and missing artwork, and the module runs without contacting Spotify or fetching media."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F023",
+    "name": "Build the mock Spotify dashboard",
+    "description": "Render mock playback state and connect touch controls to the playback actions.",
+    "dependencies": [
+      "F015",
+      "F022"
+    ],
+    "acceptanceCriteria": [
+      "The page displays fixture metadata and artwork, playback position and duration, play state, device and volume at 1024 × 600.",
+      "Frontend tests verify touch play, pause, previous, next and volume controls update the displayed state.",
+      "Idle and missing-artwork fixtures render a readable fallback, and other pages remain accessible after a failed playback request."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F024",
+    "name": "Implement local focus timer state",
+    "description": "Create a backend timer with deterministic clock-based transitions and a completion signal.",
+    "dependencies": [
+      "F007"
+    ],
+    "acceptanceCriteria": [
+      "Tests with a controlled clock verify duration changes, start, pause, resume, reset and one completion signal per completed session.",
+      "Paused time is excluded from elapsed time, remaining time never goes below zero, and invalid durations are rejected.",
+      "Two timer state reads separated by a controlled clock advance report the correct remaining time for the same ongoing session."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F025",
+    "name": "Build the focus timer dashboard",
+    "description": "Expose the focus timer on Productivity with touchscreen controls and completion feedback.",
+    "dependencies": [
+      "F015",
+      "F024"
+    ],
+    "acceptanceCriteria": [
+      "Touch actions configure duration and start, pause, resume and reset the timer, with the remaining time displayed.",
+      "A test verifies that running time continues to elapse while another page is selected and completion is visible when the user returns.",
+      "Timer controls and remaining time are readable in the 1024 × 600 viewport."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F026",
+    "name": "Map page-specific physical controls",
+    "description": "Resolve hardware input against the active page and reuse the existing touch actions for Spotify and the focus timer.",
+    "dependencies": [
+      "F020",
+      "F023",
+      "F025"
+    ],
+    "acceptanceCriteria": [
+      "On Spotify, buttons 4 and 5 select previous and next tracks, opposite encoder directions adjust volume oppositely and encoder press toggles playback.",
+      "On Productivity, encoder rotation adjusts the timer duration when adjustable and successive presses start, pause and resume.",
+      "An integration test switches pages and verifies the same encoder input invokes only the newly active page's mapped action. Global buttons still navigate, and the diagnostic mapping changes with the page."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F027",
+    "name": "Show focus timer status through RGB output",
+    "description": "Use the shared LED output to indicate focus timer state and define precedence for device unavailability.",
+    "dependencies": [
+      "F019",
+      "F024"
+    ],
+    "acceptanceCriteria": [
+      "Tests verify the documented RGB indications for running, paused and completed states and the clearing of the timer indication on reset.",
+      "The simulator shows changes caused by timer actions through the same LED output contract used by providers.",
+      "Tests verify device unavailability precedence and recovery, and that the latest timer indication takes effect when diagnostic overrides are cleared."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F028",
+    "name": "Persist basic local tasks",
+    "description": "Add local task actions and durable backend storage for task state.",
+    "dependencies": [
+      "F007"
+    ],
+    "acceptanceCriteria": [
+      "Integration tests create, list, complete and remove tasks through the API and reject blank titles without changing stored tasks.",
+      "Recreating the host against the same test data directory preserves created and completed tasks and leaves deleted tasks absent.",
+      "Tests use temporary local storage and run without a database server or external account."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F029",
+    "name": "Build the local task interface",
+    "description": "Add basic task controls to the Productivity dashboard alongside the focus timer.",
+    "dependencies": [
+      "F025",
+      "F028"
+    ],
+    "acceptanceCriteria": [
+      "Touch interactions create, list, complete and remove tasks, and a test verifies the list is restored on a fresh load.",
+      "Frontend tests cover an empty list and a failed save with an available retry.",
+      "At 1024 × 600, a populated task list keeps navigation and timer controls reachable."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F030",
+    "name": "Expose device settings and status",
+    "description": "Provide a Device Settings foundation displaying safe runtime settings and hardware status.",
+    "dependencies": [
+      "F015",
+      "F020"
+    ],
+    "acceptanceCriteria": [
+      "The page shows the active or unavailable hardware provider and its current connection state, plus the effective display timezone.",
+      "An API test verifies the settings response uses an explicit allowlist and excludes unknown or sensitive configuration values.",
+      "The page reflects simulated disconnect and recovery, and API tests confirm provider selection cannot be changed through the settings API."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F031",
+    "name": "Add Home summaries from local modules",
+    "description": "Add compact summaries of the implemented playback and productivity modules to Home.",
+    "dependencies": [
+      "F021",
+      "F023",
+      "F029"
+    ],
+    "acceptanceCriteria": [
+      "Home displays the current mock playback state and a focus timer or task summary, with links to the corresponding modules.",
+      "Tests verify meaningful empty or unavailable summary states while the clock, device status and module navigation remain visible.",
+      "The summaries fit in the 1024 × 600 preview without document-level scrolling."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F032",
+    "name": "Set up browser end-to-end testing",
+    "description": "Add repeatable tests that start the frontend and backend and exercise the development build through a real browser.",
+    "dependencies": [
+      "F016",
+      "F021"
+    ],
+    "acceptanceCriteria": [
+      "A documented browser test command starts both application components on loopback with the simulated provider and uses isolated test data.",
+      "A smoke test opens Home at 1024 × 600 and switches page through touch or pointer input without requiring a pre-running server.",
+      "The harness cleans up child processes and documents its local browser runtime prerequisite."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F033",
+    "name": "Verify the simulated dashboard end to end",
+    "description": "Exercise the real browser, API, dispatcher and simulated provider across the complete MVP.",
+    "dependencies": [
+      "F026",
+      "F027",
+      "F029",
+      "F030",
+      "F031",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Browser tests at 1024 × 600 cover touch navigation, five button controls, both encoder directions and encoder click, with assertions for global navigation and Spotify and Productivity actions.",
+      "Browser tests observe focus timer completion and resulting RGB output, verify three independent LED values using the shared output path, and demonstrate that touch still works through simulated hardware disconnect and recovery.",
+      "Browser tests verify persisted task state after a backend restart and key controls fit at 1024 × 600. A Production-profile check verifies simulator UI, injection routes and developer diagnostics are unavailable.",
+      "Both application builds and the backend, frontend and browser suites pass with the simulated provider and without external credentials."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F034",
+    "name": "Complete local development documentation",
+    "description": "Document the complete simulator workflow and architecture for the next coding sessions.",
+    "dependencies": [
+      "F033"
+    ],
+    "acceptanceCriteria": [
+      "A clean-checkout walkthrough following the README starts the dashboard and simulator on loopback and reproduces button navigation, encoder actions and RGB output using only documented local prerequisites.",
+      "The README records exact build and test commands, local storage and reset procedures, and how to diagnose backend and real-time connection failures.",
+      "Architecture documentation describes module and provider boundaries, trusted configuration, REST and real-time contracts and production gating. Verification results distinguish the simulated run from future Raspberry Pi checks."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F035",
+    "name": "Keep the dashboard available through hardware failures",
+    "description": "Contain hardware provider initialization, event-stream, reconnect and LED-write failures so the dashboard host and touch-driven modules remain available.",
+    "dependencies": [
+      "F010",
+      "F012",
+      "F018",
+      "F030"
+    ],
+    "acceptanceCriteria": [
+      "A fake provider that fails initialization leaves the host running: GET /api/health returns HTTP 200, GET /api/settings reports hardware unavailable, and playback, focus timer and task APIs remain usable.",
+      "Fake event-stream and LED-write failures transition the reported hardware state to unavailable without terminating the host or unrelated hosted services; REST touch actions continue to work.",
+      "When a transiently failing fake provider recovers, bounded retry or reconnect restores availability and subsequent input and LED writes are processed once without duplicate consumers.",
+      "Host shutdown cancels active provider reads and retry work and disposes the provider exactly once; automated tests verify cancellation and disposal.",
+      "Backend unit and in-process integration tests cover initialization, stream, write and recovery failures while retaining the existing simulated and unavailable providers; no physical hardware is required."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F036",
+    "name": "Define bounded hardware event overload behavior",
+    "description": "Keep hardware event processing bounded and ordered under input bursts and isolate it from slow real-time clients.",
+    "dependencies": [
+      "F011",
+      "F012",
+      "F014",
+      "F020",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "The event buffer has a documented finite capacity and deterministic saturation policy; tests assert the maximum queued events and explicit rejection or backpressure instead of silent loss.",
+      "Accepted button press and release events are dispatched once in arrival order and are not coalesced; saturated simulated input returns the documented error and rejected events are not dispatched.",
+      "Rapid encoder input is tested at and beyond capacity; every accepted detent is applied once in order, and excess input follows the documented bounded overload policy.",
+      "A slow or disconnected real-time client cannot indefinitely block hardware dispatch or touch REST actions; frontend delivery may coalesce dashboard snapshots without reordering accepted input events.",
+      "Burst and recovery tests verify the diagnostic event history stays within its configured capacity and a reconnect receives the current snapshot without replaying duplicate actions."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F037",
+    "name": "Recover safely from corrupted task storage",
+    "description": "Detect unreadable local task JSON, return actionable errors and document recovery without discarding user data.",
+    "dependencies": [
+      "F028",
+      "F029"
+    ],
+    "acceptanceCriteria": [
+      "Malformed JSON and an invalid task-list root are distinguished from a missing task file; task operations do not interpret corrupted storage as an empty list.",
+      "Task API operations on corrupted storage return a consistent documented HTTP 503 application/problem+json response and leave the original tasks.json bytes unchanged.",
+      "The Productivity task panel shows a specific storage error with retry and recovery guidance, while unrelated dashboard APIs and playback, timer and navigation remain usable.",
+      "The documented recovery procedure requires stopping the backend, preserving a byte-for-byte backup, then repairing the file or restoring a valid backup; an automated recovery test verifies restored tasks are readable and the preserved copy remains intact.",
+      "Backend unit and API tests cover corruption and recovery, and frontend component or browser regression tests cover the error state and continued operation of unrelated modules."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F038",
+    "name": "Review and standardize the SignalR browser client",
+    "description": "Compare the existing JSON-over-WebSocket client with the official SignalR JavaScript client and implement the owner-approved option.",
+    "dependencies": [
+      "F014",
+      "F015",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Before changing the client or adding a dependency, the implementation records the existing handshake, framing, keepalive, timeout, retry, snapshot and state-resynchronization behavior and compares it with the official SignalR client.",
+      "The owner explicitly approves the selected client approach before any new package is installed or the client architecture is changed; an unapproved migration remains blocked rather than being assumed.",
+      "The selected implementation is covered by tests for initial connection, extended outage retry, reconnection, backend restart revision reset, fresh state snapshots, no duplicate actions or listeners, and cleanup on unmount.",
+      "The production build records the before-and-after JavaScript bundle-size impact and confirms the client introduces no native or separate runtime service; the measured impact is reviewed against an owner-approved budget.",
+      "Frontend unit and Playwright regression tests confirm existing hardware-driven dashboard updates, REST touch actions during transport interruption, and state resynchronization continue to work."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F039",
+    "name": "Verify stabilization and restart recovery",
+    "description": "Add milestone-level regression coverage for hardware failure recovery, live connection recovery and persisted dashboard data.",
+    "dependencies": [
+      "F032",
+      "F033",
+      "F034",
+      "F035",
+      "F036",
+      "F037",
+      "F038"
+    ],
+    "acceptanceCriteria": [
+      "A Playwright scenario keeps the frontend open while the backend stops and restarts, observes the interrupted and reconnected states, and verifies fresh navigation and module snapshots without duplicate actions.",
+      "Automated tests cover temporary backend or real-time transport loss, provider startup and runtime failures, and state resynchronization after recovery.",
+      "A restart regression verifies tasks persist and the focus timer returns to its documented reset state; existing simulator workflows and Production simulator and diagnostics gating remain covered.",
+      "The independent command .venv/bin/python scripts/verification.py --feature F039 passes its backend build, backend tests, backend startup and health check, frontend build and tests, and Playwright suite.",
+      "The progress handoff distinguishes automated simulated-hardware results from manual acceptance and future physical-device verification; no simulator result is described as physical reliability evidence."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F040",
+    "name": "Separate playback actions from the mock provider",
+    "description": "Introduce a playback-specific application boundary with the current mock as the default provider for REST and simulated hardware.",
+    "dependencies": [
+      "F022",
+      "F026",
+      "F036"
+    ],
+    "acceptanceCriteria": [
+      "Backend tests verify touch API and simulated button and encoder actions use the same provider and preserve existing playback responses and ordering.",
+      "Development and Production start without external configuration using mock playback; mock selection and unavailable provider behavior are documented.",
+      "An asynchronous fake provider failure is reported without stopping hardware dispatch or unrelated modules; existing browser playback regressions pass."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F041",
+    "name": "Expose non-sensitive integration status",
+    "description": "Add a read-only status surface for individually configured integrations without introducing a generic integration framework.",
+    "dependencies": [
+      "F030"
+    ],
+    "acceptanceCriteria": [
+      "Backend and frontend tests cover configured, disconnected, loading, available, stale and error states without exposing credentials, tokens, private URLs or response bodies.",
+      "Missing configuration or a failed fake integration does not prevent health, navigation, tasks or the simulator from functioning.",
+      "Device Settings displays status using an explicit response allowlist and remains read-only for provider credentials."
+    ],
+    "status": "complete"
+  },
+  {
+    "id": "F042",
+    "name": "Authorize Spotify playback access",
+    "description": "OWNER GATE: approve the Spotify application, OAuth approach and macOS/Linux token protection before implementing a backend-managed authorization lifecycle.",
+    "dependencies": [
+      "F040",
+      "F041"
+    ],
+    "acceptanceCriteria": [
+      "Document the owner-approved authorization flow, redirect URI, minimum playback scopes, token storage and reauthorization procedure without recording credentials.",
+      "Fake OAuth endpoint tests cover callback validation, token exchange, expiry, refresh, revocation and reauthorization; credentials and tokens never appear in frontend responses, bundles or logs.",
+      "Missing configuration and authorization yield an explicit disconnected state while the host and mock playback remain available."
+    ],
+    "status": "complete",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "spotify.oauth.pkce",
+        "spotify.token-storage"
+      ]
+    }
+  },
+  {
+    "id": "F043",
+    "name": "Read Spotify playback state",
+    "description": "Add an authorized Spotify playback-read adapter and bounded refresh while preserving mock playback.",
+    "dependencies": [
+      "F040",
+      "F042"
+    ],
+    "acceptanceCriteria": [
+      "HTTP fixture tests map track, artist, album, permitted artwork, playback position and device information into the existing application model, including no playback and missing artwork.",
+      "A documented bounded refresh cadence publishes changed playback snapshots to the browser and Home; cancellation, timeouts, rate-limit and quota responses produce stale or unavailable states without blocking other modules.",
+      "Provider selection is explicit and backend-owned; no real service or credential is required for automated tests."
+    ],
+    "status": "complete",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F044",
+    "name": "Control Spotify playback and devices",
+    "description": "Add authorized playback actions and device selection through the shared playback boundary.",
+    "dependencies": [
+      "F040",
+      "F042",
+      "F043"
+    ],
+    "acceptanceCriteria": [
+      "HTTP fixture tests cover play, pause, previous, next, permitted volume changes and available-device selection, including unavailable or unsupported devices.",
+      "Touch and simulated controls call the same backend actions, and failed or timed-out non-idempotent actions are not automatically repeated.",
+      "Frontend and backend tests verify refreshed playback and Home summaries and distinguish disconnected, rate-limited and unsupported action states."
+    ],
+    "status": "complete",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F081",
+    "name": "Establish shared semantic design tokens",
+    "description": "Build the shared visual foundation for the approved direction. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md and mockup screens home and settings-display.",
+    "dependencies": [
+      "F008",
+      "F030"
+    ],
+    "acceptanceCriteria": [
+      "One shared semantic-token and reusable component foundation supports Paper, Carbon and Midnight without separate screen implementations or remote font dependencies.",
+      "Automated component and browser tests exercise all three palettes, contrast of at least 4.5:1 for normal text and 3:1 for large text and essential controls, visible keyboard focus and at least 48 by 48 CSS-pixel touch targets.",
+      "At 1024 by 600, long labels and existing module controls remain usable without unintended clipping or overlap; changing tokens does not reload the app or reset playback, navigation or timer state.",
+      "Record design version, referenced screens, deviations and fixture-based visual verification; keep individual screen layouts subject to owner review."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F056",
+    "name": "Persist safe dashboard preferences",
+    "description": "Store non-secret location, timezone and supported module preferences locally with explicit validation.",
+    "dependencies": [
+      "F030"
+    ],
+    "acceptanceCriteria": [
+      "Backend tests verify valid preferences survive restart, invalid values are rejected and missing data uses documented defaults.",
+      "A corrupt preferences file is preserved and produces an actionable error without preventing tasks, health or navigation.",
+      "Settings responses exclude tokens and credentials; simulated and Production provider gates remain unchanged."
+    ],
+    "status": "complete",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F082",
+    "name": "Persist validated appearance preferences",
+    "description": "Extend F056 non-secret preferences for appearance. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, modules/settings.md and mockup settings-display.",
+    "dependencies": [
+      "F056",
+      "F081"
+    ],
+    "acceptanceCriteria": [
+      "Persist fixed or automatic mode, fixed palette, independent day and night palettes and local start times using validated non-secret preferences; default to Automatic, Paper 07:00 and Carbon 21:00.",
+      "Use the configured application timezone when available and Australia/Melbourne otherwise; validate palette identifiers, time format and timezone without external services.",
+      "Backend tests cover every fixed palette, valid automatic preferences, rejection of identical day and night start times, restart persistence, rejected invalid values and documented missing or corrupt-data recovery without overwriting preserved corrupt data.",
+      "A failure or invalid preference is reported explicitly without preventing navigation, playback or task access; existing secret handling and F056 behavior remain intact."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F083",
+    "name": "Schedule automatic day and night appearance",
+    "description": "Calculate and update the effective theme from F082 preferences. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md, modules/settings.md and screen settings-display.",
+    "dependencies": [
+      "F082"
+    ],
+    "acceptanceCriteria": [
+      "On startup and during runtime, choose the fixed palette or the configured day/night palette using local wall-clock time in the configured timezone, without a network service or reload.",
+      "Deterministic clock and timezone tests cover fixed mode, default 07:00 and 21:00 boundaries, independent palettes, overnight schedules, preference and timezone changes, restart recovery, and skipped and repeated local times at daylight-saving transitions.",
+      "Reject identical day and night start times, direct users who want a constant palette to fixed mode, and cover this validation in automated tests.",
+      "Applying an effective theme to every module preserves active application and subview, running timer and playback state and respects reduced-motion preferences."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F085",
+    "name": "Refine shared layout and global navigation",
+    "description": "Apply the approved visual direction to the shared shell without changing global navigation authority. References: design v0.2 docs/design/DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md and screens home and settings.",
+    "dependencies": [
+      "F081",
+      "F009",
+      "F013",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Render registered available applications using shared semantic tokens and accessible active-page indications; do not expose unimplemented pages as working integrations.",
+      "Browser and simulated hardware tests verify touch and global buttons 1 through 3 select the same backend-authoritative page and preserve existing wraparound and Production gates.",
+      "At 1024 by 600 the global navigation and long page labels remain reachable without overlap or unintended clipping in all three palettes and relevant unavailable or disconnected states.",
+      "Do not introduce page ordering before F067 approval or claim physical-device validation."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F086",
+    "name": "Add accessible contextual subview navigation",
+    "description": "Provide reusable presentation-level tabs and conflict-safe horizontal gestures. References: design v0.2 docs/design/INTERACTION_GUIDELINES.md and screens spotify, calendar-week and productivity.",
+    "dependencies": [
+      "F085",
+      "F026",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Subviews expose labelled keyboard- and touch-operable tabs or equivalent controls, visible active state and a horizontal gesture alternative with cancellable transitions and reduced-motion behavior.",
+      "Automated browser tests cover left and right gestures, cancellation, insufficient or ambiguous movement, vertical scrolling, sliders, playback controls and form inputs without accidental navigation or lost interactions.",
+      "Presentation-only state remains local; if an approved contextual mapping depends on the active subview, define and test a shared backend contract rather than diverging state.",
+      "Simulated tests confirm global navigation and existing Spotify physical playback controls remain unchanged across subviews; any new contextual mappings retain applicable owner approvals."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F084",
+    "name": "Add appearance settings and preview",
+    "description": "Implement the approved appearance controls without device brightness or sleep changes. References: design v0.2 docs/design/modules/settings.md and mockup settings-display.",
+    "dependencies": [
+      "F081",
+      "F083",
+      "F086"
+    ],
+    "acceptanceCriteria": [
+      "Accessible Settings controls select fixed or automatic mode, any fixed palette, independent day/night palettes and start times, and preview the effective choice immediately.",
+      "Preview changes immediately without saving; an explicit Apply persists valid preferences, and Cancel restores the previously saved settings and their effective theme at the current time.",
+      "Automated tests verify preview does not persist, Apply persists across restart, Cancel discards changes including after a schedule boundary, and invalid or failed saves do not replace saved preferences.",
+      "Component and browser tests cover fixed selection, automatic settings, persistence and restart recovery, unavailable storage, reduced motion and keyboard and touch access at 1024 by 600.",
+      "Theme changes do not reload or reset other modules; page ordering retains F067 approval and brightness or sleep controls are not introduced without separate approval."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F045",
+    "name": "Verify authorized Spotify integration",
+    "description": "OWNER AND LIVE-ACCESS GATE: verify the approved Spotify integration against the owner's authorized account and an existing playback device.",
+    "dependencies": [
+      "F042",
+      "F043",
+      "F044"
+    ],
+    "acceptanceCriteria": [
+      "With explicit owner authorization and an eligible account, record a live check of authorization, refresh, metadata and playback actions on an existing authorized device without recording credentials or private content.",
+      "Record device-unavailable and disconnect or reauthorization outcomes separately from mock test results; unavailable access leaves this feature incomplete.",
+      "Full independent software verification passes; this feature does not claim that the dashboard itself streams audio."
+    ],
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "spotify.local"
+      ],
+      "authorization": [
+        "spotify.access"
+      ],
+      "manual": [
+        "spotify.live"
+      ],
+      "approvals": [
+        "spotify.live"
+      ]
+    }
+  },
+  {
+    "id": "F046",
+    "name": "Model calendar data with a mock provider",
+    "description": "Introduce a calendar-specific read-only model and mock source with local-time handling.",
+    "dependencies": [
+      "F009",
+      "F032"
+    ],
+    "acceptanceCriteria": [
+      "Backend tests cover today and upcoming events, all-day boundaries and expanded recurring occurrences using fixture data.",
+      "Tests exercise Australia/Melbourne daylight saving transitions and distinguish event time zones from display time zones.",
+      "The mock calendar API has explicit empty, loading and unavailable states and requires no account."
+    ],
+    "status": "complete",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F047",
+    "name": "Display the calendar and upcoming summary",
+    "description": "Add accessible day and week calendar views, Home summary and contextual simulated controls backed by the calendar model.",
+    "dependencies": [
+      "F046",
+      "F031",
+      "F081",
+      "F086"
+    ],
+    "acceptanceCriteria": [
+      "Frontend and browser tests cover day and week views, all-day and recurring fixture events, upcoming summary and empty or stale states at 1024 by 600.",
+      "Encoder scrolling and page navigation use shared backend actions and preserve global buttons 1 through 3.",
+      "Calendar details are not written to diagnostic logs and no calendar modification action is exposed.",
+      "Follow design v0.2 docs/design/modules/calendar.md and mockup screens calendar and calendar-week; use the shared semantic tokens and accessible subview navigation."
+    ],
+    "status": "complete",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F048",
+    "name": "Authorize read-only Google calendar access",
+    "description": "OWNER GATE: approve Google project configuration, OAuth flow and secure token storage before adding read-only calendar authorization.",
+    "dependencies": [
+      "F041",
+      "F046"
+    ],
+    "acceptanceCriteria": [
+      "Document approved Google client setup, calendar list and event read-only scopes, callback and protected token storage without storing credentials in source control.",
+      "Fake OAuth tests cover callback validation, refresh, revoked authorization and scope denial without external accounts.",
+      "Missing configuration or revoked access is reported separately from successful authorization and does not prevent dashboard startup."
+    ],
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "calendar.oauth.readonly"
+      ]
+    }
+  },
+  {
+    "id": "F049",
+    "name": "Read selected Google calendar events",
+    "description": "Add a read-only Google Calendar adapter with selected-calendar configuration and bounded cached refresh.",
+    "dependencies": [
+      "F046",
+      "F048"
+    ],
+    "acceptanceCriteria": [
+      "Fixture tests cover calendar selection, pagination, recurring instances, all-day events, cancellations and Melbourne daylight saving transitions.",
+      "Requests use cancellation and timeouts, bounded retries and refresh intervals, and distinguish disconnected, stale and unavailable data.",
+      "The API never creates or modifies events; privacy-safe diagnostics omit event contents and credentials."
+    ],
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F050",
+    "name": "Verify authorized Google Calendar access",
+    "description": "OWNER AND LIVE-ACCESS GATE: verify the selected calendar against an authorized account.",
+    "dependencies": [
+      "F047",
+      "F049"
+    ],
+    "acceptanceCriteria": [
+      "With explicit owner authorization, manually verify selected-calendar access and today, upcoming, all-day and recurring event rendering without copying private event details into evidence.",
+      "Record live authorization, refresh and disconnected behavior separately from mock results; lack of access leaves this feature incomplete.",
+      "The full independent software verification passes without requiring Google credentials."
+    ],
+    "status": "pending",
+    "milestone": "calendar",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "calendar.ready"
+      ],
+      "authorization": [
+        "calendar.access"
+      ],
+      "manual": [
+        "calendar.live"
+      ],
+      "approvals": [
+        "calendar.live"
+      ]
+    }
+  },
+  {
+    "id": "F051",
+    "name": "Model weather forecasts with a mock provider",
+    "description": "Add a weather-specific mock source and configurable location model without selecting a live service.",
+    "dependencies": [
+      "F009",
+      "F041"
+    ],
+    "acceptanceCriteria": [
+      "Backend fixture tests cover location validation, current conditions, hourly precipitation and daily high, low and forecast values.",
+      "A bounded refresh policy exposes timestamps and last-known-good stale or unavailable state; failure leaves other modules operational.",
+      "The mock source needs no account or external network access."
+    ],
+    "status": "complete",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F052",
+    "name": "Display weather forecasts and summary",
+    "description": "Add weather views and a Home summary using the weather model.",
+    "dependencies": [
+      "F051",
+      "F031",
+      "F081",
+      "F086"
+    ],
+    "acceptanceCriteria": [
+      "Component and browser tests verify current, hourly and multi-day mock forecasts, high and low, precipitation, location, attribution and stale timestamps.",
+      "At 1024 by 600, touch and contextual simulated controls can navigate forecast sections without changing global navigation mappings.",
+      "Empty, loading and unavailable weather do not hide unrelated Home summaries.",
+      "Follow design v0.2 docs/design/modules/weather.md and mockup screens weather and weather-week; use the shared semantic tokens and accessible subview navigation."
+    ],
+    "status": "complete",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F053",
+    "name": "Connect an approved weather provider",
+    "description": "OWNER GATE: select an authorized weather provider after reviewing its cost, location coverage, attribution and caching terms.",
+    "dependencies": [
+      "F051",
+      "F041"
+    ],
+    "acceptanceCriteria": [
+      "Record the owner's provider and plan approval and verified Melbourne coverage, rate limits, authentication, attribution and permitted caching before using the service.",
+      "HTTP fixture tests cover current, hourly and daily forecasts, cancellation, timeout, rate limiting, stale data and bounded retries without real credentials.",
+      "The adapter remains disabled or mock-backed when configuration is absent; weather failure does not stop the backend."
+    ],
+    "status": "pending",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "weather.provider"
+      ]
+    }
+  },
+  {
+    "id": "F054",
+    "name": "Verify authorized live weather",
+    "description": "OWNER AND LIVE-ACCESS GATE: check the approved provider against an owner-configured location.",
+    "dependencies": [
+      "F052",
+      "F053"
+    ],
+    "acceptanceCriteria": [
+      "Record an owner-authorized live check of current, hourly and daily data, location, timestamp and required attribution without exposing API keys.",
+      "Record offline or stale recovery separately from fixture results; unavailable provider access leaves this feature incomplete.",
+      "Independent software verification passes without live weather credentials."
+    ],
+    "status": "pending",
+    "milestone": "weather",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "weather.ready"
+      ],
+      "authorization": [
+        "weather.access"
+      ],
+      "manual": [
+        "weather.live"
+      ],
+      "approvals": [
+        "weather.live"
+      ]
+    }
+  },
+  {
+    "id": "F055",
+    "name": "Add persistent daily priorities",
+    "description": "Extend local productivity with a small daily-priority list while retaining existing JSON task storage.",
+    "dependencies": [
+      "F028",
+      "F029",
+      "F037",
+      "F081",
+      "F086"
+    ],
+    "acceptanceCriteria": [
+      "Touch can assign and remove tasks as today's priorities and show their completion status; existing tasks remain readable after restart.",
+      "Backend tests cover date rollover, missing or completed tasks and corrupted storage without overwriting user data.",
+      "Frontend tests cover an empty priority list and update failures; existing timer and task controls remain usable.",
+      "Follow design v0.2 docs/design/modules/productivity.md and mockup screen priorities; use shared semantic tokens and accessible subview navigation without altering timer restart behavior."
+    ],
+    "status": "complete",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F057",
+    "name": "Show priority and calendar productivity summaries",
+    "description": "Add compact priority and upcoming-event summaries without altering timer persistence.",
+    "dependencies": [
+      "F047",
+      "F055"
+    ],
+    "acceptanceCriteria": [
+      "Frontend tests verify today priority counts and the next mock event, including empty and unavailable states.",
+      "Navigation away from a running timer preserves the session; backend restart retains the documented timer reset behavior.",
+      "A browser test confirms summaries and existing timer controls remain reachable at 1024 by 600."
+    ],
+    "status": "complete",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F058",
+    "name": "Map mock fitness records",
+    "description": "Create a read-only fitness model and configurable schema mapping using synthetic spreadsheet fixtures.",
+    "dependencies": [
+      "F009",
+      "F041"
+    ],
+    "acceptanceCriteria": [
+      "Tests map explicitly configured worksheet and column names and date formats; missing or invalid fields produce row-level errors without silently inventing values.",
+      "Tests calculate bodyweight trends, weekly averages, nutrition totals and training summaries from deterministic synthetic data.",
+      "No real spreadsheet layout, account or personal data is required."
+    ],
+    "status": "complete",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F059",
+    "name": "Display mock fitness trends",
+    "description": "Add compact read-only fitness views and a Home summary backed by the fitness model.",
+    "dependencies": [
+      "F058",
+      "F031",
+      "F081",
+      "F086"
+    ],
+    "acceptanceCriteria": [
+      "Frontend tests cover bodyweight, weekly averages, calories, macros, training and empty or invalid fixture states.",
+      "Browser tests verify readable compact historical charts and Home summaries at 1024 by 600 with touch and simulated navigation.",
+      "Fitness content and spreadsheet identifiers are not written to logs.",
+      "Follow design v0.2 docs/design/modules/fitness.md and mockup screens fitness, fitness-nutrition and fitness-training; use shared semantic tokens and accessible subview navigation, with meaningful chart units and date ranges."
+    ],
+    "status": "complete",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F060",
+    "name": "Read approved Google Sheets fitness data",
+    "description": "OWNER GATE: confirm spreadsheet schema, approved read-only scopes and protected storage before adding a Sheets adapter.",
+    "dependencies": [
+      "F041",
+      "F058"
+    ],
+    "acceptanceCriteria": [
+      "The owner supplies and approves worksheet names, columns, date formats and metrics outside the repository; no real personal data or credentials are recorded in tests or logs.",
+      "Fake authorization and HTTP fixture tests verify read-only scope, token refresh, selected spreadsheet and worksheet reads, scope denial, range limits, timeout and stale cached data.",
+      "The adapter performs no sheet writes and exposes an explicit unavailable state when authorization or mapping is absent."
+    ],
+    "status": "pending",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "sheets.oauth.readonly"
+      ],
+      "resources": [
+        "sheets.schema"
+      ]
+    }
+  },
+  {
+    "id": "F061",
+    "name": "Verify authorized Google Sheets access",
+    "description": "OWNER AND LIVE-ACCESS GATE: verify fitness mapping against owner-authorized spreadsheet data.",
+    "dependencies": [
+      "F059",
+      "F060"
+    ],
+    "acceptanceCriteria": [
+      "With explicit owner authorization, manually verify selected worksheet mapping and representative calculated summaries without copying personal data into evidence.",
+      "Record access, refresh, invalid mapping and disconnected outcomes separately from synthetic fixture tests; unavailable access leaves this feature incomplete.",
+      "Independent software verification passes without live Sheets credentials."
+    ],
+    "status": "pending",
+    "milestone": "fitness",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "sheets.ready"
+      ],
+      "authorization": [
+        "sheets.account",
+        "sheets.access"
+      ],
+      "manual": [
+        "sheets.live"
+      ],
+      "approvals": [
+        "sheets.live"
+      ]
+    }
+  },
+  {
+    "id": "F062",
+    "name": "Model a mock investment watchlist",
+    "description": "Add an informational market-data model and configurable watchlist using synthetic quotes.",
+    "dependencies": [
+      "F009",
+      "F041"
+    ],
+    "acceptanceCriteria": [
+      "Backend tests cover symbol validation, ETF and equity fixtures, quote timestamps, currency, delayed status and daily changes.",
+      "Synthetic historical prices and market-opening states are modeled without implying current market accuracy.",
+      "No trading, order placement or brokerage credentials are exposed."
+    ],
+    "status": "complete",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F063",
+    "name": "Display investment watchlists and charts",
+    "description": "Add a read-only investment dashboard and Home summary backed by mock market data.",
+    "dependencies": [
+      "F062",
+      "F031",
+      "F081",
+      "F086"
+    ],
+    "acceptanceCriteria": [
+      "Frontend tests cover watchlist, currency, timestamp, delayed-data label, daily changes, empty and stale states.",
+      "Browser tests verify historical charts and contextual navigation at 1024 by 600.",
+      "No account, brokerage integration or transaction control appears in the UI.",
+      "Follow design v0.2 docs/design/modules/investments.md and mockup screens investments and investment-history; use shared semantic tokens and accessible subview navigation, and test read-only instrument detail and market status."
+    ],
+    "status": "complete",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F064",
+    "name": "Connect an approved market data provider",
+    "description": "OWNER GATE: approve an authorized market-data source, coverage, delay, usage terms and cost before implementation.",
+    "dependencies": [
+      "F062",
+      "F041"
+    ],
+    "acceptanceCriteria": [
+      "Record provider and plan approval with documented ETF and equity coverage, permitted caching, currency, attribution, delay and rate limits.",
+      "HTTP fixture tests verify quotes and history mapping, market status, cancellation, bounded refresh and stale behavior without live credentials.",
+      "Absence or failure of provider configuration leaves the dashboard usable and does not activate brokerage access."
+    ],
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "markets.provider"
+      ]
+    }
+  },
+  {
+    "id": "F065",
+    "name": "Verify authorized live market data",
+    "description": "OWNER AND LIVE-ACCESS GATE: verify approved market data using owner-selected public instruments.",
+    "dependencies": [
+      "F063",
+      "F064"
+    ],
+    "acceptanceCriteria": [
+      "With explicit owner authorization, record a live check of approved ETF and equity symbols, currency, timestamps, delay and permitted attribution.",
+      "Record rate-limit and unavailable handling separately from fixture tests; unavailable access leaves this feature incomplete.",
+      "Independent software verification passes without market credentials."
+    ],
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "config": [
+        "markets.ready"
+      ],
+      "authorization": [
+        "markets.access"
+      ],
+      "manual": [
+        "markets.live"
+      ],
+      "approvals": [
+        "markets.live"
+      ]
+    }
+  },
+  {
+    "id": "F066",
+    "name": "Add optional manual holdings",
+    "description": "OWNER GATE: choose manual entry or import and approve the privacy and valuation model before adding optional read-only portfolio summaries.",
+    "dependencies": [
+      "F062",
+      "F063"
+    ],
+    "acceptanceCriteria": [
+      "The owner-approved method accepts only validated manually supplied holdings or imports, preserves previous data on invalid input and survives restart.",
+      "Tests verify currency-aware calculations and clearly label missing prices, timestamps and estimates without inventing conversion rates.",
+      "No brokerage password, scraping, order entry or trade is supported; fixture data contains no private holdings."
+    ],
+    "status": "pending",
+    "milestone": "investments",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "optIn": [
+        "holdings.opt-in"
+      ]
+    }
+  },
+  {
+    "id": "F067",
+    "name": "Configure dashboard page ordering",
+    "description": "Extend existing navigation with persistent module ordering while keeping global controls unchanged.",
+    "dependencies": [
+      "F056",
+      "F047",
+      "F052",
+      "F059",
+      "F063"
+    ],
+    "acceptanceCriteria": [
+      "Backend tests cover validated page ordering, unknown or duplicate IDs and restart persistence with safe defaults for missing modules.",
+      "Home remains button 1 and buttons 2 and 3 traverse the configured order with documented wraparound; touch selects the same backend page.",
+      "Browser tests at 1024 by 600 cover navigation across every available page and Production simulator gating."
+    ],
+    "status": "pending",
+    "milestone": "dashboard",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "dashboard.navigation"
+      ]
+    }
+  },
+  {
+    "id": "F068",
+    "name": "Standardize multi-module dashboard states",
+    "description": "Improve accessibility and consistent loading, offline, empty and stale states without redesigning the dashboard.",
+    "dependencies": [
+      "F047",
+      "F052",
+      "F059",
+      "F063",
+      "F067"
+    ],
+    "acceptanceCriteria": [
+      "Frontend and browser tests verify labels, keyboard access, focus order, status announcements and usable touch targets across all module states at 1024 by 600.",
+      "Data timestamps and stale or unavailable states remain distinguishable without obscuring navigation or unrelated modules.",
+      "Any substantial visual or interaction redesign requires prior owner approval and is not included in this feature."
+    ],
+    "status": "pending",
+    "milestone": "dashboard",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "dashboard.accessibility"
+      ]
+    }
+  },
+  {
+    "id": "F069",
+    "name": "Document contextual controls and RGB conventions",
+    "description": "Align simulator diagnostics and documented contextual controls across available modules without changing global mappings.",
+    "dependencies": [
+      "F047",
+      "F052",
+      "F059",
+      "F063",
+      "F067"
+    ],
+    "acceptanceCriteria": [
+      "Backend and browser tests verify each module's documented button 4 and 5 and encoder actions or explicit unassigned state through shared application actions.",
+      "All three simulated LEDs remain independently controllable and the documented timer lighting convention and unavailable-hardware precedence remain intact.",
+      "Simulator mappings and event history remain bounded and developer-only; no physical hardware behavior is claimed."
+    ],
+    "status": "pending",
+    "milestone": "dashboard",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "dashboard.controls"
+      ]
+    }
+  },
+  {
+    "id": "F070",
+    "name": "Serve the production frontend from ASP.NET Core",
+    "description": "Host built frontend assets with same-origin API, SignalR and SPA fallback without Node.js at runtime.",
+    "dependencies": [
+      "F032",
+      "F038",
+      "F039"
+    ],
+    "acceptanceCriteria": [
+      "Production-host integration and Playwright tests load the built app and a client route and exercise same-origin REST and SignalR without Vite or Node serving requests.",
+      "Unknown API routes remain API errors rather than SPA HTML; simulator UI, diagnostic endpoints and injection routes remain unavailable in Production.",
+      "The build and hosting procedure is documented and existing Development proxy behavior remains unchanged."
+    ],
+    "status": "complete",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production"
+      ]
+    }
+  },
+  {
+    "id": "F071",
+    "name": "Prepare Linux ARM64 release artifacts",
+    "description": "OWNER GATE: choose framework-dependent or self-contained publishing and inspect runtime dependencies before packaging.",
+    "dependencies": [
+      "F070"
+    ],
+    "acceptanceCriteria": [
+      "The approved publish mode generates a versioned linux-arm64 artifact containing backend and frontend assets without requiring a production Node runtime.",
+      "Automated artifact inspection verifies architecture metadata, expected assets and absence of simulator source, credentials and development-only configuration.",
+      "Document dependency compatibility and limitations; do not claim the artifact has run successfully on Raspberry Pi hardware."
+    ],
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "approvals": [
+        "linux.publish-mode"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64"
+      ]
+    }
+  },
+  {
+    "id": "F072",
+    "name": "Document release update and rollback",
+    "description": "Prepare portable release packaging, backup and rollback procedures without deploying or changing host configuration.",
+    "dependencies": [
+      "F071",
+      "F056"
+    ],
+    "acceptanceCriteria": [
+      "A versioned release manifest identifies build revision, files and configuration expectations, and automated checks validate the artifact layout.",
+      "Document update, rollback and backup or restore of tasks and preferences; credential protection and any platform-specific token migration remain explicitly owner-approved.",
+      "A temporary-directory dry run verifies packaging and rollback steps without modifying operating-system services or a physical device."
+    ],
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64",
+        "release-layout"
+      ]
+    }
+  },
+  {
+    "id": "F073",
+    "name": "Draft service and kiosk startup configuration",
+    "description": "Document draft systemd and Chromium kiosk startup and recovery without installing or enabling services.",
+    "dependencies": [
+      "F071",
+      "F072"
+    ],
+    "acceptanceCriteria": [
+      "Draft configuration specifies an unprivileged service, persistent data location, loopback health check, logging and browser startup order.",
+      "Documentation explains operator review, failure diagnostics and rollback without including secrets or running privileged commands.",
+      "Static checks validate referenced paths against the release layout; actual boot and display behavior remain unverified.",
+      "The draft serves the backend and kiosk on 127.0.0.1:5080 only, so the existing Spotify callback and SSH-forwarded authorization apply; it starts without Spotify or a network, supplies Spotify configuration from outside the release with restricted permissions, and documents returning the kiosk to the dashboard if it is left on an authorization page."
+    ],
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64",
+        "release-layout"
+      ]
+    }
+  },
+  {
+    "id": "F074",
+    "name": "Research optional authorized lyrics",
+    "description": "OPTIONAL OWNER GATE: assess authorized synchronized lyrics access separately from playback.",
+    "dependencies": [
+      "F043",
+      "F089"
+    ],
+    "acceptanceCriteria": [
+      "Document the owner's decision and any authorized provider's availability, cost, data rights and display terms before implementation.",
+      "If approved and access exists, fixture tests cover synchronized display and an unavailable fallback without unauthorized scraping or copied protected lyrics.",
+      "If access or approval is absent, leave this optional feature incomplete without preventing Spotify playback or the pre-hardware checkpoint."
+    ],
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "optIn": [
+        "lyrics.opt-in"
+      ],
+      "resources": [
+        "lyrics.rights"
+      ]
+    }
+  },
+  {
+    "id": "F075",
+    "name": "Verify the pre-hardware software release",
+    "description": "OWNER MANUAL-ACCEPTANCE GATE: establish a reproducible software checkpoint, distinguishing unavailable live and physical checks.",
+    "dependencies": [
+      "F039",
+      "F044",
+      "F047",
+      "F049",
+      "F052",
+      "F053",
+      "F055",
+      "F057",
+      "F059",
+      "F060",
+      "F063",
+      "F064",
+      "F068",
+      "F069",
+      "F070",
+      "F071",
+      "F072",
+      "F073",
+      "F092"
+    ],
+    "acceptanceCriteria": [
+      "The independent verifier passes backend and frontend builds and tests, HTTP health, and the complete Playwright suite including simulated controls, RGB, reconnect, task and settings persistence, offline fixtures and Production gates.",
+      "Record separate results for authorized live checks F045, F050, F054, F061 and F065 when available; identify any missing live access as a connected-release limitation rather than passing it using mocks.",
+      "Verify production hosting and linux-arm64 artifact generation and document reproducible clean-checkout setup, architecture, backup, update and rollback procedures.",
+      "An owner records manual 1024 by 600 software acceptance and outstanding decisions; the report explicitly excludes physical touchscreen, electrical, Pi compatibility and on-device resource claims."
+    ],
+    "status": "pending",
+    "milestone": "release",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "production",
+        "linux-arm64",
+        "release-layout"
+      ],
+      "manual": [
+        "release.software"
+      ]
+    }
+  },
+  {
+    "id": "F076",
+    "name": "Add reusable protected OAuth credential storage",
+    "description": "Provide provider- and client-bound refresh credential storage with a macOS Keychain adapter and safe unavailable behavior elsewhere. An implementation already exists (commit 8067067): review it against these criteria and add only what is missing; do not rewrite it.",
+    "dependencies": [
+      "F041",
+      "F042"
+    ],
+    "acceptanceCriteria": [
+      "A dependency-injected storage boundary reads, writes and removes versioned refresh credentials with provider and client separation and explicit missing, corrupt and unavailable states.",
+      "The macOS adapter uses the approved Security framework generic-password service without passing secrets in arguments or logs; other platforms fail closed when persistent storage is selected.",
+      "Synthetic tests exercise storage isolation and failure handling without accessing real Keychain credentials; actual Keychain restrictions are separately verified under F079."
+    ],
+    "status": "complete",
+    "milestone": "foundations",
+    "gates": {
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F077",
+    "name": "Restore Spotify authorization after restart",
+    "description": "Persist the minimum refresh credential and restore Spotify authorization without exposing tokens to the browser. An implementation already exists (commit 8067067): review it against these criteria and add only what is missing; do not rewrite it.",
+    "dependencies": [
+      "F076",
+      "F044"
+    ],
+    "acceptanceCriteria": [
+      "Synthetic restart tests restore a refresh credential, refresh an access token, persist rotated credentials and preserve the current refresh credential when no replacement is supplied.",
+      "Concurrent refresh and disconnect are serialized safely; invalid grants remove credentials and transient failures retain them.",
+      "Storage failures are explicit, disconnect clears local credentials and existing PKCE, origin and browser-bound callback protections remain in place; live acceptance is deferred to F079.",
+      "Synthetic host tests show that startup restores authorization without user action, and that a missing, expired or revoked credential or an unreachable Spotify leaves the backend healthy and other modules usable; an expired or revoked grant reports disconnected until the owner authorizes again."
+    ],
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F078",
+    "name": "Launch the local dashboard with one command",
+    "description": "Start and supervise the simulated backend and Vite frontend in mock or explicitly selected Spotify mode. An implementation already exists (commit 8067067): review it against these criteria and add only what is missing; do not rewrite it.",
+    "dependencies": [
+      "F006",
+      "F077"
+    ],
+    "acceptanceCriteria": [
+      "The launcher defaults to mock mode, loads owner configuration only for Spotify, filters child environments and starts the backend and frontend on their documented loopback ports.",
+      "Fixture tests exercise health readiness, occupied ports, startup failure, unexpected exits, signals and cleanup of owned process groups without live credentials.",
+      "Document one-command startup, shutdown and troubleshooting; no browser is opened automatically."
+    ],
+    "status": "pending",
+    "milestone": "foundations",
+    "gates": {
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F079",
+    "name": "Verify macOS persistent Spotify authorization",
+    "description": "OWNER AND LIVE-ACCESS GATE: review Keychain restrictions and verify restart recovery and disconnect using the owner-reviewed application.",
+    "dependencies": [
+      "F077",
+      "F078"
+    ],
+    "acceptanceCriteria": [
+      "The owner verifies actual Keychain access restrictions and same-user runtime limitations without disclosing credentials.",
+      "The owner verifies authorization, restart recovery, rotation where observable, and disconnect across restart separately from synthetic tests.",
+      "Independent software verification passes without real credentials and the live gate remains incomplete until owner acceptance."
+    ],
+    "status": "pending",
+    "milestone": "spotify",
+    "gates": {
+      "verification": [
+        "fixtures"
+      ],
+      "approvals": [
+        "oauth.live"
+      ],
+      "authorization": [
+        "oauth.access"
+      ],
+      "manual": [
+        "oauth.live"
+      ]
+    }
+  },
+  {
+    "id": "F080",
+    "name": "Approve and verify Linux OAuth credential storage",
+    "description": "OWNER GATE: select and review a writable protected Linux credential store before implementing persistent authorization on Raspberry Pi.",
+    "dependencies": [
+      "F076",
+      "F071",
+      "F077"
+    ],
+    "acceptanceCriteria": [
+      "The owner approves a protected application-writable rotating-credential design with an unprivileged service account, key protection, atomic updates, recovery and removal.",
+      "Automated tests use synthetic credentials and verify the approved implementation without accessing owner secrets.",
+      "Actual Linux and Raspberry Pi access restrictions and unattended reboot recovery require separately recorded owner and device verification.",
+      "Document and verify remote OAuth authorisation from the owner's MacBook using SSH local port forwarding and the existing registered loopback callback, without exposing the OAuth endpoint publicly.",
+      "Verify that owner-authorised integrations automatically reconnect after a complete Raspberry Pi reboot without requiring further user interaction, provided their refresh credentials remain valid.",
+      "The approved Linux store implements the existing storage boundary, keeps refresh tokens readable only by the unprivileged service account and outside release directories, survives update and rollback, and fails closed when it is missing, corrupt, unavailable or has unsafe permissions; tokens never appear in logs, arguments, environment variables or browser responses.",
+      "The documented MacBook procedure forwards 127.0.0.1:5080 to the Pi's 127.0.0.1:5080, fails if the local port is already in use, and closes the tunnel afterwards; the backend keeps its loopback binding and existing Host, Origin, state, PKCE and browser-bound cookie checks, with no LAN or public listener."
+    ],
+    "status": "pending",
+    "milestone": "packaging",
+    "gates": {
+      "verification": [
+        "fixtures",
+        "linux-arm64"
+      ],
+      "approvals": [
+        "linux.oauth-storage"
+      ],
+      "manual": [
+        "oauth.linux-device"
+      ]
+    }
+  },
+  {
+    "id": "F087",
+    "name": "Refine Home using the shared design",
+    "description": "Refine existing Home content without requiring unfinished integrations. References: design v0.2 docs/design/modules/home.md and mockup home.",
+    "dependencies": [
+      "F085",
+      "F031"
+    ],
+    "acceptanceCriteria": [
+      "Show prominent readable time and date, registered-app shortcuts and available playback, task and focus summaries using shared tokens; leave unavailable weather or calendar data explicitly unavailable until their features supply it.",
+      "Fixture browser tests independently exercise loading, stale, unavailable and error summaries so one failure does not hide other summaries or navigation.",
+      "Verify all palettes, long content, keyboard and touch access and no unintended overlap or clipping at 1024 by 600 without fabricating live data.",
+      "Preserve existing application behavior and let F047, F052 and F057 add their own future summaries without duplicate integration implementations."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F088",
+    "name": "Refine Spotify now playing and devices",
+    "description": "Refine existing Spotify views, reuse F044 device support, and add connection controls to the Spotify page and Settings using the existing backend authorization page. References: design v0.2 docs/design/modules/spotify.md and mockup screens spotify and devices.",
+    "dependencies": [
+      "F086",
+      "F044"
+    ],
+    "acceptanceCriteria": [
+      "Present artwork, track metadata, progress, existing playback actions and available-device selection using the shared design without reimplementing provider behavior.",
+      "Fixture tests cover paused, disconnected, unavailable artwork, long metadata, no device and device action failure; unrelated global navigation remains usable.",
+      "Browser and simulated hardware tests preserve existing playback mappings across now-playing and device subviews and verify accessible touch and keyboard controls at 1024 by 600.",
+      "Do not enable additional live services or treat playback authorization as lyrics authorization.",
+      "When Spotify is selected but not authorized, including after expiry or revocation, the Spotify page shows a disconnected state saying authorization is required, with a Connect Spotify action; Settings offers Connect or Disconnect to match the connection state.",
+      "Both actions navigate to the existing loopback authorization page, where the owner confirms by POST; no token, secret or authorization URL reaches the React app, and Host, Origin, CORS, state, PKCE and cookie protections are not relaxed.",
+      "An allowlisted non-secret status field says whether authorization is configured; when it is not, or the current origin cannot open the loopback page, show setup guidance instead of a failing link. Mock playback is unaffected.",
+      "The authorization page offers a fixed, non-request-controlled way back to the dashboard and mentions the SSH-forwarded MacBook option; the Spotify page and Settings reflect connection changes made in another browser without a manual reload.",
+      "Fixture tests cover the connected, disconnected, not configured and storage error states, keyboard and touch access, and continued use of every other module while Spotify is not authorized."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F089",
+    "name": "Build synthetic synchronized lyrics interface",
+    "description": "Build only a timed synthetic lyrics subview. References: design v0.2 docs/design/modules/spotify.md and mockup lyrics. F074 remains separately gated for authorised provider and display rights.",
+    "dependencies": [
+      "F088"
+    ],
+    "acceptanceCriteria": [
+      "Use original synthetic timed fixtures only; show the current line distinctly, automatically scroll when appropriate and offer a clear unavailable fallback and a way to return after manual scrolling.",
+      "Deterministic tests cover playback progress, pause, resume, seeking, track changes and stale or missing timing; synchronize against playback snapshots without copying protected lyrics or scraping.",
+      "Browser and simulated hardware tests cover swipe and tab navigation, reduced motion, long lines and existing physical playback controls across all music subviews at 1024 by 600.",
+      "Do not connect a live lyrics provider or remove F074 opt-in, provider authorization and display-rights gates."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F090",
+    "name": "Refine Productivity views",
+    "description": "Refine existing focus and task views alongside F055 priorities. References: design v0.2 docs/design/modules/productivity.md and mockup screens productivity, tasks and priorities.",
+    "dependencies": [
+      "F086",
+      "F025",
+      "F029",
+      "F055"
+    ],
+    "acceptanceCriteria": [
+      "Present focus status and existing timer actions, task list and daily priorities using the shared design and accessible contextual subviews.",
+      "Automated browser and simulated hardware tests preserve the current encoder controls, timer RGB feedback and active focus session across application and subview navigation.",
+      "Task and priority persistence remain intact, and backend restart retains the documented timer reset behavior; do not add persistent timer sessions.",
+      "At 1024 by 600 test empty, unavailable and long-content states, all palettes, touch targets, keyboard access and no unintended clipping."
+    ],
+    "status": "complete",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F091",
+    "name": "Independently verify cross-module design",
+    "description": "Verify shared appearance and module consistency against design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md, all module specs and their listed mockup screens.",
+    "dependencies": [
+      "F084",
+      "F087",
+      "F089",
+      "F090",
+      "F047",
+      "F052",
+      "F059",
+      "F063",
+      "F068",
+      "F069"
+    ],
+    "acceptanceCriteria": [
+      "Independent browser verification at 1024 by 600 covers all available modules and palettes with synthetic normal and relevant loading, empty, stale, disconnected and error states.",
+      "Automated cross-module checks cover semantic theme consistency, fixed and automatic switching, accessible names and focus, keyboard and touch access, gesture conflicts, reduced motion and long content; assert viewport and component bounds have no unintended overflow or clipping, excluding intentional scroll regions.",
+      "Record fixture screenshots, design version, screen IDs, deviations and actual visual comparisons, or explicitly report references that could not be rendered; never claim an unperformed inspection.",
+      "Preserve simulation versus physical-device evidence and all live-service, privacy, security and owner approval gates; automated visual checks do not constitute owner approval."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F092",
+    "name": "Obtain owner software visual acceptance",
+    "description": "OWNER MANUAL-ACCEPTANCE GATE: review the independently verified software against design v0.2 docs/design/README.md, module specifications and referenced mockup screens.",
+    "dependencies": [
+      "F091"
+    ],
+    "acceptanceCriteria": [
+      "Independent software verification and the fixture screenshot report cover the approved direction, appearance modes and all planned available module views at 1024 by 600.",
+      "The owner reviews the actual software, design references, deviations and outstanding decisions and explicitly accepts each available module's visual layout or documented exceptions; automated checks alone cannot satisfy this gate.",
+      "Identify unapproved individual layouts and distinguish software-only acceptance from future Raspberry Pi touchscreen, physical controls, enclosure, lighting and on-device performance verification."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ],
+      "manual": [
+        "design.visual"
+      ]
+    }
+  }
+]

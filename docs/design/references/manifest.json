@@ -1,0 +1,49 @@
+{
+  "images": {
+    "carbon/calendar-week.png": "77375a2fe9c7090b5a6c7e695193607c8b01c45feb8668c353f526ab7e7577b3",
+    "carbon/calendar.png": "60704b294d73135d0676897758d5c5bdd2b7887c2d82391692d79dc07eb8c0f6",
+    "carbon/devices.png": "619dd22ffada62b39084b06c82bfa209e35d0efd4d2bab4af759109466bce9c0",
+    "carbon/fitness-nutrition.png": "0d8fad4e3d362940e3384b15362c3efe211258b1f2d1f200fc8e8a87d1604cb6",
+    "carbon/fitness-training.png": "0e3a6e5396e6b072d607066a01c9dab8bd99a9a18e208a667f7a96d59b286923",
+    "carbon/fitness.png": "5e4ad6e61a47c54756da5d56cae8935a56616c451f8f236a94abc508e71ad90f",
+    "carbon/home.png": "de994fee17f0c4655237a568883618f138a253921e768ac4ca9d4eef2fb9c22c",
+    "carbon/investment-history.png": "ec1b1a456bd02eb9b165ea51e97988d77ad8d0d224ea78062f27c7dfb3e96bdb",
+    "carbon/investments.png": "ef83be286cdb9b31e842c301677adf4fdf2fc41a13f17902fbba34b51a381cd0",
+    "carbon/lyrics.png": "d8edddea533fb9ee5cf5438f46b77d29f4d21867a6d5ee9c4848dce387e005e0",
+    "carbon/priorities.png": "2ee669fe99cd662a2b2275f9189426e50cb6f7c28a1a374ef9d0f151c6ba7e52",
+    "carbon/productivity.png": "304ad39c529e44b383faf17d8af938fd5df620489d36f22ce99f2aa4ef6f355a",
+    "carbon/settings-controls.png": "5f1aaeca217bc3063c938283803381499cf05727fa42d3aea8ac5c9d23a085c7",
+    "carbon/settings-display.png": "26dc63d70800cd820e9c04adc4565b17c79088cbd67d701ab53b91fdadfd4f60",
+    "carbon/settings.png": "d3177e7d29a994e0f836427a8c9bb41fc0dd7c1145021d3097853aa4d0a05cd8",
+    "carbon/spotify.png": "b479f860b84a589054edb97a4aabc9e55dcb8d02f6fa808b6071eff742462332",
+    "carbon/tasks.png": "a1ca54a7d05cf3a5d13a876df3e03970e1fd5cd7bfb53593827c19ab4badbc6a",
+    "carbon/weather-week.png": "98e3ef8fbfa69d9528cc79d2ebaa703e0230a8d78c5fcb25c5a1ca5605a78f13",
+    "carbon/weather.png": "a5f5fda341fa2e8fd4627d5c1a6bde444987658cc98bf075357450dfa7ccb902",
+    "paper/calendar-week.png": "d623ff7dc96322434221c4956cf2979e7bc0c409cac1e926d1d5fe4ed3b23c91",
+    "paper/calendar.png": "8918ee1767c829ce49a3f8ca5b1596f4a2d8cc7b175273d454cce036dca04b3b",
+    "paper/devices.png": "a01f0781315c031773eed0e6e3a2232ca465e0c8ef61b6642a24e6248d58048c",
+    "paper/fitness-nutrition.png": "f390f7840812c8d1deec4ec0e324a689d9361231f63c390a9b23acf6385bdf91",
+    "paper/fitness-training.png": "bc40b1f9ecf90fd93b83b503498db8a76d7dabf95d26e4ba339a65ab3647dcc6",
+    "paper/fitness.png": "bc780995c27e5f8398b26458d1435d284c8df4867d579c67004d812398f3b304",
+    "paper/home.png": "a6f2126024611dfd12f76a27d6f640f4217c31c38a0370c3f612fc73a05bd5e3",
+    "paper/investment-history.png": "e4333e863a173936a33fae0b612938a6f0c5ad0165e3a44cf49d6346c521e3ce",
+    "paper/investments.png": "927f06204ce7bc245b0655276b1592479f8cdada2fc548c5f62657a73f1cebc7",
+    "paper/lyrics.png": "4f9e43f6fe31103ef7041d6c1b81a9b431a1a3cd047fef2a81293a41227184fc",
+    "paper/priorities.png": "762fdca55e22a68779b41f130d1841b72306a6390cd5e5c592891310aefc7861",
+    "paper/productivity.png": "9f5a8d82e7199347886b84f4be56354f908eef328d44b0d1213e6a4ea3501698",
+    "paper/settings-controls.png": "d7800d079033a019cd55d02394b3d824050af1f75975309943efe7a8c70419cb",
+    "paper/settings-display.png": "18253d6b2e10e666d8eb165aa4c70a76f9e3b4818ea17703e7ef65adb7a31857",
+    "paper/settings.png": "d53a23fc19b3e4e50bf2145292db064e340e9b2578c1d73edcba893fe9cb7401",
+    "paper/spotify.png": "b60cb9cd31a4a6eea0246fad53b4441b91e4d3915d4baecce2d3f6b785de9cab",
+    "paper/tasks.png": "211b4b7732085c8304b56c371424890ba9bdc567ff249e35eee674d23e472b39",
+    "paper/weather-week.png": "80f7af1e689d91ea36a34c97e7a1924c51d6e2ae57f6e92957e6da7346678ffd",
+    "paper/weather.png": "b3958c1b6fcfafc5562926383d1b34993db8e90d8fbfee43be3bbb2763e981cd"
+  },
+  "source": {
+    "mockups/index.html": "4e4ec0b1de17c24058bfddba1a70bfa88ab45932dac3e6a734c2d9f701f58e06"
+  },
+  "viewport": {
+    "height": 600,
+    "width": 1024
+  }
+}

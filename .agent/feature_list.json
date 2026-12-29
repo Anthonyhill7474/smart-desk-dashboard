@@ -1422,7 +1422,7 @@
       "Synthetic historical prices and market-opening states are modeled without implying current market accuracy.",
       "No trading, order placement or brokerage credentials are exposed."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "investments",
     "gates": {
       "packages": [

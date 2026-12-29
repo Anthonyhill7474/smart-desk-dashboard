@@ -14,6 +14,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 | Calendar API | `CalendarSchedule` reads expanded occurrences through `ICalendarProvider`. The mock uses synthetic data and requires no account. |
 | Weather API | `WeatherForecastCache` reads and caches forecasts through `IWeatherProvider`. The mock uses synthetic data and requires no account or network. |
 | Fitness API | `FitnessMapper` maps synthetic worksheet rows into read-only trends and summaries without an account or network. |
+| Investments API | `MockInvestmentData` serves a configured watchlist of synthetic instruments and historical prices. |
 | Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
 | Device Settings | Displays read-only hardware and integration status with the browser timezone. |
 | Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
@@ -85,6 +86,7 @@ simulator work.
 | `Calendar__MockScenario` or `--Calendar:MockScenario` | Omit or use `events` for synthetic events. Use `empty`, `loading`, or `unavailable` to hold the mock in that state. Unrecognized values produce `unavailable`. |
 | `Weather__Location__Name`, `Weather__Location__Latitude`, `Weather__Location__Longitude`, `Weather__Location__TimeZone` | Omit the location section to use Melbourne. To override it, set all four values. Use a name of 1–100 characters, invariant decimal coordinates within ±90 and ±180 degrees, and an available IANA timezone ID. Invalid configuration makes weather unavailable. |
 | `Weather__MockScenario` or `--Weather:MockScenario` | Omit or use `forecast` for synthetic weather. Use `unavailable` to simulate an outage. Unrecognized values produce `unavailable`. |
+| `Investments__Watchlist` or `--Investments:Watchlist` | Startup comma-separated list of synthetic symbols. Omit for both fixtures or supply a blank value for an empty watchlist. |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
 
@@ -165,6 +167,28 @@ row number, logical field and a code (`missing`, `invalid` or
 worksheet names and column names are excluded from diagnostics. F059
 consumes this model in the fitness views. F060 separately requires the
 reviewed live schema and authorization.
+
+## Mock investments API
+
+`GET /api/investments` returns HTTP 200 and `Cache-Control: no-store` in
+Development and Production. The default startup watchlist is `SYNTHETF`,
+an AUD ETF fixture, followed by `SYNTHEQ`, a USD equity fixture. To select or
+reorder instruments, set `Investments__Watchlist` to a value such as
+`SYNTHEQ,SYNTHETF` and restart the backend. Matching is case-insensitive
+and ignores whitespace around each symbol. Duplicate symbols, empty entries
+within a list and unknown symbols produce `invalidConfiguration` with no
+instruments. The other status values are `available` and `empty`.
+
+Every response has `source: "synthetic"` and a fixed UTC `asOf` timestamp.
+Each instrument reports its currency, kind and simulated market status at
+`asOf`. The quote includes its own UTC timestamp, delay flag and simulated
+delay in minutes. A closed-market fixture can have an older closing quote
+with zero feed delay. Daily change is price minus the previous close in the
+instrument's currency. Percentage change uses the previous close as its
+base and rounds to two decimal places. History lists closing prices in the
+same currency by ascending market-local date. A null close marks a missing
+observation. The fixtures are fixed and make no claims about current markets.
+There are no write routes, provider requests or brokerage credentials.
 
 ## Dashboard appearance
 

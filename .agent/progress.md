@@ -1619,3 +1619,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F062 Model a mock investment watchlist
+
+- Status **ready** for independent verification. F009, F041 and their transitive dependencies are complete. The fixture gate applies.
+- Criterion 1 passed in 13 socket-free unit cases covering case-insensitive symbol matching, configuration order, blank, malformed, duplicate and unknown entries, ETF and equity quotes, UTC timestamps, currency, simulated feed delay and signed daily changes.
+- Criterion 2 passed in fixture tests for open and closed markets at a fixed UTC snapshot time, ordered historical closes and a missing observation represented by null. The response identifies its source as synthetic. A closed market can have an older quote with zero simulated feed delay.
+- Criterion 3 met through a single read-only investments route with no trading, order placement, brokerage credentials or provider I/O. Four in-process route delegate checks passed for serialization, GET-only metadata, cache headers and Development and Production configuration. Hosted tests also cover HTTP write rejection and health with invalid configuration. Hosted execution is pending.
+- The startup setting is `Investments__Watchlist`. Omitting it selects both fixtures. A blank setting returns an empty watchlist. Invalid entries produce an empty `invalidConfiguration` response without stopping the host or returning raw settings.
+- Files changed are `backend/InvestmentWatchlist.cs`, `backend/MockInvestmentData.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/InvestmentWatchlistTests.cs`, `tests/SmartDeskDashboard.Api.Tests/InvestmentApiTests.cs`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- Passed `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `npm run build --prefix frontend` (existing SignalR annotation warnings), `npm test --prefix frontend` (57 tests and subtests) and `git diff --check`.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the test assembly. VSTest aborted before execution because the sandbox denied its loopback bind. The temporary socket-free verification command `bash /private/tmp/smartdesk-f062.sQiB1J/run.sh` passed all 13 model cases and four route delegate checks.
+- Remaining work is independent host startup, HTTP smoke, the full backend test suite and existing browser suite. This is backend-only. Design v0.2 investment module guidance informed the response fields. F063 owns the views and their visual checks. No implemented UI was visually inspected and `npm run test:e2e` was not run in the sandbox. No physical hardware, live provider, manual gate or structured blocker applies.
+
+### Independent verification: F062
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

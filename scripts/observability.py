@@ -38,7 +38,7 @@ SAFE_OUTPUT = re.compile(
 )
 STAGE_OUTPUT = re.compile(
     r"\[STAGE\] (backend-build|backend-tests|backend-startup|frontend-build|frontend-tests|"
-    r"browser-tests|production-host|linux-arm64-publish) (passed|failed)"
+    r"browser-tests|production-host|linux-arm64-publish) (passed|failed|timed out)"
 )
 
 
@@ -89,6 +89,7 @@ class SessionLog:
                  output="readable", record=None, checkpoints=frozenset()):
         self.checkpoints = checkpoints
         self.failed_stage = self.last_checkpoint = None
+        self.timed_out = False
         self.feature = feature
         self.timeout = timeout
         self.phase = phase
@@ -163,8 +164,9 @@ class SessionLog:
             except UnicodeDecodeError:
                 return
             stage = STAGE_OUTPUT.fullmatch(text)
-            if stage and stage.group(2) == "failed":
+            if stage and stage.group(2) != "passed":
                 self.failed_stage = stage.group(1)
+                self.timed_out = stage.group(2) == "timed out"
             if text in self.checkpoints:
                 self.last_checkpoint = text
             if (stage or text in self.checkpoints or SAFE_OUTPUT.fullmatch(text)) and len(self.seen) < 100:

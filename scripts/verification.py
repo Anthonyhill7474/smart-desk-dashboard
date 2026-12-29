@@ -29,18 +29,90 @@ VERIFICATION_TIMEOUT = 600
 STARTUP_TIMEOUT = 30
 
 
+def child_processes():
+    """Map each parent PID to its children (/proc on Linux images without ps)."""
+    pairs = []
+    proc = Path("/proc")
+
+    if (proc / "self" / "stat").is_file():
+        for entry in proc.glob("[0-9]*/stat"):
+            try:
+                fields = entry.read_text(errors="replace").rsplit(")", 1)[1]
+            except OSError:
+                continue
+            pairs.append((int(entry.parent.name), int(fields.split()[1])))
+    else:
+        listing = subprocess.run(
+            ["ps", "-A", "-o", "pid=", "-o", "ppid="],
+            capture_output=True, text=True, check=True, timeout=15
+        ).stdout
+        pairs = [tuple(map(int, line.split())) for line in listing.splitlines()]
+
+    children = {}
+    for pid, parent in pairs:
+        children.setdefault(parent, []).append(pid)
+
+    return children
+
+
+def signal_quietly(send, target, signum):
+    try:
+        send(target, signum)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def kill_process_tree(process):
+    """Kill a running child and all descendants, including other process groups.
+
+    Call only before the child is reaped. Each process is stopped before the
+    next scan so it cannot fork or orphan descendants while being collected.
+    """
+    stopped = set()
+
+    try:
+        found = {process.pid}
+        while found:
+            for pid in found:
+                signal_quietly(os.kill, pid, signal.SIGSTOP)
+            stopped |= found
+            children = child_processes()
+            found = {
+                child for parent in stopped
+                for child in children.get(parent, ())
+            } - stopped - {os.getpid()}
+    finally:
+        for pid in stopped:
+            signal_quietly(os.kill, pid, signal.SIGKILL)
+
+
 def run_check(command, cwd=None):
     printable = shlex.join(command)
 
     print(f"\n[VERIFY] {printable}", flush=True)
 
-    subprocess.run(
+    # A separate session keeps a group-wide interrupt from ending the
+    # intermediate parent before its descendants have been collected.
+    process = subprocess.Popen(
         command,
         cwd=cwd or ROOT,
         env={**os.environ, "CI": "true"},
-        check=True,
-        timeout=VERIFICATION_TIMEOUT
+        start_new_session=True
     )
+
+    try:
+        returncode = process.wait(timeout=VERIFICATION_TIMEOUT)
+    finally:
+        try:
+            if process.returncode is None:
+                kill_process_tree(process)
+        finally:
+            # Also remove same-group descendants left by an exited parent.
+            signal_quietly(os.killpg, process.pid, signal.SIGKILL)
+            process.wait()
+
+    if returncode:
+        raise subprocess.CalledProcessError(returncode, command)
 
     print("[PASS] Verification succeeded.")
 
@@ -52,6 +124,9 @@ def stage(label):
     """Name the failing check with a fixed label; tool output is never persisted."""
     try:
         yield
+    except subprocess.TimeoutExpired:
+        print(f"\n[STAGE] {label} timed out", flush=True)
+        raise
     except BaseException:
         print(f"\n[STAGE] {label} failed", flush=True)
         raise

@@ -890,6 +890,67 @@ class HarnessTests(unittest.TestCase):
         time.sleep(.6)
         self.assertFalse(marker.exists())
 
+    def nested_tree(self, pidfile):
+        """A command whose grandchild leaves its process group and keeps stdout open."""
+        return [
+            sys.executable, "-c",
+            "import subprocess,sys,time; from pathlib import Path; "
+            "child=subprocess.Popen([sys.executable,'-c','import time; time.sleep(30)'],start_new_session=True); "
+            "Path(sys.argv[1]).write_text(str(child.pid)); time.sleep(30)",
+            str(pidfile),
+        ]
+
+    def assert_process_gone(self, pidfile):
+        pid = int(pidfile.read_text())
+        for _ in range(50):
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)],
+                                   capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith("Z"):
+                return
+            time.sleep(.1)
+        os.kill(pid, 9)
+        self.fail("Detached descendant survived cleanup.")
+
+    def test_check_timeout_kills_detached_descendants_and_is_not_a_test_failure(self):
+        pidfile = self.root / "grandchild.pid"
+        output = io.StringIO()
+        with patch.object(verification, "VERIFICATION_TIMEOUT", 3), contextlib.redirect_stdout(output), \
+                self.assertRaises(subprocess.TimeoutExpired):
+            with verification.stage("browser-tests"):
+                verification.run_check(self.nested_tree(pidfile), cwd=self.root)
+        self.assert_process_gone(pidfile)
+        self.assertIn("[STAGE] browser-tests timed out", output.getvalue())
+        self.assertNotIn("browser-tests failed", output.getvalue())
+        observer = observability.SessionLog(self.root.parent, "F046", 60, phase="verification", output="quiet")
+        for line in output.getvalue().splitlines():
+            observer.line(line.encode() + b"\n")
+        observer.close()
+        self.assertEqual((observer.failed_stage, observer.timed_out), ("browser-tests", True))
+
+    def test_check_failure_and_success_keep_their_results(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertIn("-c", verification.run_check([sys.executable, "-c", "pass"], cwd=self.root))
+            with self.assertRaises(subprocess.CalledProcessError):
+                verification.run_check([sys.executable, "-c", "raise SystemExit(3)"], cwd=self.root)
+
+    def test_runner_timeout_kills_descendants_in_other_process_groups(self):
+        pidfile = self.root / "grandchild.pid"
+        with self.assertRaises(subprocess.TimeoutExpired):
+            isolation.run_process(self.nested_tree(pidfile), self.root, 3)
+        self.assert_process_gone(pidfile)
+
+    def test_native_verifier_resolves_symlinked_workspace_path(self):
+        link = self.root.parent / "linked-workspace"
+        link.symlink_to(self.root, target_is_directory=True)
+        argv = ["isolated_checks.py", "--native", str(link), str(self.root), "preflight"]
+        with patch.object(isolated_checks, "ROOT"), patch.object(verification, "ROOT"), \
+                patch.object(verification, "BACKEND_PROJECT"), patch.object(verification, "FRONTEND"), \
+                patch.object(isolated_checks, "preflight"), patch.object(sys, "argv", argv):
+            isolated_checks.main()
+            self.assertEqual(verification.ROOT, self.root.resolve())
+            self.assertEqual(verification.BACKEND_PROJECT,
+                             self.root.resolve() / "backend/SmartDeskDashboard.Api.csproj")
+
     def test_default_mode_uses_no_docker_and_discloses_same_user_access(self):
         self.baseline([feature("F046")])
         runner = FakeRunner(available=False)

@@ -230,6 +230,11 @@ while their subprocesses run, with remaining stage timeout and observed
 file-change counts when available. Quiet mode suppresses terminal heartbeats,
 but they remain in the session log.
 
+Each build and test command has a 600-second limit. A command that exceeds it,
+or is interrupted, is killed together with all its descendants, including
+servers and browsers in separate process groups. The stage is then reported as
+`timed out`, which is distinct from a `failed` test or build.
+
 Logs are created with owner-only permissions under
 `~/.config/smart-desk-dashboard/session-logs/`; their path is shown at start
 and end. Protected-file diagnostics name trusted tracked paths, but withhold

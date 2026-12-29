@@ -760,6 +760,8 @@ def automated_verify(runner, workspace, policy, features, feature, owner, record
     if code:
         if record is not None:
             detail = f"stage {observer.failed_stage}" if observer.failed_stage else "stage not identified"
+            if observer.timed_out:
+                detail += " timed out"
             if observer.failed_stage == "browser-tests":
                 detail += f"; last checkpoint: {observer.last_checkpoint or 'none'}"
             record.setdefault("failed_checks", {})[feature["id"]] = [f"Independent software verification ({detail})"]

@@ -182,7 +182,9 @@ def main():
     global ROOT
     local = None
     if sys.argv[1] == "--native":
-        ROOT = Path(sys.argv[2])
+        # MSBuild drops transitive framework references when macOS temporary
+        # paths mix the /var symlink with /private/var.
+        ROOT = Path(sys.argv[2]).resolve()
         local = Path(sys.argv[3])
     mode = sys.argv[-1]
     if mode == "self-check":

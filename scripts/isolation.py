@@ -13,6 +13,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from prerequisites import fingerprint
+from verification import kill_process_tree
 
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
 AUTH_VOLUME = "smart-desk-codex-auth"
@@ -120,12 +121,25 @@ def run_process(command, cwd, timeout, capture=False, env=None, *, interrupt_fir
     finally:
         # Also clean descendants if a parent exits while its children are still running.
         cleanup_failed = False
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except OSError:
-            cleanup_failed = True
+        if process.returncode is None:
+            try:
+                # Servers and browsers run in their own process groups.
+                kill_process_tree(process)
+                # macOS rejects signals to a group that only holds zombies.
+                process.wait(timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                cleanup_failed = True
+        for attempt in range(20):
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except OSError:
+                if attempt < 19:
+                    time.sleep(.1)
+                    continue
+                cleanup_failed = True
+            break
         if not cleanup_failed:
             process.wait()
         if process.stdout:

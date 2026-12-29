@@ -718,7 +718,7 @@
       "At 1024 by 600, long labels and existing module controls remain usable without unintended clipping or overlap; changing tokens does not reload the app or reset playback, navigation or timer state.",
       "Record design version, referenced screens, deviations and fixture-based visual verification; keep individual screen layouts subject to owner review."
     ],
-    "status": "ready",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

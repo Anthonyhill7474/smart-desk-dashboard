@@ -1494,3 +1494,13 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Files changed: `frontend/src/dashboard-theme.css`, `frontend/src/dashboard.css`, `frontend/src/DashboardShell.tsx`, `frontend/src/HomePage.tsx`, `frontend/src/LocalTasks.tsx`, `frontend/src/ProductivityPage.tsx`, `frontend/tests/components.test.mjs`, `tests/browser/design_tokens_scenarios.py`, `tests/browser/dashboard_scenarios.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`.
 - Passed: `npm test --prefix frontend` (53 tests and subtests), `npm run build --prefix frontend` (existing SignalR annotation warnings), `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `.venv/bin/python -m py_compile tests/browser/dashboard_scenarios.py tests/browser/design_tokens_scenarios.py`, and `git diff --check`.
 - `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` built the test assembly, then VSTest aborted with a loopback bind permission error. `.venv/bin/python -c 'import socket; listener = socket.socket(); listener.bind(("127.0.0.1", 0))'` confirmed the sandbox restriction. Browser scenarios use synthetic fixtures and are wired into `npm run test:e2e`. Browser execution and backend runtime verification remain with the independent host harness. No live provider or physical hardware was used.
+
+### Independent verification: F081
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

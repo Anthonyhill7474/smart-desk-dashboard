@@ -1,3 +1,8 @@
+.venv/bin/python scripts/run_dashboard.py
+
+- Dashboard: http://127.0.0.1:5173
+- Backend: http://127.0.0.1:5080
+- Spotify authorization: http://127.0.0.1:5080/api/integrations/spotify
 
 # Smart Desk Dashboard
 

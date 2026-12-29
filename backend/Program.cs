@@ -52,7 +52,9 @@ internal partial class Program
             builder.Services.AddSingleton<IPlaybackProvider>(_ =>
                 string.Equals(playbackProvider, "Mock", StringComparison.OrdinalIgnoreCase)
                     ? MockPlayback.CreateDefault(TimeProvider.System)
-                    : new UnavailablePlaybackProvider());
+                    : new UnavailablePlaybackProvider(
+                        string.Equals(playbackProvider, "Spotify", StringComparison.OrdinalIgnoreCase)
+                            ? PlaybackFailure.Disconnected : PlaybackFailure.Unavailable));
         }
         builder.Services.AddSingleton<Playback>();
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));

@@ -43,8 +43,8 @@ behavior remain owner verification. [Token storage decision](decisions/spotify.t
 Set `Playback__Provider=Spotify` as well as the authorization configuration
 above to show Spotify playback on Home and the Spotify page. The dashboard
 defaults to `Playback__Provider=Mock` in both Development and Production.
-Selecting Spotify without enabling or completing its authorization makes
-playback unavailable. To return to the synthetic fixtures, select `Mock`
+Selecting Spotify without enabling or completing its authorization shows
+Spotify as disconnected. To return to the synthetic fixtures, select `Mock`
 and restart the backend.
 
 With an authorized session, one backend worker reads
@@ -59,10 +59,42 @@ while a provider request is in flight.
 
 Changed snapshots trigger the existing dashboard connection to refresh
 the Spotify page and Home summary. `GET /api/playback` reads the shared
-snapshot without contacting Spotify. It returns HTTP 503 while unavailable
-and an idle snapshot when Spotify returns no track. Spotify snapshots are
-read-only and may have an unknown volume. The track title links to Spotify
+snapshot without contacting Spotify. It returns an idle snapshot when Spotify
+reports no track. The volume can be unknown. The track title links to Spotify
 where a valid track ID is available. Artwork uses only validated HTTPS
 image URLs from Spotify's image CDN and is displayed uncropped. The
 browser receives playback metadata and public image and track links.
 Authorization material and provider response bodies stay in the backend.
+
+## Spotify playback controls
+
+The Spotify page and the simulated button and encoder mappings use the same
+backend commands. With an active, controllable device, the page offers
+previous, next, play and pause. Volume changes require a device that reports
+volume control. Open **Playback devices** to list Spotify Connect devices
+and switch to a selectable device even when playback is idle. Restricted
+devices and devices without an ID appear as unsupported.
+
+| Dashboard request | Effect |
+| --- | --- |
+| `GET /api/playback/devices` | Fetch the available devices from Spotify. Each entry has `id`, `name`, `isActive` and `isSelectable`. |
+| `PUT /api/playback/device` with `{"deviceId":"fixture-device"}` | Recheck the target against the current device list and transfer playback without forcing it to start. |
+
+Volume and transport requests use the same routes as mock playback. Browser
+commands must be same-origin. The backend serializes requests against Spotify
+and gives each operation four seconds, including any token refresh, device
+check and follow-up player read. Successful commands read the player again
+and publish changed snapshots to the Spotify page and Home. The periodic poll
+picks up changes that Spotify applies after that first read.
+
+The backend sends each mutation once. A timeout can occur after Spotify accepts
+a command. **Retry** reads the current snapshot. Rate-limit responses pause
+upstream requests for the same backoff as the player poll.
+
+| HTTP status | Playback problem |
+| --- | --- |
+| 503 | Disconnected or temporarily unavailable |
+| 429 | Rate limited |
+| 422 | Action or target device unsupported |
+| 409 | No active device or the selected device is no longer available |
+| 504 | Request timed out |

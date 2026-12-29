@@ -332,7 +332,13 @@ body {
   flex-wrap: wrap;
 }
 
-:is(.playback__controls, .focus-timer__controls, .local-tasks) :is(button, input):disabled {
+.playback__controls select {
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  font: inherit;
+}
+
+:is(.playback__controls, .focus-timer__controls, .local-tasks) :is(button, input, select):disabled {
   opacity: 0.6;
   cursor: default;
 }

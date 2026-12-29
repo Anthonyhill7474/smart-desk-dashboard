@@ -13,11 +13,11 @@ internal sealed class MockPlayback(TimeProvider clock, params PlaybackTrack[] tr
         new PlaybackTrack("Window Signal", "Copper Meridian", "Quiet Orbit", PlaybackEndpoints.ArtworkPath, 184_000),
         new PlaybackTrack("Paper Antenna", "Marble Current", "Late Reflections", null, 212_000));
 
-    public ValueTask<PlaybackSnapshot?> GetSnapshotAsync(CancellationToken token) =>
-        ValueTask.FromResult<PlaybackSnapshot?>(GetSnapshot());
+    public ValueTask<PlaybackResult<PlaybackSnapshot>> GetSnapshotAsync(CancellationToken token) =>
+        ValueTask.FromResult(new PlaybackResult<PlaybackSnapshot>(GetSnapshot()));
 
-    public ValueTask<PlaybackSnapshot?> ExecuteAsync(PlaybackCommand command, CancellationToken token) =>
-        ValueTask.FromResult(command.Action switch
+    public ValueTask<PlaybackResult<PlaybackSnapshot>> ExecuteAsync(PlaybackCommand command, CancellationToken token) =>
+        ValueTask.FromResult(new PlaybackResult<PlaybackSnapshot>(command.Action switch
         {
             PlaybackAction.Play => Play(),
             PlaybackAction.Pause => Pause(),
@@ -26,8 +26,8 @@ internal sealed class MockPlayback(TimeProvider clock, params PlaybackTrack[] tr
             PlaybackAction.SetVolume => SetVolume(command.Volume),
             PlaybackAction.AdjustVolume => AdjustVolume(command.Volume),
             PlaybackAction.Toggle => Toggle(),
-            _ => throw new ArgumentOutOfRangeException(nameof(command))
-        });
+            _ => null
+        }, PlaybackFailure.Unsupported));
 
     internal PlaybackSnapshot GetSnapshot()
     {

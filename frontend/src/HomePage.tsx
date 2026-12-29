@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getHealth, getPlayback, getTasks, type DashboardPage, type LocalTask, type PlaybackSnapshot } from './api';
+import { getHealth, getPlayback, getTasks, playbackErrorMessage, type DashboardPage, type LocalTask, type PlaybackSnapshot } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 
 type HealthState = 'loading' | 'healthy' | 'unavailable';
@@ -32,7 +32,7 @@ function HomeClock() {
 }
 
 function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
-  const [playback, setPlayback] = useState<PlaybackSnapshot | 'unavailable'>();
+  const [playback, setPlayback] = useState<PlaybackSnapshot | string>();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,11 +43,11 @@ function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
         const snapshot = await getPlayback(controller.signal);
         if (controller.signal.aborted) return;
         setPlayback(snapshot);
-        if (!snapshot.isReadOnly && snapshot.isPlaying && snapshot.track && snapshot.progressMs < snapshot.track.durationMs) {
+        if (!snapshot.isReadOnly && !snapshot.isSpotify && snapshot.isPlaying && snapshot.track && snapshot.progressMs < snapshot.track.durationMs) {
           trackEnd = setTimeout(readPlayback, snapshot.track.durationMs - snapshot.progressMs);
         }
-      } catch {
-        if (!controller.signal.aborted) setPlayback('unavailable');
+      } catch (error) {
+        if (!controller.signal.aborted) setPlayback(playbackErrorMessage(error));
       }
     }
 
@@ -59,7 +59,7 @@ function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
   }, [refreshVersion]);
 
   if (!playback) return <LoadingState message="Loading playback…" />;
-  if (playback === 'unavailable') return <ErrorState message="Playback unavailable." />;
+  if (typeof playback === 'string') return <ErrorState message={playback} />;
   if (!playback.track) return <EmptyState message="No track is playing." />;
 
   const { track, isPlaying } = playback;

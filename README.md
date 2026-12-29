@@ -457,7 +457,7 @@ whose entries contain `id` and `label`. Page IDs are case-sensitive. An unknown
 ID returns HTTP 400 Problem Details and preserves the active page.
 The navigation buttons and page content reflect the returned snapshot.
 
-### Mock playback API
+### Playback API
 
 Development and Production both default to the local mock provider. Set
 `Playback__Provider=Mock` or pass `--Playback:Provider Mock` to select it
@@ -466,9 +466,9 @@ shared by clients and resets when the backend restarts. The fixtures use
 fictional metadata and bundled artwork and require no Spotify account or
 audio files.
 
-Authorized, read-only playback is available with the backend
-`Playback__Provider=Spotify` setting. See the configuration and refresh
-behavior in the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATION.md#spotify-playback-reads).
+Authorized Spotify playback and device controls are available with the
+backend `Playback__Provider=Spotify` setting. See provider setup, device
+selection and error behavior in the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATION.md#spotify-playback-reads).
 
 | Request | Effect |
 | --- | --- |
@@ -494,7 +494,7 @@ and unknown action names return HTTP 400 Problem Details.
 Use `Playback__Provider=Unavailable` to exercise the unavailable state.
 An unrecognized selection also uses the unavailable provider. Playback reads
 and valid actions return HTTP 503 Problem Details when the provider is
-unavailable or a provider call fails. A simulator input returning HTTP 204
+unavailable. Spotify has additional action-specific problem responses. A simulator input returning HTTP 204
 was accepted into the hardware queue. A failed playback action is processed
 once, and the consumer continues with subsequent input. Health, navigation,
 the timer and tasks remain available.

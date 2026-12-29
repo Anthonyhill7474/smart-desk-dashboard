@@ -1352,3 +1352,26 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F044 Control Spotify playback and devices
+
+- Status is **ready** for independent verification. Dependencies F040, F042 and F043 are complete.
+- Added authorized play, pause, previous, next, volume and Spotify Connect device selection through the playback boundary already shared by touch and simulated input. The backend verifies the selected device against a fresh device list and transfers without forcing playback to start. It serializes Spotify requests, honors provider backoff and refreshes the cached player after a successful command. The existing dashboard hub publishes changed playback to Home and the Spotify page.
+- The UI distinguishes disconnected, rate-limited, unsupported, missing-device and timed-out responses. Retry reads the cached player. Each command sends a single mutation, even when a timeout leaves its outcome uncertain. Mock playback remains the default. No new settings or dependencies were added.
+- Files changed: `backend/MockPlayback.cs`, `backend/Playback.cs`, `backend/PlaybackEndpoints.cs`, `backend/Program.cs`, `backend/SpotifyPlayback.cs`, `frontend/src/HomePage.tsx`, `frontend/src/SpotifyPage.tsx`, `frontend/src/api.ts`, `frontend/src/dashboard.css`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/PlaybackApiTests.cs`, `tests/SmartDeskDashboard.Api.Tests/SpotifyPlaybackTests.cs`, `README.md`, `docs/ARCHITECTURE.md`, `docs/SPOTIFY_AUTHORIZATION.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- Passed: `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `dotnet build tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1`, `npm run build --prefix frontend`, `npm test --prefix frontend` (51 tests and subtests) and `git diff --check`. Vite reported the existing SignalR annotation warnings. The supplemental commands `dotnet build /private/tmp/smartdesk-f044-fixtures.Bs9HVM/probe.csproj --no-restore --disable-build-servers -m:1` and `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet /private/tmp/smartdesk-f044-fixtures.Bs9HVM/bin/Debug/net10.0/probe.dll` passed all 26 socket-free Spotify fixture cases.
+- Sandbox limits: `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the tests, then VSTest aborted before executing them because its loopback bind was denied. `npm run test:e2e --prefix frontend` stopped before Chromium because Kestrel could not bind to loopback.
+- Criterion 1 passed in synthetic HTTP fixtures for transport, absolute and relative volume, device listing and selection, missing and restricted devices, and unsupported volume.
+- Criterion 2 passed in socket-free fixtures for single-attempt failed and timed-out skips and in component tests for read-only retries. The hosted touch and simulated Button 5 regression compiles and awaits independent execution.
+- Criterion 3 passed in component tests for refreshed Spotify and Home summaries and distinct error states. Socket-free fixtures verified cache updates, disconnect and rate backoff. The hosted HTTP problem mapping and revision publication checks compile and await independent execution.
+- Remaining verification is the independent hosted backend and browser suites with loopback access. All fixtures use synthetic data. No live Spotify or physical hardware verification was performed, and no new prerequisite was identified.
+
+### Independent verification: F044
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

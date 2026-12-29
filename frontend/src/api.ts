@@ -28,8 +28,7 @@ async function request(path: string, resource: string, options: RequestInit): Pr
 
   if (!response.ok) {
     let problemType: string | undefined;
-    if (response.status === 503
-      && response.headers.get('Content-Type')?.split(';', 1)[0] === 'application/problem+json') {
+    if (response.headers.get('Content-Type')?.split(';', 1)[0] === 'application/problem+json') {
       const problem: unknown = await response.json().catch(() => undefined);
       if (typeof problem === 'object' && problem !== null && 'type' in problem && typeof problem.type === 'string') {
         problemType = problem.type;
@@ -129,6 +128,8 @@ export type PlaybackSnapshot = {
   volume: number | null;
   device: string | null;
   isReadOnly?: boolean;
+  isSpotify?: boolean;
+  canChangeVolume?: boolean;
 };
 
 export type PlaybackAction = 'play' | 'pause' | 'previous' | 'next';
@@ -159,6 +160,8 @@ async function requestPlayback(path: string, options: RequestInit): Promise<Play
     || !('isPlaying' in body) || typeof body.isPlaying !== 'boolean'
     || !('volume' in body) || (body.volume !== null && (!isNonnegativeInteger(body.volume) || body.volume > 100))
     || ('isReadOnly' in body && typeof body.isReadOnly !== 'boolean')
+    || ('isSpotify' in body && typeof body.isSpotify !== 'boolean')
+    || ('canChangeVolume' in body && typeof body.canChangeVolume !== 'boolean')
     || !('device' in body) || (body.device !== null && typeof body.device !== 'string')) {
     throw new ApiError('invalid-response', 'The backend returned an invalid playback response.');
   }
@@ -166,6 +169,8 @@ async function requestPlayback(path: string, options: RequestInit): Promise<Play
   return {
     track: body.track, progressMs: body.progressMs, isPlaying: body.isPlaying,
     volume: body.volume, device: body.device, isReadOnly: 'isReadOnly' in body && body.isReadOnly === true,
+    isSpotify: 'isSpotify' in body && body.isSpotify === true,
+    canChangeVolume: 'canChangeVolume' in body && body.canChangeVolume === true,
   };
 }
 
@@ -184,6 +189,45 @@ export function setPlaybackVolume(volume: number, signal: AbortSignal): Promise<
     body: JSON.stringify({ volume }),
     signal,
   });
+}
+
+export type PlaybackDevice = { id: string | null; name: string; isActive: boolean; isSelectable: boolean };
+
+function isPlaybackDevice(device: unknown): device is PlaybackDevice {
+  return typeof device === 'object' && device !== null
+    && 'id' in device && (device.id === null || typeof device.id === 'string')
+    && 'name' in device && typeof device.name === 'string'
+    && 'isActive' in device && typeof device.isActive === 'boolean'
+    && 'isSelectable' in device && typeof device.isSelectable === 'boolean'
+    && (!device.isSelectable || (typeof device.id === 'string' && device.id.trim().length > 0));
+}
+
+export async function getPlaybackDevices(signal: AbortSignal): Promise<PlaybackDevice[]> {
+  const body = await getJson(`${playbackPath}/devices`, 'Playback devices', { signal });
+  if (!Array.isArray(body) || !body.every(isPlaybackDevice)) {
+    throw new ApiError('invalid-response', 'The backend returned an invalid playback devices response.');
+  }
+  return body;
+}
+
+export function selectPlaybackDevice(deviceId: string, signal: AbortSignal): Promise<PlaybackSnapshot> {
+  return requestPlayback(`${playbackPath}/device`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId }),
+    signal,
+  });
+}
+
+export function playbackErrorMessage(error: unknown): string {
+  switch (error instanceof ApiError ? error.problemType : undefined) {
+    case 'urn:smartdesk:playback:disconnected': return 'Spotify is disconnected.';
+    case 'urn:smartdesk:playback:rate-limited': return 'Spotify playback is rate limited. Try again later.';
+    case 'urn:smartdesk:playback:unsupported': return 'This playback action is unsupported.';
+    case 'urn:smartdesk:playback:device-unavailable': return 'The playback device is unavailable.';
+    case 'urn:smartdesk:playback:timed-out': return 'Playback request timed out.';
+    default: return 'Playback unavailable.';
+  }
 }
 
 export const maxFocusDurationSeconds = 2_147_483_647;

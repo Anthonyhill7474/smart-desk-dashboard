@@ -178,9 +178,9 @@ public class PlaybackApiTests
         internal TaskCompletionSource PreviousStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource ReleasePrevious { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public ValueTask<PlaybackSnapshot?> GetSnapshotAsync(CancellationToken token) => mock.GetSnapshotAsync(token);
+        public ValueTask<PlaybackResult<PlaybackSnapshot>> GetSnapshotAsync(CancellationToken token) => mock.GetSnapshotAsync(token);
 
-        public async ValueTask<PlaybackSnapshot?> ExecuteAsync(PlaybackCommand command, CancellationToken token)
+        public async ValueTask<PlaybackResult<PlaybackSnapshot>> ExecuteAsync(PlaybackCommand command, CancellationToken token)
         {
             Commands.Enqueue(command);
             if (command.Action == PlaybackAction.Previous)

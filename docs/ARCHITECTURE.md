@@ -29,8 +29,10 @@ the next event, preserving the existing bounded queue and input order. An
 asynchronous provider call releases the dashboard state lock while it is
 pending, so touch navigation can continue. Providers should honor cancellation,
 bound their I/O and handle concurrent calls from REST and hardware. The shared
-playback service logs failures without provider exception details. REST reports
-HTTP 503, and hardware dispatch continues without retrying the failed command.
+playback service logs provider exceptions without private details. REST reports
+typed playback failures, and hardware dispatch continues after a failed
+command. The Spotify provider serializes commands and polls, serves player
+snapshots from memory and publishes revisions through the dashboard hub.
 
 `IHardwareProvider` is the dependency-injected boundary for lifecycle,
 availability, logical input events and LED writes. Application services use
@@ -96,7 +98,7 @@ be supplied.
 | `GET /api/settings/integrations` | Returns an uncached snapshot with one allowlisted `spotify` state in Development and Production. |
 | `GET /api/navigation`, `PUT /api/navigation` | List pages and select a page by `pageId`. Returns the selected page and ordered page list. |
 | `GET /api/dashboard/state` | Reads the current dashboard snapshot, with the same shape as the dashboard hub. |
-| `/api/playback`, `/api/focus-timer`, `/api/tasks` | Read and change the module state. Request bodies and response fields are documented in the [README](../README.md#mock-playback-api). |
+| `/api/playback`, `/api/focus-timer`, `/api/tasks` | Read and change the module state. Request bodies and response fields are documented in the [README](../README.md#playback-api). |
 | `/api/simulator/*`, `/api/diagnostics/control-mappings` | Inject logical inputs, set availability, inspect or override RGB, and read effective mappings with the gates above. See the [simulator API](../README.md#hardware-simulator-controls) and [RGB API](../README.md#rgb-output). |
 
 Spotify status reads a local snapshot through the service-specific

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { getPlayback, sendPlaybackAction, setPlaybackVolume, type PlaybackAction, type PlaybackSnapshot } from './api';
+import {
+  ApiError, getPlayback, getPlaybackDevices, playbackErrorMessage, selectPlaybackDevice, sendPlaybackAction,
+  setPlaybackVolume, type PlaybackAction, type PlaybackDevice, type PlaybackSnapshot,
+} from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 import { useControlRefresh } from './useControlRefresh';
 
-type PlaybackRequest = { action?: PlaybackAction; volume?: number };
+type PlaybackRequest = { action: PlaybackAction } | { volume: number } | { deviceId: string } | null;
 
 function formatPosition(milliseconds: number) {
   const seconds = Math.floor(milliseconds / 1000);
@@ -22,31 +25,93 @@ function PlaybackArtwork({ url, spotify }: { url: string | null; spotify?: boole
   );
 }
 
+function DeviceChooser({ disabled, onSelect }: { disabled: boolean; onSelect: (id: string) => void }) {
+  const [version, setVersion] = useState(0);
+  const [devices, setDevices] = useState<PlaybackDevice[] | string>();
+  const [selection, setSelection] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getPlaybackDevices(controller.signal).then(result => {
+      if (!controller.signal.aborted) setDevices(result);
+    }, error => {
+      if (!controller.signal.aborted) setDevices(playbackErrorMessage(error));
+    });
+    return () => controller.abort();
+  }, [version]);
+
+  function reload() {
+    setDevices(undefined);
+    setSelection('');
+    setVersion(current => current + 1);
+  }
+
+  if (!devices) return <LoadingState message="Loading devices…" />;
+  if (typeof devices === 'string') return <ErrorState message={devices} onRetry={reload} />;
+
+  const canSwitch = devices.some(device => device.id === selection && device.isSelectable && !device.isActive);
+  return (
+    <>
+      {devices.length === 0 ? <EmptyState message="No playback devices are available." /> : (
+        <div className="playback__controls">
+          <label htmlFor="playback-device">Playback device</label>
+          <select id="playback-device" value={selection} disabled={disabled}
+            onChange={event => setSelection(event.target.value)}>
+            <option value="">Choose a device</option>
+            {devices.map((device, index) => (
+              <option key={index} value={device.id ?? ''} disabled={!device.isSelectable || device.isActive}>
+                {device.name}{device.isActive ? ' (current)' : ''}{!device.isSelectable ? ' (unsupported)' : ''}
+              </option>
+            ))}
+          </select>
+          <button type="button" disabled={disabled || !canSwitch} onClick={() => onSelect(selection)}>Switch device</button>
+        </div>
+      )}
+      <button type="button" disabled={disabled} onClick={reload}>Refresh devices</button>
+    </>
+  );
+}
+
 export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number }) {
-  const [request, setRequest] = useState<PlaybackRequest>({});
+  const [request, setRequest] = useState<{ command: PlaybackRequest }>({ command: null });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [readError, setReadError] = useState<string>();
+  const [actionError, setActionError] = useState<string>();
+  const [chooseDevice, setChooseDevice] = useState(false);
   const [progress, setProgress] = useState({ position: 0, sampledAt: 0 });
 
   useEffect(() => {
     const controller = new AbortController();
-    const result = request.action
-      ? sendPlaybackAction(request.action, controller.signal)
-      : request.volume !== undefined
-        ? setPlaybackVolume(request.volume, controller.signal)
-        : getPlayback(controller.signal);
+    const { signal } = controller;
+    const { command } = request;
+    const result = !command ? getPlayback(signal)
+      : 'action' in command ? sendPlaybackAction(command.action, signal)
+      : 'volume' in command ? setPlaybackVolume(command.volume, signal)
+      : selectPlaybackDevice(command.deviceId, signal);
 
     result.then(playback => {
-      if (!controller.signal.aborted) {
-        setSnapshot(playback);
-        setProgress({ position: playback.progressMs, sampledAt: performance.now() });
-        setStatus('ready');
+      if (signal.aborted) return;
+      setSnapshot(playback);
+      setProgress({ position: playback.progressMs, sampledAt: performance.now() });
+      setStatus('ready');
+      setReadError(undefined);
+      if (command && 'deviceId' in command) setChooseDevice(false);
+    }, error => {
+      if (signal.aborted) return;
+      const message = playbackErrorMessage(error);
+      const type = error instanceof ApiError ? error.problemType : undefined;
+      if (command) {
+        setActionError(message);
+        if (type === 'urn:smartdesk:playback:unsupported' || type === 'urn:smartdesk:playback:device-unavailable') {
+          setStatus('ready');
+          return;
+        }
+      } else {
+        setReadError(message);
       }
-    }, () => {
-      if (!controller.signal.aborted) {
-        setSnapshot(current => current?.isReadOnly ? undefined : current);
-        setStatus('unavailable');
-      }
+      setSnapshot(current => current?.isSpotify || current?.isReadOnly ? undefined : current);
+      setStatus('unavailable');
     });
 
     return () => controller.abort();
@@ -54,6 +119,7 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
 
   const duration = snapshot?.track?.durationMs ?? 0;
   const isPlaying = Boolean(snapshot?.isPlaying && progress.position < duration);
+  const canPause = snapshot?.isSpotify ? snapshot.isPlaying : isPlaying;
 
   useEffect(() => {
     if (!isPlaying || !snapshot) return;
@@ -68,25 +134,26 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
     return () => clearInterval(interval);
   }, [isPlaying, snapshot, duration]);
 
-  function requestPlayback(next: PlaybackRequest) {
+  function requestPlayback(command: PlaybackRequest = null, clearError = true) {
+    if (clearError) setActionError(undefined);
     setStatus('loading');
-    setRequest(next);
+    setRequest({ command });
   }
 
   const controlsDisabled = status !== 'ready';
   const volume = snapshot?.volume ?? null;
-  useControlRefresh(refreshVersion, status === 'loading', () => requestPlayback({}));
+  const error = readError ?? actionError;
+  useControlRefresh(refreshVersion, status === 'loading', () => requestPlayback(null, false));
 
   return (
     <section aria-labelledby="spotify-title">
       <h1 id="spotify-title">Spotify</h1>
       {status === 'loading' && !snapshot && <LoadingState message="Loading playback…" />}
-      {status === 'unavailable' && (
-        <ErrorState message="Playback unavailable." onRetry={() => requestPlayback({})} />
-      )}
+      {error && <ErrorState message={error} onRetry={() => requestPlayback()} />}
       {snapshot && (
         <div className="playback">
-          <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null} spotify={snapshot.isReadOnly} />
+          <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null}
+            spotify={snapshot.isSpotify || snapshot.isReadOnly} />
           <div className="playback__details">
             {snapshot.track ? (
               <>
@@ -100,27 +167,42 @@ export function SpotifyPage({ refreshVersion = 0 }: { refreshVersion?: number })
                   <span>{formatPosition(progress.position)}</span>
                   <span>{formatPosition(duration)}</span>
                 </div>
-                {!snapshot.isReadOnly && <div className="playback__controls" role="group" aria-label="Playback controls">
-                  <button type="button" disabled={controlsDisabled}
-                    onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
-                  <button type="button" disabled={controlsDisabled}
-                    onClick={() => requestPlayback({ action: isPlaying ? 'pause' : 'play' })}>
-                    {isPlaying ? 'Pause' : 'Play'}
-                  </button>
-                  <button type="button" disabled={controlsDisabled}
-                    onClick={() => requestPlayback({ action: 'next' })}>Next</button>
-                </div>}
-                {volume !== null && (snapshot.isReadOnly
-                  ? <p>Volume {volume}%</p>
-                  : <div className="playback__controls" role="group" aria-label="Volume controls">
-                    <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
-                      onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
-                    <span>Volume {volume}%</span>
-                    <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
-                      onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
-                  </div>)}
               </>
             ) : <EmptyState message="No track is playing." />}
+            {!snapshot.isReadOnly && (snapshot.track || snapshot.isSpotify) && (
+              <div className="playback__controls" role="group" aria-label="Playback controls">
+                <button type="button" disabled={controlsDisabled}
+                  onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
+                <button type="button" disabled={controlsDisabled}
+                  onClick={() => requestPlayback({ action: canPause ? 'pause' : 'play' })}>
+                  {canPause ? 'Pause' : 'Play'}
+                </button>
+                <button type="button" disabled={controlsDisabled}
+                  onClick={() => requestPlayback({ action: 'next' })}>Next</button>
+              </div>
+            )}
+            {(snapshot.track || snapshot.isSpotify) && volume !== null && (
+              snapshot.isReadOnly || (snapshot.isSpotify && !snapshot.canChangeVolume)
+                ? <p>Volume {volume}%</p>
+                : <div className="playback__controls" role="group" aria-label="Volume controls">
+                  <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
+                    onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
+                  <span>Volume {volume}%</span>
+                  <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
+                    onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
+                </div>
+            )}
+            {snapshot.isSpotify && (
+              <>
+                {!snapshot.track && <p>{snapshot.device ?? 'No playback device'}</p>}
+                {snapshot.isReadOnly && snapshot.device && <p>Playback controls are unavailable on this device.</p>}
+                <div className="playback__controls">
+                  <button type="button" disabled={controlsDisabled} aria-expanded={chooseDevice}
+                    onClick={() => setChooseDevice(open => !open)}>Playback devices</button>
+                </div>
+                {chooseDevice && <DeviceChooser disabled={controlsDisabled} onSelect={deviceId => requestPlayback({ deviceId })} />}
+              </>
+            )}
           </div>
         </div>
       )}

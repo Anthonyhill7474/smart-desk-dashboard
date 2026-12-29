@@ -690,7 +690,7 @@
       "Touch and simulated controls call the same backend actions, and failed or timed-out non-idempotent actions are not automatically repeated.",
       "Frontend and backend tests verify refreshed playback and Home summaries and distinguish disconnected, rate-limited and unsupported action states."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "spotify",
     "gates": {
       "packages": [

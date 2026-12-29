@@ -1731,3 +1731,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F047 Display the calendar and upcoming summary
+
+- Status **ready** for independent fixture verification. F046, F031, F081, F086 and their transitive dependencies are complete. The assigned feature has no new prerequisite or feature-specific manual gate.
+- Criterion 1 passed. The Day agenda, seven-date Week overview, and Home next-event summary use the synthetic calendar snapshot. Tests cover multi-day all-day events with exclusive end dates, recurring instances, Melbourne DST times, selecting a date from Week, and loading, empty, unavailable, stale, and error states. A failed refresh retains the last successful snapshot with its actual read time. Home and Calendar share the in-memory refresh state.
+- Criterion 2 passed. Calendar is registered between Spotify and Productivity. Both encoder directions use shared backend contextual control mappings and update a signed scroll-step count carried by dashboard snapshots. Browser tests confirmed scrolling in both views and global buttons 1–3. The selected subview stays in memory while the dashboard is loaded.
+- Criterion 3 passed. Hosted API tests confirmed calendar writes return HTTP 405. No calendar editing controls or event logging were added. Diagnostics use control labels and hardware events. Browser error coverage verified that synthetic provider detail was omitted from the error message.
+- Criterion 4 passed against design v0.2. Reviewed `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/{calendar,home}.md`. Viewed the committed 1024 × 600 `calendar.png`, `calendar-week.png`, and `home.png` in both `docs/design/references/paper/` and `docs/design/references/carbon/`. The implementation uses the shared app rail, semantic tokens, and subview tabs. The Day label also covers other dates opened from Week. Week starts today to match the existing API window, and the next event appears in the existing Home module shortcut. Browser checks cover long content, contrast, rail clearance, target sizes, keyboard focus, gesture conflicts, and reduced motion. The implemented UI was not visually inspected in the sandbox. Owner layout review and Pi display and touch acceptance remain outstanding.
+- Files changed are `backend/{DashboardNavigation,DashboardState,HardwareEventDispatcher,PageControls}.cs`, `frontend/src/{App.tsx,CalendarPage.tsx,HomePage.tsx,SubviewNavigation.tsx,api.ts,dashboard.css,dashboardUpdates.ts,useCalendar.ts}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/{CalendarApi,DashboardNavigation,GlobalNavigationControls,PageControls,PlaybackApi}Tests.cs`, `tests/browser/{calendar_scenarios,dashboard_scenarios,run_smoke,test_simulator_refinements}.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json`, and this entry. No configuration changes are required.
+- In-session `test_backend` passed the build, startup, and all 274 tests. `test_frontend` passed the build and all 61 tests. `test_browser` passed the full `npm run test:e2e` suite. Earlier attempts caught a mapping initializer error and test fixture issues that were corrected. One intermediate browser run also hit an existing intermittent design fixture assertion. It passed on the final run without a change to that fixture.
+- Also passed `npm run build --prefix frontend`, `cd frontend && node --test --test-name-pattern=Calendar tests/components.test.mjs`, `.venv/bin/python -m py_compile tests/browser/calendar_scenarios.py tests/browser/dashboard_scenarios.py tests/browser/run_smoke.py tests/browser/test_simulator_refinements.py`, and `git diff --check`. The direct full frontend run was interrupted during iteration. The final full suite passed through `test_frontend`.
+- The host harness still needs to run independent verification. All feature checks used synthetic data and simulated hardware. No live provider or physical hardware was used.
+
+### Independent verification: F047
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

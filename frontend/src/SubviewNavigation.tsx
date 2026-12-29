@@ -17,7 +17,7 @@ type SubviewNavigationProps<Id extends string> = {
 
 const interactive = [
   'a[href]', 'button', 'input', 'select', 'textarea', 'label', 'summary', 'audio[controls]', 'video[controls]',
-  '[contenteditable]', '[tabindex]', '[role="button"]', '[role="link"]', '[role="slider"]',
+  '[contenteditable]', '[tabindex]:not([data-subview-scroll])', '[role="button"]', '[role="link"]', '[role="slider"]',
   '[role="scrollbar"]', '[role="textbox"]', '[role="combobox"]', '[role="checkbox"]', '[role="switch"]',
   '[data-subview-no-swipe]',
 ].join(', ');

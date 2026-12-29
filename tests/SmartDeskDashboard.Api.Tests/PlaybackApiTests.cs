@@ -109,6 +109,9 @@ public class PlaybackApiTests
         Assert.DoesNotContain(FailingPlaybackProvider.FailureDetails, problem);
 
         await PressButton(2);
+        Assert.Equal(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
+        Assert.Equal("calendar", (await client.GetFromJsonAsync<NavigationSnapshot>("/api/navigation", token))!.ActivePageId);
+        await PressButton(2);
         await Rotate("Clockwise");
         Assert.Equal(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
         Assert.Equal(new EncoderRotationEvent(EncoderDirection.Clockwise), await dispatched.Reader.ReadAsync(token));

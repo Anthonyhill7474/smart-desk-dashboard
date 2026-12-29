@@ -120,6 +120,22 @@ with `kind: "allDay"` carry a `startDate` and an `endDateExclusive` without
 time conversion. The mock supplies individual occurrences with stable IDs
 for its recurring fixtures. The API has no write routes.
 
+The Calendar page and the Home next-event summary share one in-memory
+snapshot. While either page is active, the frontend reads the calendar
+once per minute. If a refresh fails or the provider is still loading,
+the last successful snapshot stays visible with its update time and
+stale status. The frontend does not store calendar details on disk or send
+them to diagnostics.
+
+The week view shows the seven local dates in the API window, starting
+today. The day view uses the same window when opened from a week column.
+The backend inserts Calendar between Spotify and Productivity and routes
+encoder rotation through `PageControls`. Dashboard snapshots carry a
+signed count of Calendar encoder steps so that clients can apply the net
+movement even when intermediate SignalR snapshots are coalesced. The
+selected view and scroll position are presentation state. Buttons 1–3
+continue to use shared backend navigation.
+
 ## Mock weather API
 
 `GET /api/weather` returns a read-only JSON snapshot with HTTP 200 and

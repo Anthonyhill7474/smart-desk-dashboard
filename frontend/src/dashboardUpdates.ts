@@ -6,6 +6,7 @@ export type DashboardSnapshot = {
   revision: number;
   controlRevision?: number;
   playbackRevision?: number;
+  calendarScrollSteps?: number;
 };
 
 function isSnapshot(value: unknown): value is DashboardSnapshot {
@@ -17,7 +18,9 @@ function isSnapshot(value: unknown): value is DashboardSnapshot {
     && (!('controlRevision' in value) || (typeof value.controlRevision === 'number'
       && Number.isSafeInteger(value.controlRevision) && value.controlRevision >= 0))
     && (!('playbackRevision' in value) || (typeof value.playbackRevision === 'number'
-      && Number.isSafeInteger(value.playbackRevision) && value.playbackRevision >= 0));
+      && Number.isSafeInteger(value.playbackRevision) && value.playbackRevision >= 0))
+    && (!('calendarScrollSteps' in value) || (typeof value.calendarScrollSteps === 'number'
+      && Number.isSafeInteger(value.calendarScrollSteps)));
 }
 
 export function subscribeDashboardUpdates(

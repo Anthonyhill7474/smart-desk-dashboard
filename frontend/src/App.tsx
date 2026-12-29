@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getNavigation, selectPage, type DashboardPage } from './api';
 import { AppearanceSettings } from './AppearanceSettings';
+import { CalendarPage, type CalendarSubview } from './CalendarPage';
 import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
 import { HomePage } from './HomePage';
@@ -11,6 +12,7 @@ import { ProductivityPage } from './ProductivityPage';
 import { DeviceSettingsPage } from './DeviceSettingsPage';
 import { SubviewNavigation } from './SubviewNavigation';
 import { useDashboardPalette } from './useDashboardPalette';
+import { useCalendar } from './useCalendar';
 
 type DashboardView = {
   connection: 'connecting' | 'connected' | 'interrupted';
@@ -18,6 +20,7 @@ type DashboardView = {
   isHardwareAvailable?: boolean;
   controlRevision?: number;
   playbackRevision?: number;
+  calendarScrollSteps?: number;
   refreshVersion?: number;
   playbackRefreshVersion?: number;
 };
@@ -26,6 +29,8 @@ export function App() {
   const appearance = useDashboardPalette();
   const [pages, setPages] = useState<DashboardPage[]>([]);
   const [spotifySubview, setSpotifySubview] = useState<SpotifySubview>('playing');
+  const [calendarSubview, setCalendarSubview] = useState<CalendarSubview>('day');
+  const [calendarDate, setCalendarDate] = useState<string>();
   const [settingsSubview, setSettingsSubview] = useState<'services' | 'display'>('services');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
@@ -40,6 +45,7 @@ export function App() {
       isHardwareAvailable: snapshot.isHardwareAvailable,
       controlRevision: snapshot.controlRevision,
       playbackRevision: snapshot.playbackRevision,
+      calendarScrollSteps: snapshot.calendarScrollSteps,
       refreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
         ? current.refreshVersion : received,
       playbackRefreshVersion: current.connection === 'connected' && current.controlRevision === snapshot.controlRevision
@@ -81,6 +87,8 @@ export function App() {
   }
 
   const isHardwareAvailable = dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined;
+  const calendar = useCalendar(pages.some(page => page.id === 'calendar')
+    && (dashboard.activePageId === 'home' || dashboard.activePageId === 'calendar'));
   const pageViews = new Map([
     ['home', () => (
       <HomePage
@@ -89,11 +97,20 @@ export function App() {
         onSelectPage={requestNavigation}
         isHardwareAvailable={isHardwareAvailable}
         refreshVersion={dashboard.playbackRefreshVersion}
+        calendar={calendar}
       />
     )],
     ['spotify', () => (
       <SpotifyPage refreshVersion={dashboard.playbackRefreshVersion}
         subview={spotifySubview} onSelectSubview={setSpotifySubview} />
+    )],
+    ['calendar', () => (
+      <CalendarPage calendar={calendar} subview={calendarSubview} onSelectSubview={setCalendarSubview}
+        selectedDate={calendarDate} onSelectDate={date => {
+          setCalendarDate(date);
+          setCalendarSubview('day');
+        }}
+        scrollSteps={dashboard.connection === 'connected' ? dashboard.calendarScrollSteps : undefined} />
     )],
     ['productivity', () => <ProductivityPage refreshVersion={dashboard.refreshVersion} />],
     ['device-settings', () => (

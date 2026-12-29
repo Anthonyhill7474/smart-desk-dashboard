@@ -5,18 +5,28 @@ namespace SmartDeskDashboard.Api;
 internal sealed class PageControls(
     DashboardNavigation navigation, GlobalNavigationControls globalControls, Playback playback, FocusTimer timer)
 {
+    private readonly Playback playbackService = playback;
+    private long calendarScrollSteps;
+
+    public long CalendarScrollSteps => Interlocked.Read(ref calendarScrollSteps);
+
     private sealed record Mapping(
-        HardwareEvent Input, string Action, Func<Playback, CancellationToken, ValueTask> Apply)
+        HardwareEvent Input, string Action, Func<PageControls, CancellationToken, ValueTask> Apply)
     {
         public Mapping(HardwareEvent input, string action, PlaybackCommand command)
-            : this(input, action, async (playback, token) => { await playback.ExecuteAsync(command, token); })
+            : this(input, action, async (controls, token) => { await controls.playbackService.ExecuteAsync(command, token); })
         {
         }
 
         public Mapping(HardwareEvent input, string action, Action apply)
-            : this(input, action, (_, _) =>
+            : this(input, action, _ => apply())
+        {
+        }
+
+        public Mapping(HardwareEvent input, string action, Action<PageControls> apply)
+            : this(input, action, (controls, _) =>
             {
-                apply();
+                apply(controls);
                 return ValueTask.CompletedTask;
             })
         {
@@ -33,6 +43,13 @@ internal sealed class PageControls(
             new(new EncoderRotationEvent(EncoderDirection.CounterClockwise), "Lower volume", new PlaybackCommand(PlaybackAction.AdjustVolume, -5)),
             new(new EncoderButtonEvent(InputEdge.Pressed), "Play / pause", new PlaybackCommand(PlaybackAction.Toggle))
         ],
+        ["calendar"] =
+        [
+            new(new EncoderRotationEvent(EncoderDirection.Clockwise), "Scroll calendar down",
+                controls => Interlocked.Increment(ref controls.calendarScrollSteps)),
+            new(new EncoderRotationEvent(EncoderDirection.CounterClockwise), "Scroll calendar up",
+                controls => Interlocked.Decrement(ref controls.calendarScrollSteps))
+        ],
         ["productivity"] =
         [
             new(new EncoderRotationEvent(EncoderDirection.Clockwise), "Add one minute", () => timer.AdjustDuration(60)),
@@ -47,7 +64,7 @@ internal sealed class PageControls(
         if (mapping is null)
             return false;
 
-        await mapping.Apply(playback, token);
+        await mapping.Apply(this, token);
         return true;
     }
 

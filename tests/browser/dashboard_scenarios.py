@@ -20,8 +20,12 @@ def expect_active(page, name):
     expect(dashboard_navigation(page).get_by_role("button", name=name, exact=True)).to_have_attribute(
         "aria-current", "page",
     )
-    heading = "Smart Desk Dashboard" if name == "Home" else name
-    expect(page.get_by_role("main").get_by_role("heading", name=heading, exact=True)).to_be_visible()
+    main = page.get_by_role("main")
+    if name == "Calendar":
+        expect(main.get_by_role("tablist", name="Calendar views")).to_be_visible()
+    else:
+        heading = "Smart Desk Dashboard" if name == "Home" else name
+        expect(main.get_by_role("heading", name=heading, exact=True)).to_be_visible()
 
 
 def touch_page(page, name):
@@ -116,7 +120,11 @@ def verify_controls(page, url):
     expect_playback_input("Press encoder", {"isPlaying": False})
 
     press("Button 2")
+    expect_backend_page("calendar", "Calendar")
+    press("Button 2")
     expect_backend_page("productivity", "Productivity")
+    press("Button 3")
+    expect_backend_page("calendar", "Calendar")
     press("Button 3")
     expect_backend_page("spotify", "Spotify")
     expect(devices).to_have_attribute("aria-selected", "true")
@@ -127,6 +135,8 @@ def verify_controls(page, url):
     main.get_by_role("tab", name="Playing", exact=True).tap()
     expect(main.get_by_role("heading", name="Window Signal", exact=True)).to_be_visible()
 
+    press("Button 2")
+    expect_active(page, "Calendar")
     press("Button 2")
     expect_active(page, "Productivity")
     timer = main.get_by_role("region", name="Focus timer")
@@ -147,6 +157,8 @@ def verify_controls(page, url):
     timer.get_by_role("button", name="Reset", exact=True).tap()
     expect(timer.get_by_role("status")).to_have_text("Ready")
 
+    press("Button 3")
+    expect_active(page, "Calendar")
     press("Button 3")
     expect_active(page, "Spotify")
     press("Button 1")

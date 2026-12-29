@@ -985,7 +985,7 @@
       "Calendar details are not written to diagnostic logs and no calendar modification action is exposed.",
       "Follow design v0.2 docs/design/modules/calendar.md and mockup screens calendar and calendar-week; use the shared semantic tokens and accessible subview navigation."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "calendar",
     "gates": {
       "packages": [

@@ -60,8 +60,13 @@ public class CalendarApiTests
                 Assert.Equal(0, upcoming.GetArrayLength());
             }
 
-            using var write = await client.PostAsJsonAsync("/api/calendar", new { title = "Sample event" }, token);
-            Assert.Equal(HttpStatusCode.MethodNotAllowed, write.StatusCode);
+            foreach (var method in new[] { HttpMethod.Post, HttpMethod.Put, HttpMethod.Patch, HttpMethod.Delete })
+            {
+                using var request = new HttpRequestMessage(method, "/api/calendar")
+                    { Content = JsonContent.Create(new { title = "Sample event" }) };
+                using var write = await client.SendAsync(request, token);
+                Assert.Equal(HttpStatusCode.MethodNotAllowed, write.StatusCode);
+            }
             var health = await client.GetFromJsonAsync<JsonElement>("/api/health", token);
             Assert.Equal("healthy", health.GetProperty("status").GetString());
         }

@@ -54,6 +54,71 @@ export async function getHealth(signal?: AbortSignal): Promise<{ status: 'health
 export type DashboardPage = { id: string; label: string };
 export type NavigationSnapshot = { activePageId: string; pages: DashboardPage[] };
 
+export type CalendarOccurrence = { id: string; title: string; seriesId: string | null } & (
+  { kind: 'timed'; start: string; end: string; eventTimeZone: string }
+  | { kind: 'allDay'; startDate: string; endDateExclusive: string }
+);
+
+export type CalendarSnapshot = {
+  status: 'available' | 'empty' | 'loading' | 'unavailable';
+  displayTimeZone: string;
+  date: string;
+  endDateExclusive: string;
+  today: CalendarOccurrence[];
+  upcoming: CalendarOccurrence[];
+};
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isCalendarInstant(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T.*(?:[+-]\d{2}:\d{2}|Z)$/.test(value)
+    && isCalendarDate(value.slice(0, 10)) && Number.isFinite(Date.parse(value));
+}
+
+function isCalendarOccurrence(value: unknown): value is CalendarOccurrence {
+  if (typeof value !== 'object' || value === null
+    || !('id' in value) || typeof value.id !== 'string'
+    || !('title' in value) || typeof value.title !== 'string'
+    || ('seriesId' in value && value.seriesId !== null && typeof value.seriesId !== 'string')
+    || !('kind' in value)) return false;
+
+  if (value.kind === 'allDay') {
+    return 'startDate' in value && isCalendarDate(value.startDate)
+      && 'endDateExclusive' in value && isCalendarDate(value.endDateExclusive)
+      && value.startDate < value.endDateExclusive;
+  }
+  return value.kind === 'timed'
+    && 'start' in value && isCalendarInstant(value.start)
+    && 'end' in value && isCalendarInstant(value.end) && Date.parse(value.start) < Date.parse(value.end)
+    && 'eventTimeZone' in value && typeof value.eventTimeZone === 'string';
+}
+
+export async function getCalendar(signal: AbortSignal): Promise<CalendarSnapshot> {
+  const body = await getJson('/api/calendar', 'Calendar', { signal, cache: 'no-store' });
+  if (typeof body === 'object' && body !== null
+    && 'status' in body && (body.status === 'available' || body.status === 'empty'
+      || body.status === 'loading' || body.status === 'unavailable')
+    && 'date' in body && isCalendarDate(body.date)
+    && 'endDateExclusive' in body && isCalendarDate(body.endDateExclusive)
+    && Date.parse(body.endDateExclusive) - Date.parse(body.date) === 7 * 86_400_000
+    && 'displayTimeZone' in body && typeof body.displayTimeZone === 'string'
+    && 'today' in body && Array.isArray(body.today) && body.today.every(isCalendarOccurrence)
+    && 'upcoming' in body && Array.isArray(body.upcoming) && body.upcoming.every(isCalendarOccurrence)) {
+    try {
+      new Intl.DateTimeFormat(undefined, { timeZone: body.displayTimeZone });
+      return { status: body.status, date: body.date, endDateExclusive: body.endDateExclusive,
+        displayTimeZone: body.displayTimeZone, today: body.today, upcoming: body.upcoming };
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  throw new ApiError('invalid-response', 'The backend returned an invalid calendar response.');
+}
+
 const preferencesPath = '/api/settings/preferences';
 
 async function readAppearanceResponse(path: string, options: RequestInit) {

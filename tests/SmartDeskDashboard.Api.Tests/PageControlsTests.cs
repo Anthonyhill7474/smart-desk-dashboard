@@ -89,6 +89,21 @@ public class PageControlsTests
         playback = await ReadPlayback();
 
         await PressButton(ButtonId.Button2);
+        var calendar = await ReadDashboard();
+        Assert.Equal("calendar", calendar.ActivePageId);
+        await AssertMappings("Scroll calendar down", "Scroll calendar up");
+        await Rotate(EncoderDirection.Clockwise);
+        await Rotate(EncoderDirection.Clockwise);
+        var scrolled = await ReadDashboard();
+        Assert.Equal(calendar.CalendarScrollSteps + 2, scrolled.CalendarScrollSteps);
+        Assert.Equal(calendar.ControlRevision + 2, scrolled.ControlRevision);
+        await Rotate(EncoderDirection.CounterClockwise);
+        await ClickEncoder();
+        Assert.Equal(calendar.CalendarScrollSteps + 1, (await ReadDashboard()).CalendarScrollSteps);
+        Assert.Equal(initialTimer, await ReadTimer());
+        Assert.Equal(playback, await ReadPlayback());
+
+        await PressButton(ButtonId.Button2);
         var productivity = await ReadDashboard();
         Assert.Equal("productivity", productivity.ActivePageId);
         await AssertMappings("Add one minute", "Subtract one minute", "Start / pause / resume");
@@ -99,6 +114,7 @@ public class PageControlsTests
         var adjusted = await ReadDashboard();
         Assert.Equal(productivity.ControlRevision + 1, adjusted.ControlRevision);
         Assert.Equal(productivity.Revision + 1, adjusted.Revision);
+        Assert.Equal(productivity.CalendarScrollSteps, adjusted.CalendarScrollSteps);
         await Rotate(EncoderDirection.CounterClockwise);
         Assert.Equal(initialTimer.DurationSeconds, (await ReadTimer()).DurationSeconds);
         await ClickEncoder();
@@ -116,6 +132,8 @@ public class PageControlsTests
         Assert.Equal(FocusTimerStatus.Running, resumed.Status);
         Assert.Equal(running.SessionId, resumed.SessionId);
         Assert.Equal(playback, await ReadPlayback());
+        await PressButton(ButtonId.Button3);
+        Assert.Equal("calendar", (await ReadDashboard()).ActivePageId);
         await PressButton(ButtonId.Button3);
         Assert.Equal("spotify", (await ReadDashboard()).ActivePageId);
         await PressButton(ButtonId.Button1);

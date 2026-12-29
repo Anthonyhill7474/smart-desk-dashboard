@@ -1914,3 +1914,84 @@ test('Spotify shows distinct action failures and Retry reads without repeating a
     });
   }
 });
+
+test('Calendar shows overlapping all-day and recurring events across Melbourne dates', async (t) => {
+  const { CalendarPage, CalendarSummary } = await vite.ssrLoadModule('/src/CalendarPage.tsx');
+  const workshop = {
+    kind: 'allDay', id: 'workshop', title: 'Sample workshop', seriesId: null,
+    startDate: '2026-10-03', endDateExclusive: '2026-10-05',
+  };
+  const checkIn = (day, offset, endOffset = offset) => ({
+    kind: 'timed', id: `check-in-${day}`, title: 'Sample check-in', seriesId: 'check-in',
+    start: `2026-10-${day}T01:45:00+${offset}:00`, end: `2026-10-${day}T03:15:00+${endOffset}:00`,
+    eventTimeZone: 'Asia/Tokyo',
+  });
+  const midnight = {
+    kind: 'timed', id: 'midnight', title: 'Sample midnight end', seriesId: null,
+    start: '2026-10-04T23:30:00+11:00', end: '2026-10-05T00:00:00+11:00', eventTimeZone: 'Australia/Melbourne',
+  };
+  const transition = checkIn('04', 10, 11);
+  const snapshot = {
+    status: 'available', displayTimeZone: 'Australia/Melbourne',
+    date: '2026-10-04', endDateExclusive: '2026-10-11',
+    today: [workshop, transition, midnight], upcoming: [transition, midnight, checkIn('05', 11)],
+  };
+  const calendar = {
+    status: 'ready', lastSuccess: { snapshot, readAt: new Date('2026-10-03T14:00:00Z') }, retry() {},
+  };
+  const container = await render(t, function CalendarFixture() {
+    const [subview, onSelectSubview] = useState('day');
+    const [selectedDate, setDate] = useState();
+    return createElement('main', null,
+      createElement(CalendarSummary, { calendar }),
+      createElement(CalendarPage, {
+        calendar, subview, onSelectSubview, selectedDate,
+        onSelectDate(date) { setDate(date); onSelectSubview('day'); },
+      }));
+  });
+
+  const day = () => container.querySelector('[aria-label="Day agenda"]');
+  assert.deepEqual(Array.from(day().querySelectorAll('strong')).map(item => item.textContent),
+    ['Sample workshop', 'Sample check-in', 'Sample midnight end']);
+  assert.match(day().textContent, /01:45.*03:15/);
+  const summary = container.querySelector('[aria-label="Next event"]');
+  assert.match(summary.textContent, /01:45.*Sample check-in/);
+
+  await act(() => container.querySelectorAll('[role="tab"]')[1].click());
+  const columns = container.querySelectorAll('[aria-label="Week overview"] section');
+  assert.equal(columns.length, 7);
+  const firstEvent = columns[0].querySelector('li');
+  assert.equal(firstEvent.querySelector('strong').textContent, 'Sample workshop');
+  assert.equal(firstEvent.querySelector('.calendar__event-time').textContent, 'All day');
+  assert.deepEqual(Array.from(columns[1].querySelectorAll('strong')).map(item => item.textContent), ['Sample check-in']);
+  await act(() => columns[1].querySelector('button').click());
+  assert.deepEqual(Array.from(day().querySelectorAll('strong')).map(item => item.textContent), ['Sample check-in']);
+  assert.equal(container.querySelector('[aria-selected="true"]').textContent, 'Day');
+});
+
+test('Calendar request validates the feed and does not expose invalid event data', async (t) => {
+  const { getCalendar } = await vite.ssrLoadModule('/src/api.ts');
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  const snapshot = {
+    status: 'empty', displayTimeZone: 'Australia/Melbourne',
+    date: '2026-10-04', endDateExclusive: '2026-10-11', today: [], upcoming: [],
+  };
+  let response = snapshot;
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, '/api/calendar');
+    assert.equal(options.cache, 'no-store');
+    return Response.json(response);
+  };
+  const signal = new AbortController().signal;
+  assert.deepEqual(await getCalendar(signal), snapshot);
+
+  for (const invalid of [
+    { displayTimeZone: 'Invalid/Zone' }, { date: '2026-09-34' },
+    { upcoming: [{ kind: 'allDay', id: 'event', title: 'Synthetic private title', startDate: '2026-10-05' }] },
+  ]) {
+    response = { ...snapshot, ...invalid };
+    await assert.rejects(getCalendar(signal), error =>
+      error.kind === 'invalid-response' && error.message === 'The backend returned an invalid calendar response.');
+  }
+});

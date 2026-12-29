@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getHealth, getPlayback, getTasks, playbackErrorMessage, type DashboardPage, type LocalTask, type PlaybackSnapshot } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
+import { CalendarSummary } from './CalendarPage';
+import { type CalendarView } from './useCalendar';
 
 type HealthState = 'loading' | 'healthy' | 'unavailable';
 
@@ -10,6 +12,7 @@ type HomePageProps = {
   onSelectPage: (pageId: string) => void;
   isHardwareAvailable?: boolean;
   refreshVersion?: number;
+  calendar?: CalendarView;
 };
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -94,7 +97,7 @@ function TaskSummary() {
   return <p>{open} open {open === 1 ? 'task' : 'tasks'} · {completed} completed</p>;
 }
 
-export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0 }: HomePageProps) {
+export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0, calendar }: HomePageProps) {
   const [health, setHealth] = useState<HealthState>('loading');
 
   useEffect(() => {
@@ -128,6 +131,7 @@ export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAva
               {label}
             </button>
             {id === 'spotify' && <PlaybackSummary refreshVersion={refreshVersion} />}
+            {id === 'calendar' && calendar && <CalendarSummary calendar={calendar} />}
             {id === 'productivity' && <TaskSummary />}
           </div>
         ))}

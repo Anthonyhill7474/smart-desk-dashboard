@@ -12,6 +12,8 @@ internal sealed class HardwareEventDispatcher(
 
     public event Action<HardwareEvent>? EventDispatched;
 
+    public long CalendarScrollSteps => pageControls?.CalendarScrollSteps ?? 0;
+
     public async ValueTask<bool> DispatchAsync(HardwareEvent hardwareEvent, CancellationToken token = default)
     {
         navigationControls.Handle(hardwareEvent);

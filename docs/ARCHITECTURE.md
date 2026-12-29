@@ -230,6 +230,16 @@ same currency by ascending market-local date. A null close marks a missing
 observation. The fixtures are fixed and make no claims about current markets.
 There are no write routes, provider requests or brokerage credentials.
 
+The Investments app sits between Fitness and Device Settings in the shared
+rail. Its Watchlist and History tabs support touch, keyboard and swipe
+navigation. Selecting a watchlist row opens the instrument's read-only
+details and chart. Selection stays in memory for the current dashboard
+session. Charts plot closes in the instrument's currency by calendar date
+and leave a gap at missing observations. Market status describes the fixture
+snapshot, while quote times are displayed in UTC. Home shares the watchlist
+snapshot and summarizes the first configured instrument. If a later request
+fails, the last usable prices remain visible with the original snapshot time.
+
 ## Dashboard appearance
 
 The [v0.2 design pack](design/README.md) defines a single shared component

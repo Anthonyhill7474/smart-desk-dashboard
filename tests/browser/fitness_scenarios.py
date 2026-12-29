@@ -133,7 +133,7 @@ def verify_fitness(page, url):
     expect(sessions).to_have_css("outline-style", "solid")
     check_layout(sessions)
     assert sessions.evaluate("(node) => node.scrollWidth === node.clientWidth")
-    press("Button 2", "Device Settings")
+    press("Button 2", "Investments")
     stage = "offline"
     press("Button 3", "Fitness")
     expect(panel.get_by_text("Fitness unavailable.")).to_be_visible()

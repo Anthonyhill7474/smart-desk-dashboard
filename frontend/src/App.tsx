@@ -7,6 +7,8 @@ import { ErrorState, LoadingState } from './DashboardStates';
 import { FitnessPage, type FitnessSubview } from './FitnessPage';
 import { useFitness } from './useFitness';
 import { HomePage } from './HomePage';
+import { InvestmentsPage, type InvestmentSubview } from './InvestmentsPage';
+import { useInvestments } from './useInvestments';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
 import { HardwareSimulator } from './HardwareSimulator';
 import { SpotifyPage, type SpotifySubview } from './SpotifyPage';
@@ -38,6 +40,8 @@ export function App() {
   const [weatherSubview, setWeatherSubview] = useState<WeatherSubview>('today');
   const [productivitySubview, setProductivitySubview] = useState<ProductivitySubview>('focus');
   const [fitnessSubview, setFitnessSubview] = useState<FitnessSubview>('overview');
+  const [investmentSubview, setInvestmentSubview] = useState<InvestmentSubview>('watchlist');
+  const [investmentSymbol, setInvestmentSymbol] = useState<string>();
   const [settingsSubview, setSettingsSubview] = useState<'services' | 'display'>('services');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
@@ -112,6 +116,8 @@ export function App() {
     && (dashboard.activePageId === 'home' || dashboard.activePageId === 'weather'));
   const fitness = useFitness(pages.some(page => page.id === 'fitness')
     && (dashboard.activePageId === 'home' || dashboard.activePageId === 'fitness'));
+  const investments = useInvestments(pages.some(page => page.id === 'investments')
+    && (dashboard.activePageId === 'home' || dashboard.activePageId === 'investments'));
   const pageViews = new Map([
     ['home', () => (
       <HomePage
@@ -123,6 +129,7 @@ export function App() {
         calendar={calendar}
         weather={weather}
         fitness={fitness}
+        investments={investments}
       />
     )],
     ['spotify', () => (
@@ -147,6 +154,13 @@ export function App() {
     )],
     ['fitness', () => (
       <FitnessPage fitness={fitness} subview={fitnessSubview} onSelectSubview={setFitnessSubview} />
+    )],
+    ['investments', () => (
+      <InvestmentsPage investments={investments} subview={investmentSubview} onSelectSubview={setInvestmentSubview}
+        selectedSymbol={investmentSymbol} onSelectInstrument={symbol => {
+          setInvestmentSymbol(symbol);
+          setInvestmentSubview('history');
+        }} />
     )],
     ['device-settings', () => (
       <SubviewNavigation

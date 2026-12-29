@@ -40,7 +40,7 @@ body {
 .dashboard__nav {
   grid-row: 2;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
   gap: 0.5rem;
   min-block-size: 76px;
   max-block-size: clamp(76px, 35dvh, 210px);
@@ -1205,6 +1205,146 @@ body {
 
 @media (max-width: 600px) {
   .fitness__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.home__modules:has(.investment-summary) {
+  grid-template-columns: repeat(auto-fit, minmax(min(7.75rem, 100%), 1fr));
+}
+
+.investment-summary {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.home__module .investment-summary p {
+  padding-inline: 0;
+}
+
+.investments__source {
+  margin: 0 0 0.25rem;
+  color: var(--text-secondary);
+}
+
+.investments__feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.75rem;
+}
+
+.investment-summary .investments__feedback {
+  margin-block-end: 0.25rem;
+}
+
+.investments__feedback p {
+  margin: 0;
+}
+
+.investments__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.investments__card {
+  padding: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.investments__card :is(h2, p) {
+  margin: 0 0 0.5rem;
+}
+
+.investments__card h2 {
+  font-size: 1.25rem;
+}
+
+.investments__price {
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-weight: 700;
+}
+
+.investments__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.investments__list li + li {
+  margin-block-start: 0.75rem;
+}
+
+.dashboard .investments__list button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 0.5rem;
+  inline-size: 100%;
+  text-align: start;
+}
+
+.investments__list button > span {
+  display: grid;
+}
+
+.investments__list button > span + span {
+  text-align: end;
+}
+
+.investments__list button span span,
+.investments__list li p,
+.investments__axis,
+.investments__range,
+.investments__detail dt {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.investments__list li p {
+  margin: 0.25rem 0 0;
+}
+
+.investments__chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.investments__axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.investments__chart svg {
+  inline-size: 100%;
+  block-size: 7.5rem;
+  color: var(--accent);
+  border-block: 1px solid var(--control-border);
+}
+
+.investments__chart .investments__range {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.investments__detail {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-block-end: 0;
+}
+
+.investments__detail dd {
+  margin: 0;
+  text-align: end;
+}
+
+@media (max-width: 760px) {
+  .investments__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

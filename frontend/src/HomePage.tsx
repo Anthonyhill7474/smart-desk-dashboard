@@ -7,6 +7,8 @@ import { type CalendarView } from './useCalendar';
 
 import { FitnessSummary } from './FitnessPage';
 import type { FitnessView } from './useFitness';
+import { InvestmentSummary } from './InvestmentsPage';
+import type { InvestmentView } from './useInvestments';
 import { WeatherSummary } from './WeatherPage';
 import type { WeatherView } from './useWeather';
 
@@ -21,6 +23,7 @@ type HomePageProps = {
   calendar?: CalendarView;
   weather?: WeatherView;
   fitness?: FitnessView;
+  investments?: InvestmentView;
 };
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
@@ -105,7 +108,9 @@ function TaskSummary() {
   return <p>{open} open {open === 1 ? 'task' : 'tasks'} · {completed} completed</p>;
 }
 
-export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0, calendar, weather, fitness }: HomePageProps) {
+export function HomePage({
+  pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0, calendar, weather, fitness, investments,
+}: HomePageProps) {
   const [health, setHealth] = useState<HealthState>('loading');
 
   useEffect(() => {
@@ -142,6 +147,7 @@ export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAva
             {id === 'calendar' && calendar && <CalendarSummary calendar={calendar} />}
             {id === 'weather' && weather && <WeatherSummary weather={weather} />}
             {id === 'fitness' && fitness && <FitnessSummary fitness={fitness} />}
+            {id === 'investments' && investments && <InvestmentSummary investments={investments} />}
             {id === 'productivity' && <><TaskSummary /><PrioritySummary /></>}
           </div>
         ))}

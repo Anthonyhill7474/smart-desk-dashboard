@@ -1838,3 +1838,24 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F063 Display investment watchlists and charts
+
+- Status **ready** for independent fixture verification. F062, F031, F081, F086 and their transitive dependencies are complete. No structured blocker or feature-specific manual gate applies.
+- Criterion 1 passed. Component tests cover both signed daily changes, AUD and USD prices, exact quote timestamps, market status, feed delay, empty watchlists, invalid configuration and stale responses. Home shows the first configured instrument and shares the watchlist read. Failed refreshes retain the last usable snapshot and display the original backend timestamp.
+- Criterion 2 passed in the 1024 × 600 browser suite. History plots actual calendar spacing and visible currency bounds, with gaps at missing observations. Tests cover tab, swipe and keyboard navigation, row selection and focus, and restoration of the selected instrument and subview after page changes. Simulated global controls reach Investments between Fitness and Device Settings using the existing mappings.
+- Criterion 3 passed. The browser exercised GET-only fixture reads and the read-only instrument detail. The feature exposes presentation controls for navigation and retry. It contains no account, brokerage or transaction workflow.
+- Criterion 4 passed against design v0.2. Reviewed `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/{investments,home}.md`. Viewed both committed 1024 × 600 variants of `investments.png`, `investment-history.png` and `home.png` under `docs/design/references/{paper,carbon}/`. The two-column design uses shared semantic tokens and accessible subview tabs. The charts use dated line markers instead of the reference's illustrative bars, and rows show each instrument's own currency and timestamp. Home integrates the summary under its existing module shortcut. Browser checks cover loading, empty, stale, disconnected, invalid configuration and HTTP error states, long content, rail clearance and clipping, palette contrast, touch targets, keyboard focus, gesture conflicts and reduced motion. The implemented UI was not visually inspected in the sandbox. Owner layout review and physical display and touch acceptance remain outstanding.
+- Files changed are `backend/DashboardNavigation.cs`, `frontend/src/{App.tsx,HomePage.tsx,InvestmentsPage.tsx,api.ts,dashboard.css,useInvestments.ts}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/{DashboardNavigationTests,GlobalNavigationControlsTests}.cs`, `tests/browser/{dashboard_scenarios,fitness_scenarios,investment_scenarios,run_smoke,test_simulator_refinements}.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and this entry. No configuration changes are required.
+- In-session `test_backend` with no arguments passed build, startup and all 283 tests. `test_frontend` with no arguments passed `npm run build` and all 70 tests in `npm test`. `test_browser` with no arguments passed the full `npm run test:e2e` suite. The earlier `cd frontend && node --test --test-name-pattern=Investments tests/components.test.mjs` run caught a test DOM collection assumption that was corrected before the full passing run.
+- Also passed `npm run build --prefix frontend`, `.venv/bin/python -m py_compile tests/browser/investment_scenarios.py tests/browser/run_smoke.py tests/browser/dashboard_scenarios.py tests/browser/fitness_scenarios.py tests/browser/test_simulator_refinements.py` and `git diff --check`. The host harness still needs to run independent verification. All feature checks used synthetic data and simulated hardware.
+
+### Independent verification: F063
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

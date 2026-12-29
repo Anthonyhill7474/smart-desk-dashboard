@@ -2317,3 +2317,107 @@ test('Fitness validates responses and shows empty, invalid and partial records s
   await act(() => retry());
   assert.match(container.textContent, /Some fitness records are invalid.*No bodyweight.*Fixture strength/);
 });
+
+const investmentFixture = {
+  status: 'available', source: 'synthetic', asOf: '2026-03-11T04:00:00Z',
+  instruments: [
+    {
+      symbol: 'SYNTHETF', name: 'Synthetic Broad Market ETF', kind: 'etf', currency: 'AUD', marketStatus: 'open',
+      quote: {
+        price: 102.5, previousClose: 100, quotedAt: '2026-03-11T03:45:00Z',
+        isDelayed: true, delayMinutes: 15, dailyChange: 2.5, dailyChangePercent: 2.5,
+      },
+      history: [{ date: '2026-03-05', close: 97.8 }, { date: '2026-03-06', close: null },
+        { date: '2026-03-09', close: 100 }, { date: '2026-03-10', close: 101 }],
+    },
+    {
+      symbol: 'SYNTHEQ', name: 'Synthetic Industries', kind: 'equity', currency: 'USD', marketStatus: 'closed',
+      quote: {
+        price: 48.75, previousClose: 50, quotedAt: '2026-03-10T20:00:00Z',
+        isDelayed: false, delayMinutes: 0, dailyChange: -1.25, dailyChangePercent: -2.5,
+      },
+      history: [{ date: '2026-03-10', close: 0 }],
+    },
+  ],
+};
+
+test('Investments shows signed changes, timestamps, currency, delay and read-only detail', async (t) => {
+  const { InvestmentsPage, InvestmentSummary } = await vite.ssrLoadModule('/src/InvestmentsPage.tsx');
+  const investments = { status: 'ready', snapshot: investmentFixture, retry() {} };
+  const container = await render(t, function InvestmentFixture() {
+    const [subview, onSelectSubview] = useState('watchlist');
+    const [selectedSymbol, selectInstrument] = useState();
+    return createElement('main', null,
+      createElement(InvestmentSummary, { investments }),
+      createElement(InvestmentsPage, {
+        investments, subview, onSelectSubview, selectedSymbol,
+        onSelectInstrument(symbol) {
+          selectInstrument(symbol);
+          onSelectSubview('history');
+        },
+      }));
+  });
+
+  const active = () => container.querySelector('[role="tabpanel"]:not([hidden])');
+  const [fund, equity] = Array.from(active().querySelectorAll('li'));
+  assert.match(fund.textContent, /SYNTHETF.*AUD 102\.50.*AUD \+2\.50 \(\+2\.50%\).*Open.*Delayed 15 min.*UTC/);
+  assert.match(equity.textContent, /SYNTHEQ.*USD 48\.75.*USD -1\.25 \(-2\.50%\).*Closed.*No simulated delay.*UTC/);
+  assert.equal(fund.querySelector('time').dateTime, investmentFixture.instruments[0].quote.quotedAt);
+  assert.equal(equity.querySelector('time').dateTime, investmentFixture.instruments[1].quote.quotedAt);
+  assert.match(container.querySelector('[aria-label="Investment summary"]').textContent,
+    /SYNTHETF.*AUD 102\.50.*\+2\.50% daily.*Synthetic market data/);
+  const chart = active().querySelector('[role="img"]');
+  assert.match(chart.getAttribute('aria-label'), /SYNTHETF closing price history in AUD.*missing/);
+  assert.equal(chart.querySelectorAll('circle').length, 3);
+  assert.equal(chart.querySelectorAll('line').length, 1);
+
+  await act(() => equity.querySelector('button').click());
+  assert.equal(container.querySelector('h1').textContent, 'SYNTHEQ');
+  const detail = active().querySelector('[aria-label="Instrument detail"]');
+  assert.match(detail.textContent, /Synthetic Industries.*CurrencyUSD.*Market statusClosed.*Quote time.*Feed delayNo simulated delay/);
+  assert.match(active().querySelector('[role="img"]').getAttribute('aria-label'), /USD 0\.00/);
+  assert.equal(active().querySelectorAll('button, input, select, a').length, 0);
+});
+
+test('Investments retains the original snapshot on failure and distinguishes empty and invalid configuration', async (t) => {
+  const { InvestmentsPage } = await vite.ssrLoadModule('/src/InvestmentsPage.tsx');
+  const { useInvestments } = await vite.ssrLoadModule('/src/useInvestments.ts');
+  const { getInvestments } = await vite.ssrLoadModule('/src/api.ts');
+  let response = investmentFixture;
+  const fetch = t.mock.method(globalThis, 'fetch', async () => response
+    ? Response.json(response) : Response.json({ detail: 'Synthetic backend detail' }, { status: 500 }));
+  const signal = new AbortController().signal;
+  assert.deepEqual(await getInvestments(signal), investmentFixture);
+  assert.deepEqual(fetch.mock.calls[0].arguments, ['/api/investments', { signal, cache: 'no-store' }]);
+  for (const overrides of [
+    { source: 'live' },
+    { asOf: '2026-03-11' },
+    { instruments: [investmentFixture.instruments[0], investmentFixture.instruments[0]] },
+    { instruments: [{ ...investmentFixture.instruments[0], history: [{ date: '2026-03-05', close: -1 }] }] },
+  ]) {
+    response = { ...investmentFixture, ...overrides };
+    await assert.rejects(getInvestments(signal), error => error.kind === 'invalid-response');
+  }
+
+  response = investmentFixture;
+  let retry;
+  const refreshed = await render(t, function InvestmentFixture() {
+    const investments = useInvestments(true);
+    retry = investments.retry;
+    return createElement(InvestmentsPage, { investments, subview: 'watchlist' });
+  });
+  response = null;
+  await act(() => retry());
+  assert.match(refreshed.textContent, /Could not load investments.*Stale market data.*SYNTHETF/);
+  assert.equal(refreshed.querySelector('[role="status"] time').dateTime, investmentFixture.asOf);
+  assert.doesNotMatch(refreshed.textContent, /Synthetic backend detail/);
+
+  response = { ...investmentFixture, status: 'empty', instruments: [] };
+  await act(() => retry());
+  assert.match(refreshed.textContent, /investment watchlist is empty/);
+  assert.doesNotMatch(refreshed.textContent, /SYNTHETF|Stale market data/);
+
+  response = { ...response, status: 'invalidConfiguration' };
+  await act(() => retry());
+  assert.match(refreshed.textContent, /investment watchlist configuration is invalid/);
+});

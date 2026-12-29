@@ -254,6 +254,54 @@ export async function getFitness(signal: AbortSignal): Promise<FitnessSnapshot> 
   throw new ApiError('invalid-response', 'The backend returned an invalid fitness response.');
 }
 
+type InvestmentQuote = {
+  price: number; previousClose: number; quotedAt: string; delayMinutes: number; isDelayed: boolean;
+  dailyChange: number; dailyChangePercent: number;
+};
+
+export type InvestmentInstrument = {
+  symbol: string; name: string; kind: 'etf' | 'equity'; currency: string; marketStatus: 'open' | 'closed';
+  quote: InvestmentQuote; history: { date: string; close: number | null }[];
+};
+
+export type InvestmentSnapshot = {
+  status: 'available' | 'empty' | 'invalidConfiguration';
+  source: 'synthetic'; asOf: string; instruments: InvestmentInstrument[];
+};
+
+function isInvestmentQuote(value: unknown): value is InvestmentQuote {
+  return isRecord(value) && isMetric(value.price) && isMetric(value.previousClose) && value.previousClose > 0
+    && isOffsetInstant(value.quotedAt) && isMetric(value.delayMinutes) && Number.isSafeInteger(value.delayMinutes)
+    && value.isDelayed === (value.delayMinutes > 0)
+    && Number.isFinite(value.dailyChange) && Number.isFinite(value.dailyChangePercent);
+}
+
+function isInvestmentInstrument(value: unknown): value is InvestmentInstrument {
+  if (!isRecord(value) || typeof value.symbol !== 'string' || !/^[A-Z0-9]+$/.test(value.symbol)
+    || typeof value.name !== 'string' || !value.name.trim() || (value.kind !== 'etf' && value.kind !== 'equity')
+    || typeof value.currency !== 'string' || !/^[A-Z]{3}$/.test(value.currency)
+    || (value.marketStatus !== 'open' && value.marketStatus !== 'closed') || !isInvestmentQuote(value.quote)
+    || !Array.isArray(value.history)) return false;
+
+  return value.history.every((point, index, history) => isRecord(point) && isDateOnly(point.date)
+    && (index === 0 || history[index - 1].date < point.date)
+    && (point.close === null || isMetric(point.close)));
+}
+
+export async function getInvestments(signal: AbortSignal): Promise<InvestmentSnapshot> {
+  const body = await getJson('/api/investments', 'Investments', { signal, cache: 'no-store' });
+  if (isRecord(body)) {
+    const { status, source, asOf, instruments } = body;
+    if ((status === 'available' || status === 'empty' || status === 'invalidConfiguration')
+      && source === 'synthetic' && isOffsetInstant(asOf) && Array.isArray(instruments)
+      && instruments.every(isInvestmentInstrument) && (status === 'available') === (instruments.length > 0)
+      && new Set(instruments.map(instrument => instrument.symbol)).size === instruments.length) {
+      return { status, source, asOf, instruments };
+    }
+  }
+  throw new ApiError('invalid-response', 'The backend returned an invalid investments response.');
+}
+
 const preferencesPath = '/api/settings/preferences';
 
 async function readAppearanceResponse(path: string, options: RequestInit) {

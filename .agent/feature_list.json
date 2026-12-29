@@ -1452,7 +1452,7 @@
       "No account, brokerage integration or transaction control appears in the UI.",
       "Follow design v0.2 docs/design/modules/investments.md and mockup screens investments and investment-history; use shared semantic tokens and accessible subview navigation, and test read-only instrument detail and market status."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "investments",
     "gates": {
       "packages": [

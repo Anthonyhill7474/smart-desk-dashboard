@@ -431,7 +431,9 @@ def commit_feature(feature, expected_head):
             *sorted(paths)
         ],
         cwd=ROOT,
-        check=True
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
 
     staged_paths = {
@@ -454,7 +456,9 @@ def commit_feature(feature, expected_head):
     subprocess.run(
         ["git", "-c", "core.fsmonitor=false", "diff", "--cached", "--check"],
         cwd=ROOT,
-        check=True
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
 
     message = f"{feature['id']}: {feature['name']}"
@@ -462,7 +466,9 @@ def commit_feature(feature, expected_head):
     subprocess.run(
         ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "commit", "-m", message],
         cwd=ROOT,
-        check=True
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
 
     if git("status", "--porcelain").strip():

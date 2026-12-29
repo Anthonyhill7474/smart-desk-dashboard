@@ -6,9 +6,11 @@ import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -417,6 +419,203 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('"elapsed_seconds": 30', saved)
         self.assertIn("coding: heartbeat", saved)
 
+    def test_event_modes_are_readable_bounded_and_flushed(self):
+        class Output(io.StringIO):
+            def __init__(self):
+                super().__init__()
+                self.flushes = 0
+
+            def flush(self):
+                self.flushes += 1
+                super().flush()
+
+        now = [0]
+        for mode in ("readable", "verbose", "json", "quiet"):
+            with self.subTest(mode=mode):
+                output = Output()
+                with contextlib.redirect_stdout(output):
+                    log = observability.SessionLog(self.owner.directory, "F042", 90, clock=lambda: now[0],
+                                                   output=mode)
+                    start = b'{"type":"item.started","item":{"id":"a","type":"command_execution","command":"npm test"}}'
+                    log.line(start)
+                    log.line(start)
+                    now[0] += 2
+                    log.line(b'{"type":"item.completed","item":{"id":"a","type":"command_execution",'
+                             b'"command":"npm test","exit_code":0,"aggregated_output":'
+                             b'"Build succeeded.\\n0 Warning(s)\\nsecret-value"}}')
+                    log.line(b'{"type":"item.completed","item":{"id":"b","type":"agent_message",'
+                             b'"text":"Bearer raw-secret \\u001b[31m"}}')
+                    log.line(b'{"type":"item.completed","item":{"id":"c","type":"reasoning","text":"private trace"}}')
+                    log.line(b'{"type":"item.completed","item":{"id":"d","type":"file_change",'
+                             b'"changes":[{"kind":"add","path":"private-name"}]}}')
+                    now[0] += 30
+                    log.heartbeat()
+                    log.close()
+                result = output.getvalue()
+                saved = log.path.read_text()
+                self.assertGreater(output.flushes, 0)
+                for secret in ("raw-secret", "secret-value", "private trace", "private-name", "\x1b"):
+                    self.assertNotIn(secret, result + saved)
+                self.assertEqual(saved.count('"stage": "coding: activity started"'), 1)
+                self.assertIn('"duration_ms": 2000', saved)
+                self.assertIn('"changed_files": 1', saved)
+                self.assertIn('"remaining_seconds": 58', saved)
+                self.assertIn('"verbose_output": "0 Warning(s)"', saved)
+                if mode == "json":
+                    self.assertTrue(all(isinstance(json.loads(line), dict) for line in result.splitlines()))
+                elif mode == "quiet":
+                    self.assertNotIn("activity started", result)
+                else:
+                    self.assertIn("activity started", result)
+                    self.assertIn("npm test", result)
+                    self.assertNotIn('"stage":', result)
+                if mode == "verbose":
+                    self.assertIn("Build succeeded.", result)
+
+    def test_json_terminal_wraps_summary_and_flushes(self):
+        sink = io.StringIO()
+        terminal = observability.JsonTerminal(sink)
+        with contextlib.redirect_stdout(terminal):
+            print("Status: pending", flush=True)
+            print('{"timestamp":"now","feature":"F042","stage":"coding: started"}', flush=True)
+        terminal.finish()
+        rows = [json.loads(line) for line in sink.getvalue().splitlines()]
+        self.assertEqual(rows[0]["message"], "Status: pending")
+        self.assertEqual(rows[1]["feature"], "F042")
+
+    def test_json_mode_wraps_complete_status_output(self):
+        self.baseline([feature("F046")])
+        output = io.StringIO()
+        with patch.object(harness, "OwnerState", return_value=self.owner), patch.object(
+            harness, "Runner", return_value=FakeRunner(available=False)
+        ), contextlib.redirect_stdout(output):
+            self.assertEqual(harness.main(["--mode", "isolated", "--status", "--output", "json"]), 0)
+        self.assertTrue(all(isinstance(json.loads(line), dict) for line in output.getvalue().splitlines()))
+
+    def test_json_mode_wraps_a_complete_fake_checkpoint(self):
+        self.baseline([feature("F046")])
+        output = io.StringIO()
+        runner = FakeRunner([self.ready("F046")])
+        with patch.object(harness, "OwnerState", return_value=self.owner), patch.object(
+            harness, "Runner", return_value=runner
+        ), contextlib.redirect_stdout(output):
+            self.assertEqual(harness.main(
+                ["--mode", "isolated", "--feature", "F046", "--autocommit", "--output", "json"]), 0)
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertTrue(any(event.get("stage") == "preparation: session" for event in events))
+        self.assertTrue(any("Commits:" in event.get("message", "") for event in events))
+        self.assertEqual(harness.load_features()[0]["status"], "complete")
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_untrusted_failure_paths_are_not_printed(self):
+        self.baseline([feature("F046")])
+        known = "Protected-file modification detected: 'scripts/verification.py' (governance)."
+        unknown = "Protected-file modification detected: 'scripts/access_token_secret-value' (governance)."
+        self.assertIn("scripts/verification.py", harness.safe_failure_detail(known))
+        self.assertNotIn("secret-value", harness.safe_failure_detail(unknown))
+        self.assertIn("withheld", harness.safe_failure_detail(unknown))
+
+    def test_failed_candidate_default_metadata_and_explicit_opt_out(self):
+        self.baseline([feature("F046")])
+        for options, expect_metadata in (({}, True), ({"no_retain_failed_candidate": True}, False)):
+            execution = record()
+            with self.subTest(options=options), contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(
+                RuntimeError, "verification failed"
+            ):
+                harness.run_sessions(arguments(**options), self.owner,
+                                     FakeRunner([self.ready("F046")], verification_exit=1), execution)
+            paths = execution.get("retained_metadata", [])
+            self.assertEqual(bool(paths), expect_metadata)
+            if paths:
+                directory = Path(paths[0])
+                self.assertFalse((directory / "files").exists())
+                self.assertFalse((directory / "manifest.json").exists())
+                self.assertEqual(json.loads((directory / "metadata.json").read_text())["changed_file_count"], 3)
+                with self.assertRaisesRegex(RuntimeError, "unavailable or unsafe"):
+                    harness.verify_retained(arguments(verify_retained_candidate=directory.name),
+                                            self.owner, FakeRunner(), record())
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_source_retention_refuses_sensitive_content(self):
+        self.baseline([feature("F046")])
+
+        def action(workspace):
+            self.ready("F046")(workspace)
+            (workspace / "README.md").write_text('access_token = "synthetic-secret-value"')
+
+        execution = record()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "verification failed"):
+            harness.run_sessions(arguments(retain_failed_candidate=True), self.owner,
+                                 FakeRunner([action], verification_exit=1), execution)
+        directory = Path(execution["retained_metadata"][0])
+        self.assertFalse((directory / "files").exists())
+        self.assertFalse((directory / "manifest.json").exists())
+        self.assertNotIn("synthetic-secret-value", (directory / "metadata.json").read_text())
+
+    def test_interruption_and_timeout_retain_metadata_without_importing(self):
+        self.baseline([feature("F046")])
+
+        for error in (KeyboardInterrupt(), subprocess.TimeoutExpired("synthetic", 1)):
+            paths = []
+            def action(workspace):
+                paths.append(workspace)
+                self.ready("F046")(workspace)
+                raise error
+
+            execution = record()
+            with self.subTest(error=type(error).__name__), contextlib.redirect_stdout(io.StringIO()), self.assertRaises(
+                type(error)
+            ):
+                harness.run_sessions(arguments(), self.owner, FakeRunner([action]), execution)
+            self.assertEqual(len(execution["retained_metadata"]), 1)
+            self.assertFalse(paths[0].exists())
+            self.assertEqual(harness.load_features()[0]["status"], "pending")
+            self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_unconfirmed_process_cleanup_skips_all_retention(self):
+        self.baseline([feature("F046")])
+
+        def action(workspace):
+            self.ready("F046")(workspace)
+            raise isolation.CleanupUnconfirmed("synthetic cleanup failure")
+
+        execution = record()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(isolation.CleanupUnconfirmed):
+            harness.run_sessions(arguments(retain_failed_candidate=True), self.owner,
+                                 FakeRunner([action]), execution)
+        self.assertNotIn("retained_metadata", execution)
+        self.assertNotIn("retained_candidates", execution)
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_sigterm_retains_metadata_and_restores_handler(self):
+        self.baseline([feature("F046")])
+        marker = self.root.parent / "late-child"
+
+        def action(workspace):
+            self.ready("F046")(workspace)
+            timer = threading.Timer(.2, os.kill, (os.getpid(), signal.SIGTERM))
+            timer.start()
+            try:
+                isolation.run_process(
+                    [sys.executable, "-c", "import sys,time; from pathlib import Path; "
+                     "time.sleep(.7); Path(sys.argv[1]).touch()", str(marker)], workspace, 10)
+            finally:
+                timer.cancel()
+
+        previous = signal.getsignal(signal.SIGTERM)
+        with patch.object(harness, "OwnerState", return_value=self.owner), patch.object(
+            harness, "Runner", return_value=FakeRunner([action])
+        ), contextlib.redirect_stdout(io.StringIO()):
+            result = harness.main(["--mode", "isolated", "--feature", "F046"])
+        self.assertEqual(result, 143)
+        self.assertEqual(signal.getsignal(signal.SIGTERM), previous)
+        saved = self.owner.read("last-run")
+        self.assertEqual(saved["termination"], "interrupted")
+        self.assertEqual(len(saved["retained_metadata"]), 1)
+        self.assertFalse(self.git("status", "--porcelain"))
+        time.sleep(.6)
+        self.assertFalse(marker.exists())
+
     def test_streaming_process_redacts_and_keeps_timeout_cleanup(self):
         with contextlib.redirect_stdout(io.StringIO()):
             log = observability.SessionLog(self.owner.directory, "F046", 10)
@@ -676,6 +875,13 @@ class HarnessTests(unittest.TestCase):
         self.assertTrue(any("target=/work/.git,readonly" in item for item in options))
         self.assertFalse(any(item.startswith("type=volume") for item in options))
         self.assertIn("-f", docker.call_args_list[-1].args[0])
+
+    def test_isolated_cleanup_failure_is_reported_as_unconfirmed(self):
+        self.owner.write("runner", {"image": "sha256:" + hashlib.sha256(b"image").hexdigest()})
+        runner = isolation.Runner(self.root, self.owner)
+        with patch.object(runner, "docker", side_effect=[(0, b""), (1, b""), (1, b"")]):
+            with self.assertRaises(isolation.CleanupUnconfirmed):
+                runner.execute(self.root, self.root / "policy", ["python3"], 1)
 
 
 if __name__ == "__main__":

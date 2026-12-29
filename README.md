@@ -292,8 +292,8 @@ verified work or continue across multiple features.
 python3 scripts/autonomous_agent.py --mode native --status
 python3 scripts/autonomous_agent.py --mode native --dry-run --milestone calendar
 python3 scripts/autonomous_agent.py --mode native --feature F046
-# Retain a private, unverified candidate if a run fails
-python3 scripts/autonomous_agent.py --mode native --feature F046 --retain-failed-candidate
+# Optional: opt in to screened, private, unverified source retention
+python3 scripts/autonomous_agent.py --mode native --feature F046 --retain-failed-candidate --output verbose
 # Optional Docker runner for isolated verification and Linux ARM64 checks
 python3 scripts/autonomous_agent.py --mode isolated --check-isolation
 ```
@@ -306,9 +306,13 @@ and independent regressions from the probed isolated runner. See the setup,
 commands and security limits in the [harness reference](docs/AUTONOMOUS_HARNESS.md)
 and [integration guide](docs/INTEGRATION_SETUP.md).
 
-Coding and verification stream sanitized lifecycle events and heartbeats;
-raw model and command output is intentionally omitted. Failed candidates are
-retained only when explicitly requested and are never automatically imported.
+Coding and verification stream timestamped, allowlisted events and heartbeats.
+Use `--output verbose`, `--output json` or `--output quiet` for other
+presentations. Free-form model and command output is suppressed when it
+cannot be safely classified. Failures retain only private metadata by default,
+not recoverable source; `--no-retain-failed-candidate` disables even that.
+Explicit source retention is screened but cannot guarantee the absence of
+unknown secrets. Retained work is never automatically imported.
 
 ## Running the Application
 

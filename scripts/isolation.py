@@ -18,6 +18,12 @@ IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
 AUTH_VOLUME = "smart-desk-codex-auth"
 IMAGE_FILE = "runner.json"
 SETUP = "Prepare the reviewed Linux runner in docs/AUTONOMOUS_HARNESS.md, then run --check-isolation."
+
+
+class CleanupUnconfirmed(RuntimeError):
+    """The coding process or container could still be running."""
+
+
 PROBE = r"""
 import os, pathlib, socket, sys
 for name in sys.argv[1:]:
@@ -113,13 +119,19 @@ def run_process(command, cwd, timeout, capture=False, env=None, *, interrupt_fir
         raise
     finally:
         # Also clean descendants if a parent exits while its children are still running.
+        cleanup_failed = False
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        process.wait()
+        except OSError:
+            cleanup_failed = True
+        if not cleanup_failed:
+            process.wait()
         if process.stdout:
             process.stdout.close()
+        if cleanup_failed:
+            raise CleanupUnconfirmed("Process cleanup could not be confirmed.")
 
 
 class Runner:
@@ -181,12 +193,15 @@ class Runner:
             return self.docker(arguments, timeout, capture, observer=observer) if observer else self.docker(arguments, timeout, capture)
         finally:
             # Killing the Docker CLI alone does not kill the container.
-            cleanup, _ = self.docker(["rm", "-f", name])
-            if cleanup:
-                inspection, listing = self.docker(["ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
-                                                 capture=True)
-                if inspection or listing.strip():
-                    raise RuntimeError("Container cleanup could not be confirmed.")
+            try:
+                cleanup, _ = self.docker(["rm", "-f", name])
+                if cleanup:
+                    inspection, listing = self.docker(["ps", "-a", "--filter", f"name=^{name}$", "--format", "{{.Names}}"],
+                                                     capture=True)
+                    if inspection or listing.strip():
+                        raise CleanupUnconfirmed("Container cleanup could not be confirmed.")
+            except (OSError, subprocess.SubprocessError):
+                raise CleanupUnconfirmed("Container cleanup could not be confirmed.") from None
 
     def check(self, workspace, policy):
         if not self.available():

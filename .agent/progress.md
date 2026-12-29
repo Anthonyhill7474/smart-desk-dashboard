@@ -1322,3 +1322,12 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — Harness observability and retention defaults
+
+- Baseline: `autonomous-development` at `aba5e1ac4cefb8e3be325fd4d2817d34cc258261`; F042 was already complete. No application feature or approval was changed.
+- Added timestamped readable, verbose, JSON and quiet terminal modes, session headers, safe allowlisted event details, bounded output, progress heartbeats, token counts and summaries. Free-form messages, commands, paths and output are withheld when they cannot be safely classified; structured logs remain independent of terminal mode.
+- At the owner's direction, failure retention defaults to metadata only, not recoverable source. Explicit `--retain-failed-candidate` opts into screened source retention; `--no-retain-failed-candidate` disables retention. Screening cannot guarantee detection of unknown secrets. Verification and approval gates remain mandatory; no candidate is automatically imported. SIGINT and SIGTERM trigger cleanup; retention is skipped if process or container cleanup cannot be confirmed.
+- Files changed: `scripts/autonomous_agent.py`, `scripts/isolation.py`, `scripts/observability.py`, `scripts/verification.py`, `tests/harness/test_harness.py`, `README.md`, `docs/AUTONOMOUS_HARNESS.md` and `.agent/progress.md`.
+- Passed: `python3 -m unittest discover -s tests/harness -p 'test_*.py' -q` (49 tests); `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore`; `npm run build --prefix frontend` (existing SignalR annotation warnings); Python compilation, `git diff --check`, unchanged feature-list check, and `.venv/bin/python scripts/autonomous_agent.py --status --feature F042 --output json` with zero coding sessions.
+- Limitations: real Codex streaming and Docker isolation were not exercised. Output is intentionally restricted to known-safe event values; individual failed verification checks are not identified when the existing verifier does not report them independently. Native same-user execution cannot prevent deliberately detached processes or guarantee source retention is free of unknown secrets.

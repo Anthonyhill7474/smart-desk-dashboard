@@ -67,13 +67,15 @@ Run from the repository root with Python 3.9 or later. Status commands use no AI
 | `--list-approvals`, `--approve ID`, `--revoke ID` | Display reviewed scope, grant or revoke a host approval. `--expires-in-days N` adds a deadline. |
 | `--mode isolated --check-isolation` | Probe protected-file and synthetic credential access with no model invocation. The standalone flag also selects isolated mode. |
 | `--resume-verification Fxxx` | Independently rerun checks for a committed implementation. In isolated mode, also start software verification for a pending live-only acceptance row after its owner gates are satisfied. |
-| `--retain-failed-candidate` | Opt in to private, unverified changed-file retention on a coding or verification failure. |
+| `--retain-failed-candidate` | Explicitly opt in to screened, private, unverified source retention on failure; screening cannot detect all secrets. |
+| `--no-retain-failed-candidate` | Disable failure metadata and source retention. By default only metadata is retained. |
 | `--verify-retained-candidate ID` | After owner review, run gate-checked independent verification in a disposable checkout, without importing or completing the candidate. |
 | `--confirm-manual Fxxx [--attest-live]` | Record owner acceptance after checking the committed implementation and current automated evidence. Live gates require `--attest-live`. |
 | `--clear-blocker Fxxx` | Clear a persisted structured blocker after reviewing the resolution. |
 | `--init` | Create the initial plan when no plan exists. |
 | `--max-iterations N --autocommit` | Run at most N coding attempts. Multi-feature runs require checkpoints. |
 | `--model NAME --effort medium --timeout 1800` | Configure Codex. Defaults are `gpt-6.2-sol`, `medium` and 1,800 seconds. |
+| `--output readable\|verbose\|json\|quiet` | Choose terminal presentation; persistent sanitized JSONL events are independent of this choice. |
 
 `--autocommit` is optional for single-feature runs and manual or verification-only operations. Without it, review and commit the resulting work before resuming. When recovering work from an older harness, review and checkpoint the ready implementation first. A manual checkpoint is labelled as awaiting owner evidence. It is incomplete until the explicit owner command succeeds. The material fingerprint covers the full candidate tree except the feature status file and progress log, including tests and docs. Subsequent material changes can require re-verification and re-acceptance, including changes across modules. Review the printed acceptance criteria before confirming. No live result is inferred from automated tests.
 
@@ -154,26 +156,47 @@ source and must not be used to hold candidate changes. Nested ignore files
 are protected. Path checks are workflow safeguards, not an operating-system
 security boundary against same-user code.
 
-Codex runs with structured output. Only allowlisted lifecycle and activity
-types, numeric usage counts, feature, stage, elapsed time and timeout are
-streamed; arbitrary model messages, commands, tool output and errors are never
-copied into the log. Preparation, coding and independent verification emit
-30-second heartbeats while their subprocesses run. Sanitized JSONL logs are
-created with owner-only permissions under `~/.config/smart-desk-dashboard/session-logs/`.
-The summary identifies the log and reports protected paths and reasons. Paths
-are displayed literally: never put credentials or sensitive configuration in
-filenames. Token counts are shown only when the CLI supplies them.
+Codex runs with structured output. The readable default presents timestamps,
+session settings, lifecycle events, allowed command and message literals,
+file-change counts, exit codes, measured durations and numeric usage when
+available. `verbose` adds more allowlisted output, `json` emits JSONL and
+`quiet` limits activity chatter. The persistent JSONL contains the same
+sanitized events regardless of terminal mode. No private reasoning is shown.
+Arbitrary messages, commands, file names and tool output are withheld; only
+exact, safe allowlisted literals and bounded result lines are displayed.
+Preparation, coding and independent verification emit 30-second heartbeats
+while their subprocesses run, with remaining stage timeout and observed
+file-change counts when available. Quiet mode suppresses terminal heartbeats,
+but they remain in the session log.
+
+Logs are created with owner-only permissions under
+`~/.config/smart-desk-dashboard/session-logs/`; their path is shown at start
+and end. Protected-file diagnostics name trusted tracked paths, but withhold
+untrusted paths that could themselves contain secrets. Never put credentials
+or sensitive configuration in filenames. Token counts are shown only when
+the CLI supplies them.
 
 ## Failed candidate recovery
 
-Without `--retain-failed-candidate`, disposable checkouts are deleted on failure.
-With that flag, changed regular files and a manifest of paths, deletions, modes,
-hashes, feature and baseline commit are saved under an owner-only
-`~/.config/smart-desk-dashboard/candidates/<ID>/` directory. Retained files
-are untrusted and may themselves contain sensitive data; they are not logs.
-They are stored without executable permissions. No retained code is executed,
-applied, committed or marked verified as part of retention. Unsafe files may
-prevent retention; the failure is reported rather than silently promoted.
+Disposable checkouts are deleted on both success and failure. By default, a
+failed coding attempt retains only its feature ID, baseline commit and changed
+file count under an owner-only `~/.config/smart-desk-dashboard/candidates/ID/`
+directory. This metadata contains no file names or source and **cannot recover
+the implementation**. Use `--no-retain-failed-candidate` to disable it.
+
+`--retain-failed-candidate` explicitly opts in to recoverable source retention.
+The harness first screens candidate paths, file types, sizes and common secret
+patterns. Protected paths, binary content or detected sensitive content prevent
+source retention; metadata remains. This screening is conservative but cannot
+guarantee detection of unknown secrets or private data. Opt in only when the
+candidate environment contains synthetic data and you accept that risk.
+Retained files use owner-only permissions and are untrusted; they are not logs.
+Source files are stored without executable permissions. No retained code is
+executed, applied, committed or marked verified as part of retention.
+Retention is skipped if process or container cleanup cannot be confirmed.
+Native process-group cleanup cannot guarantee termination of a same-user
+process that deliberately detaches itself. SIGINT and SIGTERM trigger cleanup;
+SIGKILL, power loss and similar abrupt termination cannot preserve a candidate.
 
 Review the manifest and files as text or with suitable non-executing tools.
 After reviewing the candidate and all test/build scripts, run the following
@@ -183,15 +206,22 @@ explicit command only if you accept that verification executes candidate code:
 python3 scripts/autonomous_agent.py --mode native --verify-retained-candidate ID
 ```
 
-The original base must still be HEAD and the checkout clean. The harness
+Replace `ID` with the printed candidate directory name. The original base must still be HEAD and the checkout clean. The harness
 rechecks paths, hashes, feature handoff, dependencies and owner gates, then
 runs the normal independent checks in a disposable checkout. Success records
 no acceptance evidence, changes no feature status and imports nothing. If
 appropriate, the owner can separately review and apply the changes, checkpoint
 a `ready` implementation, and use `--resume-verification Fxxx` to establish
 normal evidence. A failed or protected-path candidate must first be reconciled
-and reviewed; the verification command will not bypass policy. Delete retained
-data manually after review according to your local retention practices.
+and reviewed; the verification command will not bypass policy. Metadata-only
+records cannot be verified or promoted. Retained source may consume up to 64 MiB
+per candidate, and both records and logs persist until manually removed. After
+review, replace `ID` below with the specific printed directory name to remove
+that candidate; review the target before confirming the interactive removal:
+
+```sh
+rm -ri "$HOME/.config/smart-desk-dashboard/candidates/ID"
+```
 
 ## Schema
 

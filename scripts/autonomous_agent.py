@@ -1,22 +1,26 @@
 
 import argparse
+import ast
 import json
 import re
+import signal
 import subprocess
 import sys
 import os
 import stat
 import tempfile
+import threading
 import hashlib
+import time
 from collections import defaultdict
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, redirect_stdout
 from datetime import datetime, timezone
 from uuid import uuid4
 from pathlib import Path
 from verification import commit_feature, is_allowed_path
 from protection import inspect_even_if_ignored, path_reason, prompt_policy
-from observability import SessionLog
-from isolation import Runner, SETUP, controlled_env, policy_copy, stable_worktree_digest, workspace_copy
+from observability import JsonTerminal, SessionLog, display_text
+from isolation import CleanupUnconfirmed, Runner, SETUP, controlled_env, policy_copy, stable_worktree_digest, workspace_copy
 from native import NativeRunner, LIMITATION, SETUP as NATIVE_SETUP
 from prerequisites import (
     APPROVALS, BLOCKERS, DECISIONS, LIVE, MANUAL, MILESTONES, OwnerState, STATUS,
@@ -228,6 +232,14 @@ CHECK_NAMES = (
 )
 
 
+class TerminationRequested(KeyboardInterrupt):
+    pass
+
+
+def terminate_session(_signum, _frame):
+    raise TerminationRequested()
+
+
 def selected_by(args):
     return lambda feature: ((not args.feature or feature["id"] == args.feature)
                             and (not args.milestone or feature.get("milestone", "foundations") == args.milestone))
@@ -380,45 +392,92 @@ def candidate_checkout(owner, args, record, head, before):
         attempts = record["coding_sessions"]
         try:
             yield directory
-        except BaseException:
-            if getattr(args, "retain_failed_candidate", False) and record["coding_sessions"] > attempts:
+        except BaseException as error:
+            if isinstance(error, CleanupUnconfirmed):
+                print("Candidate retention skipped: process cleanup could not be confirmed.", flush=True)
+            elif not getattr(args, "no_retain_failed_candidate", False) and record["coding_sessions"] > attempts:
                 destination = None
                 try:
                     workspace = Path(directory) / "checkout"
                     after = worktree_entries(workspace, extra=True)
                     changes = changed_entries(before, after)
+                    record["changed_files"] = len(changes)
                     if changes:
-                        if len(changes) > 10000 or sum(
-                            safe_path(workspace, name).stat().st_size for name in changes if name in after
-                        ) > 256 * 1024 * 1024:
-                            raise RuntimeError("Candidate exceeds retention limits.")
                         destination = owner.directory / "candidates" / uuid4().hex
                         destination.mkdir(mode=0o700, parents=True)
-                        manifest = {"feature": record.get("current_feature"), "base": head, "changes": []}
-                        for name in sorted(changes):
-                            entry = {"path": name, "deleted": name not in after}
-                            if name in after:
-                                source = safe_path(workspace, name)
-                                target = safe_path(destination / "files", name)
-                                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                                fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                                with os.fdopen(fd, "wb") as output, source.open("rb") as content:
-                                    for block in iter(lambda: content.read(1024 * 1024), b""):
-                                        output.write(block)
-                                entry.update({"mode": after[name][0], "sha256": after[name][1]})
-                            manifest["changes"].append(entry)
-                        fd = os.open(destination / "manifest.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                        metadata = {"feature": record.get("current_feature"), "base": head,
+                                    "changed_file_count": len(changes)}
+                        fd = os.open(destination / "metadata.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
                         with os.fdopen(fd, "w") as output:
-                            json.dump(manifest, output, indent=2)
-                        record.setdefault("retained_candidates", []).append(str(destination))
-                        print(f"Unverified candidate retained: {destination}", flush=True)
-                        print("Review without executing; do not promote before independent verification.", flush=True)
+                            json.dump(metadata, output, indent=2)
+                        record.setdefault("retained_metadata", []).append(str(destination))
+                        print(f"Failure metadata retained: {destination} (no source content).", flush=True)
+                        if getattr(args, "retain_failed_candidate", False):
+                            retain_source(workspace, destination, after, changes, metadata)
+                            record.setdefault("retained_candidates", []).append(str(destination))
+                            print(f"Unverified candidate retained: {destination}", flush=True)
+                            print("Review without executing; do not promote before independent verification.", flush=True)
                 except (OSError, RuntimeError, subprocess.SubprocessError):
                     print("Candidate retention failed; no candidate was promoted.", flush=True)
                     if destination and destination.exists():
                         record.setdefault("partial_candidates", []).append(str(destination))
                         print(f"Incomplete private retention requires manual review: {destination}", flush=True)
             raise
+
+
+SENSITIVE_CONTENT = re.compile(
+    r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"\bBearer\s+[A-Za-z0-9._~+/\-=]{8,}|"
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"sk-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,})\b|"
+    r"[?&](?:code|access_token|refresh_token|client_secret|code_verifier)=[^&\s]+|"
+    r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|"
+    r"password|code[_-]?verifier|authorization[_-]?code)"
+    r"['\"]?\s*[:=]\s*(?:['\"][^'\"\r\n]{4,}['\"]|[A-Za-z0-9._~+/\-]{8,}))",
+)
+RETAINABLE_SUFFIXES = {".cs", ".csproj", ".css", ".html", ".json", ".md", ".props",
+                       ".py", ".sh", ".ts", ".tsx", ".xml", ".yaml", ".yml"}
+
+
+def retain_source(workspace, destination, after, changes, metadata):
+    if len(changes) > 10000:
+        raise RuntimeError("Candidate exceeds retention limits.")
+    content = {}
+    total = 0
+    for name in sorted(changes):
+        if path_reason(name) or name == REPORT:
+            raise RuntimeError("Candidate contains a protected or sensitive path; only metadata was retained.")
+        if name not in after:
+            continue
+        path = safe_path(workspace, name)
+        if Path(name).suffix.lower() not in RETAINABLE_SUFFIXES and name != ".gitignore":
+            raise RuntimeError("Candidate contains an unsupported file type; only metadata was retained.")
+        size = path.stat().st_size
+        total += size
+        if size > 4 * 1024 * 1024 or total > 64 * 1024 * 1024:
+            raise RuntimeError("Candidate exceeds source retention limits.")
+        data = path.read_bytes()
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise RuntimeError("Candidate contains non-text content; only metadata was retained.") from None
+        if "\0" in text or SENSITIVE_CONTENT.search(text) or hashlib.sha256(data).hexdigest() != after[name][1]:
+            raise RuntimeError("Candidate contains sensitive or changed content; only metadata was retained.")
+        content[name] = data
+    manifest = {"feature": metadata["feature"], "base": metadata["base"], "changes": []}
+    for name in sorted(changes):
+        entry = {"path": name, "deleted": name not in after}
+        if name in after:
+            target = safe_path(destination / "files", name)
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "wb") as output:
+                output.write(content[name])
+            entry.update({"mode": after[name][0], "sha256": after[name][1]})
+        manifest["changes"].append(entry)
+    fd = os.open(destination / "manifest.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "w") as output:
+        json.dump(manifest, output, indent=2)
 
 
 def verify_retained(args, owner, runner, record):
@@ -576,10 +635,21 @@ def load_candidate(workspace):
         raise RuntimeError("Candidate feature plan is invalid.") from None
 
 
-def launch_agent(runner, workspace, policy, prompt, args, record, owner=None, feature="initializer"):
-    observer = SessionLog(owner.directory, feature, 90, phase="preparation") if owner else None
+def launch_agent(runner, workspace, policy, prompt, args, record, owner=None, feature="initializer", name="Initializer"):
+    observer = (SessionLog(owner.directory, feature, 90, phase="preparation",
+                           output=getattr(args, "output", "readable"), record=record) if owner else None)
     if observer:
         record.setdefault("session_logs", []).append(str(observer.path))
+        safe_name = "[withheld]" if SENSITIVE_CONTENT.search(name) else display_text(name)
+        safe_model = "[withheld]" if SENSITIVE_CONTENT.search(args.model) else args.model
+        observer.emit("session", feature_name=safe_name,
+                      iteration=f"{record['coding_sessions'] + 1}/{args.max_iterations}",
+                      execution_mode=runner.mode, model=safe_model, effort=args.effort,
+                      session_timeout=args.timeout,
+                      retention=("disabled" if getattr(args, "no_retain_failed_candidate", False)
+                                 else "source opt-in" if getattr(args, "retain_failed_candidate", False)
+                                 else "metadata only"),
+                      workspace=str(workspace))
     try:
         code, _ = runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "prepare"],
                                  90, coding=True, observer=observer)
@@ -627,7 +697,8 @@ def automated_verify(runner, workspace, policy, features, feature, owner, record
         "checks": checks, "self_contained": mode == "self-contained",
     }))
     previous_log = record.get("session_logs", [])[-1] if record and record.get("session_logs") else None
-    observer = SessionLog(owner.directory, feature["id"], 5400, phase="verification", path=previous_log)
+    observer = SessionLog(owner.directory, feature["id"], 5400, phase="verification", path=previous_log,
+                          output=record.get("output_mode", "readable") if record else "readable", record=record)
     if record is not None and not previous_log:
         record.setdefault("session_logs", []).append(str(observer.path))
     try:
@@ -640,6 +711,8 @@ def automated_verify(runner, workspace, policy, features, feature, owner, record
     finally:
         observer.close()
     if code:
+        if record is not None:
+            record.setdefault("failed_checks", {})[feature["id"]] = ["Independent software verification"]
         raise RuntimeError("Independent software verification failed. No changes imported.")
     enabled = {item["id"] for item in prospective if item["status"] == "complete"}
     check_flags = ("F001", "F002", "F001", "F004", "F005", "F032")
@@ -670,6 +743,7 @@ def save_result(features, feature, owner, checks, entries, head, args, record, m
     identifier = feature["id"]
     manual = bool(feature.get("gates", {}).get("manual"))
     feature["status"] = "awaiting_manual_verification" if manual else "complete"
+    record["current_status"] = feature["status"]
     FEATURE_FILE.write_text(json.dumps(features, indent=2, ensure_ascii=False) + "\n")
     with PROGRESS_FILE.open("a") as progress:
         progress.write(f"\n### Independent verification: {identifier}\n- Result: PASSED ({mode}, software checks)\n")
@@ -848,16 +922,17 @@ def run_sessions(args, owner, runner, record):
                 return "no eligible work"
             identifier = next_row["feature"]
             record["current_feature"] = identifier
+            record["current_status"] = "in progress"
             feature = next(item for item in features if item["id"] == identifier)
-            print(f"Assigning {identifier} ({record['coding_sessions'] + 1}/{args.max_iterations})", flush=True)
             prompt = (CODING_PROMPT.read_text() + f"\n\nImplement {identifier} only. "
                       "Set only its status to ready when done. Use synthetic data."
                       " If blocked, follow the structured blocker protocol." + prompt_policy())
             if identifier == "F071":
                 prompt += "\nApproved publish mode: " + owner.read("approvals")["linux.publish-mode"]["decision"]
-            launch_agent(runner, workspace, policy, prompt, args, record, owner, identifier)
+            launch_agent(runner, workspace, policy, prompt, args, record, owner, identifier, feature["name"])
             after = worktree_entries(workspace, extra=True)
             changes = changed_entries(entries, after)
+            record["changed_files"] = len(changes)
             check_paths(changes)
             check_ignore_integrity(workspace, entries, after)
             ensure_baseline(head, branch)
@@ -865,6 +940,7 @@ def run_sessions(args, owner, runner, record):
                 if changes != {REPORT} or REPORT not in after:
                     raise RuntimeError("Blocker handoff contained unexpected repository changes.")
                 report_blocker(owner, workspace / REPORT, feature, context)
+                record["current_status"] = "blocked"
                 print(f"{identifier} reported a persisted prerequisite.")
                 continue
             updated = load_candidate(workspace)
@@ -935,12 +1011,26 @@ def summary(record):
     if record.get("isolation_probes") == "passed":
         print("Isolation probes passed for this run.")
     print(f"\nTermination: {record['termination']}")
+    if record.get("current_feature"):
+        print(f"Feature: {record['current_feature']} — {record.get('current_status', record['termination'])}")
+    if "duration_seconds" in record:
+        print(f"Duration: {record['duration_seconds']}s")
     print(f"Coding sessions: {record['coding_sessions']}")
+    if "changed_files" in record:
+        print(f"Changed files: {record['changed_files']}")
     print("Completed:", ", ".join(record["completed"]) or "none")
     print("Verified:", ", ".join(record["verified"]) or "none")
     print("Commits:", ", ".join(record["commits"]) or "none")
+    for identifier, checks in record.get("checks", {}).items():
+        print(f"{identifier} checks passed: {', '.join(checks)}")
+    for identifier, checks in record.get("failed_checks", {}).items():
+        print(f"{identifier} checks failed: {', '.join(checks)}")
+    for identifier, usage in record.get("token_usage", {}).items():
+        print(f"{identifier} last reported token usage: {json.dumps(usage, sort_keys=True)}")
     print("Eligible remaining (prerequisite view):",
           ", ".join(row["feature"] for row in record["features"] if row["eligible"]) or "none")
+    print("Blocked or waiting:",
+          ", ".join(row["feature"] for row in record["features"] if row["issues"] and row["status"] != "complete") or "none")
     grouped = defaultdict(list)
     for row in record["features"]:
         for item in row["issues"]:
@@ -957,6 +1047,8 @@ def summary(record):
         print(f"Sanitized session log: {path}")
     for path in record.get("retained_candidates", []):
         print(f"Unverified retained candidate: {path}")
+    for path in record.get("retained_metadata", []):
+        print(f"Failure metadata: {path}")
     for path in record.get("partial_candidates", []):
         print(f"Incomplete retained data (not verifiable): {path}")
     if record["failures"]:
@@ -965,6 +1057,40 @@ def summary(record):
         print(f"Runner: {record['environment']}")
     if grouped or record.get("environment"):
         print(f"Readiness: {STATUS} --mode {record['mode']}")
+    if record.get("retained_candidates"):
+        identifier = Path(record["retained_candidates"][-1]).name
+        print(f"Review first; then: python3 scripts/autonomous_agent.py --mode {record['mode']} "
+              f"--verify-retained-candidate {identifier}")
+    elif record.get("current_feature"):
+        print(f"Next: python3 scripts/autonomous_agent.py --mode {record['mode']} --status "
+              f"--feature {record['current_feature']}")
+
+
+def safe_failure_detail(detail):
+    if detail.startswith(("Invalid feature ID:", "Duplicate feature ID:", "Unexpected files:")):
+        return "Invalid feature plan or unexpected candidate files; untrusted details withheld."
+    if re.match(r"^F\d{3} has unknown dependency:", detail):
+        return "Invalid feature dependency; untrusted details withheld."
+    prefixes = ("Protected-file modification detected:", "Unsafe path in candidate checkout:",
+                "Unsafe parent path in candidate checkout:", "Non-regular or linked file in candidate checkout:",
+                "Oversized file in candidate checkout:", "Initializer changed a path outside its assignment:")
+    if not detail.startswith(prefixes):
+        return display_text(detail)
+    try:
+        tracked = set(run_git("ls-files", "-z").split("\0"))
+    except (OSError, subprocess.SubprocessError):
+        tracked = set()
+    tracked.update({".git", ".git/HEAD", ".git/index", ".git/config", ".git/info/exclude"})
+    quoted = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*" """.strip())
+
+    def replace(match):
+        try:
+            path = ast.literal_eval(match.group())
+        except (ValueError, SyntaxError):
+            return "'[untrusted path withheld]'"
+        return match.group() if isinstance(path, str) and path in tracked else "'[untrusted path withheld]'"
+
+    return display_text(quoted.sub(replace, detail))
 
 
 def main(argv=None):
@@ -985,9 +1111,30 @@ def main(argv=None):
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh"))
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--autocommit", action="store_true")
-    parser.add_argument("--retain-failed-candidate", action="store_true",
-                        help="Privately retain unverified candidate changes after failure.")
+    retention = parser.add_mutually_exclusive_group()
+    retention.add_argument("--retain-failed-candidate", action="store_true",
+                           help="Opt in to screened, unverified source retention after failure.")
+    retention.add_argument("--no-retain-failed-candidate", action="store_true",
+                           help="Disable even metadata retention after failure.")
+    parser.add_argument("--output", choices=("readable", "verbose", "json", "quiet"), default="readable")
     args = parser.parse_args(argv)
+    previous = (signal.signal(signal.SIGTERM, terminate_session)
+                if threading.current_thread() is threading.main_thread() else None)
+    try:
+        if args.output == "json":
+            terminal = JsonTerminal(sys.stdout)
+            try:
+                with redirect_stdout(terminal):
+                    return run_main(args, parser)
+            finally:
+                terminal.finish()
+        return run_main(args, parser)
+    finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
+
+
+def run_main(args, parser):
     if args.mode is None:
         args.mode = "isolated" if args.check_isolation else "native"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}", args.model):
@@ -1019,8 +1166,10 @@ def main(argv=None):
     if (owner_mode or args.confirm_manual) and (Path("/policy/marker").is_file() or os.environ.get("SMART_DESK_HARNESS_CHILD") == "1"):
         parser.error("Owner commands must run outside the isolated execution container.")
     owner = OwnerState()
+    started = time.monotonic()
     record = {"completed": [], "verified": [], "commits": [], "coding_sessions": 0,
-              "features": [], "failures": [], "termination": None, "mode": args.mode}
+              "features": [], "failures": [], "termination": None, "mode": args.mode,
+              "output_mode": args.output}
     report = not owner_mode
     try:
         if owner.directory.resolve().is_relative_to(ROOT):
@@ -1057,20 +1206,31 @@ def main(argv=None):
                 record["termination"] = run_sessions(args, owner, runner, record)
             if not passive:
                 refresh_summary(args, owner, runner, record)
+                record["duration_seconds"] = int(time.monotonic() - started)
                 owner.write("last-run", record)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as error:
         record["termination"] = "interrupted"
+        record["current_status"] = "interrupted"
+        record["duration_seconds"] = int(time.monotonic() - started)
         if report:
+            if not passive:
+                try:
+                    with owner_lock(owner):
+                        owner.write("last-run", record)
+                except (RuntimeError, OSError):
+                    pass
             summary(record)
-        return 130
+        return 143 if isinstance(error, TerminationRequested) else 130
     except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
         # Never print subprocess output, candidate JSON or credentials.
-        detail = str(error) if type(error) is RuntimeError else {
+        detail = safe_failure_detail(str(error)) if isinstance(error, RuntimeError) else {
             subprocess.TimeoutExpired: "Process timed out and was cleaned up.",
             subprocess.CalledProcessError: "Git or a subprocess returned an unexpected failure.",
         }.get(type(error), "Invalid or unavailable local state.")
         record["failures"].append(detail)
         record["termination"] = "unexpected failure"
+        record["current_status"] = "failed"
+        record["duration_seconds"] = int(time.monotonic() - started)
         if report and not passive:
             try:
                 with owner_lock(owner):
@@ -1080,6 +1240,7 @@ def main(argv=None):
         if not report:
             print(f"ERROR: {detail}", file=sys.stderr)
             return 1
+    record["duration_seconds"] = int(time.monotonic() - started)
     if report:
         summary(record)
         if not passive and (owner.directory / "last-run.json").is_file():

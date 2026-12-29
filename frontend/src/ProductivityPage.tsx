@@ -72,6 +72,8 @@ export function FocusSummary({ refreshVersion }: { refreshVersion: number }) {
 
 export type ProductivitySubview = 'focus' | 'tasks' | 'priorities';
 
+const productivityHeading = { focus: 'Focus', tasks: 'Tasks', priorities: 'Daily priorities' };
+
 export function ProductivityPage({
   refreshVersion = 0, subview, onSelectSubview, calendar,
 }: {
@@ -82,16 +84,16 @@ export function ProductivityPage({
 }) {
   const [draft, setDraft] = useState('');
   return (
-    <section className="productivity" aria-labelledby="productivity-title">
+    <section className="productivity" aria-label="Productivity">
       <SubviewNavigation
-        heading={<h1 id="productivity-title">{subview === 'priorities' ? 'Daily priorities' : 'Productivity'}</h1>}
+        heading={<h1>{productivityHeading[subview]}</h1>}
         label="Productivity views" activeId={subview} onSelect={onSelectSubview}
         views={[
           { id: 'focus', label: 'Focus', content: (
             <div className="productivity__focus">
-              <div><FocusTimer refreshVersion={refreshVersion} /></div>
+              <FocusTimer refreshVersion={refreshVersion} />
               <div className="dashboard-panel productivity__summaries">
-                <PrioritySummary />
+                <PrioritySummary showTasks />
                 {calendar && <CalendarSummary calendar={calendar} />}
               </div>
             </div>
@@ -154,15 +156,16 @@ function FocusTimer({ refreshVersion }: { refreshVersion: number }) {
   const canApplyDuration = !durationDisabled && isFocusDuration(seconds) && seconds !== snapshot?.durationSeconds;
 
   return (
-    <>
+    <section className="dashboard-panel focus-timer" aria-labelledby="focus-timer-title">
+      <h2 id="focus-timer-title">Focus timer</h2>
       {status === 'loading' && !snapshot && <LoadingState message="Loading focus timer…" />}
       {status === 'unavailable' && (
         <ErrorState message="Focus timer unavailable." onRetry={() => requestTimer({})} />
       )}
       {snapshot && (
-        <section className="dashboard-panel focus-timer" aria-labelledby="focus-timer-title">
-          <h2 id="focus-timer-title">Focus timer</h2>
-          <p className="focus-timer__remaining" role="timer" aria-label="Time remaining">
+        <>
+          <p className="focus-timer__remaining" role="timer" aria-label="Time remaining"
+            data-long-time={snapshot.remainingMs >= 100 * 60 * 60 * 1000 || undefined}>
             {formatRemaining(snapshot.remainingMs)}
           </p>
           <p className="focus-timer__status" role="status" data-status={snapshot.status}>
@@ -197,8 +200,8 @@ function FocusTimer({ refreshVersion }: { refreshVersion: number }) {
               <button type="submit" disabled={!canApplyDuration}>Set duration</button>
             </fieldset>
           </form>
-        </section>
+        </>
       )}
-    </>
+    </section>
   );
 }

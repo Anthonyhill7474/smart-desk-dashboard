@@ -2095,7 +2095,7 @@
       "Task and priority persistence remain intact, and backend restart retains the documented timer reset behavior; do not add persistent timer sessions.",
       "At 1024 by 600 test empty, unavailable and long-content states, all palettes, touch targets, keyboard access and no unintended clipping."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

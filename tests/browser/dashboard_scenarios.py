@@ -23,6 +23,12 @@ def expect_active(page, name):
     main = page.get_by_role("main")
     if name in ("Calendar", "Weather", "Fitness", "Investments"):
         expect(main.get_by_role("tablist", name=f"{name} views")).to_be_visible()
+    elif name == "Productivity":
+        tabs = main.get_by_role("tablist", name="Productivity views")
+        selected = tabs.get_by_role("tab", selected=True)
+        expect(selected).to_be_visible()
+        title = {"Focus": "Focus", "Tasks": "Tasks", "Priorities": "Daily priorities"}[selected.inner_text()]
+        expect(main.get_by_role("heading", name=title, exact=True, level=1)).to_be_visible()
     elif name == "Spotify":
         expect(main.get_by_role("heading", name="Spotify", exact=True).or_(
             main.get_by_role("heading", name="Playback devices", exact=True)).or_(
@@ -174,12 +180,37 @@ def verify_controls(page, url):
     expect(duration).to_have_value("1500")
     press("Press encoder")
     expect(timer.get_by_role("status")).to_have_text("Focusing")
+    started = page.request.get(f"{url}/api/focus-timer").json()
+    led3 = simulator.locator(".simulator__led-state").nth(2)
+    expect(led3).to_contain_text("rgb(0, 96, 255)")
+
+    tasks_tab = main.get_by_role("tab", name="Tasks", exact=True)
+    priorities_tab = main.get_by_role("tab", name="Priorities", exact=True)
+    tasks_tab.tap()
+    press("Rotate clockwise")
     press("Press encoder")
+    expect(led3).to_contain_text("rgb(255, 160, 0)")
+    priorities_tab.tap()
+    press("Button 1")
+    expect_active(page, "Home")
+    expect(led3).to_contain_text("rgb(255, 160, 0)")
+    touch_page(page, "Productivity")
+    expect(priorities_tab).to_have_attribute("aria-selected", "true")
+    main.get_by_role("tab", name="Focus", exact=True).tap()
     expect(timer.get_by_role("status")).to_have_text("Paused")
+    paused = page.request.get(f"{url}/api/focus-timer").json()
+    assert paused["sessionId"] == started["sessionId"]
+    assert paused["durationSeconds"] == started["durationSeconds"] == 1500
+    assert 0 < paused["remainingMs"] <= started["remainingMs"]
+    priorities_tab.tap()
     press("Press encoder")
+    expect(led3).to_contain_text("rgb(0, 96, 255)")
+    main.get_by_role("tab", name="Focus", exact=True).tap()
     expect(timer.get_by_role("status")).to_have_text("Focusing")
+    assert page.request.get(f"{url}/api/focus-timer").json()["sessionId"] == started["sessionId"]
     timer.get_by_role("button", name="Reset", exact=True).tap()
     expect(timer.get_by_role("status")).to_have_text("Ready")
+    expect(led3).to_contain_text("Off")
 
     press("Button 3")
     expect_active(page, "Weather")

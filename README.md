@@ -453,9 +453,9 @@ and the volume buttons adjust the level in five-point steps. **Paper Antenna**
 shows the artwork fallback. If playback is unavailable, **Retry** reloads the
 current state and the app rail remains available.
 
-Open **Productivity** at 1024 × 600 and check that the countdown and all
-controls fit on screen alongside today's priority completion and the next
-event from Calendar. Home also shows today's priority count alongside its
+Open **Productivity** at 1024 × 600 and check that the **Focus** countdown
+and controls fit alongside today's priorities and the next event from Calendar.
+Home also shows today's priority count alongside its
 existing task and calendar summaries. Adjust **Duration (seconds)** with the
 one-minute buttons or enter a positive whole number, then tap **Set duration**. Tap
 **Start**, **Pause**, **Resume**, and **Reset** to check that the countdown
@@ -467,15 +467,16 @@ refreshes its state when opened. If a request fails, **Retry** reads the
 current state. A backend restart resets the timer to its default idle
 session. Daily priorities persist with the local tasks.
 
-The **Tasks** panel on **Productivity** shows your saved tasks. Enter a task
+The **Tasks** tab shows your saved tasks and their overall completion. Enter a task
 title and tap **Add task**. Tap **Complete** to mark it done or **Remove** to
 delete it. Completed tasks stay visible until removed. If adding a task fails,
 the title stays in the field and **Retry** attempts the save again. Reload the
 dashboard and reopen **Productivity** to see the saved list.
 
-At 1024 × 600, add enough tasks to fill the list, then scroll to the last one.
-Check that the app rail and focus timer controls stay reachable while the list
-scrolls.
+At 1024 × 600, fill the task list and priority cards, then scroll to the last
+item. The tabs and app rail stay reachable. Use the tabs or swipe horizontally
+on non-interactive content to move among Focus, Tasks and Priorities. The
+encoder keeps its Focus actions on all three tabs.
 
 ### Dashboard navigation
 

@@ -15,6 +15,8 @@ def verify_priorities(page, url):
     active = "productivity"
     palette = "carbon"
     stage = "loading"
+    task_state = "ready"
+    timer_state = "ready"
     long_title = "ReviewTheSyntheticPriorityWithAnUnbrokenTitle" * 5
     tasks = [
         {"id": "review", "title": long_title, "isCompleted": False},
@@ -37,9 +39,20 @@ def verify_priorities(page, url):
                 "dayStart": "07:00", "nightPalette": "carbon", "nightStart": "21:00",
             }})
         elif path == "/api/focus-timer":
-            route.fulfill(json={"sessionId": 1, "status": "Paused", "remainingMs": 90000, "durationSeconds": 120})
+            if timer_state == "offline":
+                route.abort("internetdisconnected")
+            elif timer_state == "long":
+                route.fulfill(json={"sessionId": 1, "status": "Idle", "remainingMs": 2_147_483_647_000,
+                                    "durationSeconds": 2_147_483_647})
+            else:
+                route.fulfill(json={"sessionId": 1, "status": "Paused", "remainingMs": 90000, "durationSeconds": 120})
         elif path == "/api/tasks":
-            route.fulfill(json=tasks)
+            if task_state == "offline":
+                route.abort("internetdisconnected")
+            elif task_state == "empty":
+                route.fulfill(json=[])
+            else:
+                route.fulfill(json=tasks)
         elif path == "/api/tasks/priorities":
             if stage == "loading":
                 return
@@ -128,6 +141,66 @@ def verify_priorities(page, url):
     expect(main.get_by_role("timer")).to_have_text("1:30")
     page.reload(wait_until="domcontentloaded")
     expect(focus).to_have_attribute("aria-selected", "true")
+
+    # Each view stays usable when another view can't load.
+    task_state = timer_state = "offline"
+    task_tab = tablist.get_by_role("tab", name="Tasks")
+    task_tab.tap()
+    task_panel = main.get_by_role("tabpanel", name="Tasks")
+    expect(main.get_by_role("heading", name="Tasks", level=1)).to_be_visible()
+    expect(task_panel.get_by_text("Tasks unavailable.", exact=True)).to_be_visible()
+    task_state = "empty"
+    task_panel.get_by_role("button", name="Retry").tap()
+    expect(task_panel.get_by_text("No tasks yet.", exact=True)).to_be_visible()
+    focus.tap()
+    timer_panel = main.get_by_role("region", name="Focus timer")
+    expect(timer_panel.get_by_text("Focus timer unavailable.", exact=True)).to_be_visible()
+    timer_state = "ready"
+    timer_panel.get_by_role("button", name="Retry").tap()
+    expect(timer_panel.get_by_role("timer")).to_have_text("1:30")
+
+    task_state = "ready"
+    tasks.extend({"id": f"task-{i}", "title": f"Fixture task {i}", "isCompleted": False} for i in range(12))
+    task_tab.tap()
+    task_list = task_panel.get_by_role("list", name="Local tasks")
+    completion = task_panel.get_by_role("region", name="Task completion")
+    expect(completion.get_by_text("1 of 15 complete")).to_be_visible()
+    expect(completion.get_by_role("progressbar")).to_have_attribute("max", "15")
+    for palette in PALETTES:
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(dashboard).to_have_css("background-color", PALETTES[palette])
+        expect_contrast(completion.get_by_text("1 of 15 complete"), "color", 4.5)
+        expect(completion.get_by_role("progressbar")).to_be_in_viewport(ratio=0.99)
+        expect_rail_layout(nav)
+    task_panel.get_by_label("Task title").focus()
+    page.keyboard.press("Tab")
+    expect(task_list).to_be_focused()
+    expect(task_list).to_have_css("outline-style", "solid")
+    pointer_drag(task_list.get_by_text(long_title, exact=True), 180, 240, 20, -120)
+    expect(task_tab).to_have_attribute("aria-selected", "true")
+    task_list.press("End")
+    last_task = task_list.get_by_role("button", name="Remove Fixture task 11", exact=True)
+    expect(last_task).to_be_in_viewport(ratio=0.99)
+    expect_controls_fit(page, task_panel.get_by_role("button", name="Add task").locator(".."))
+    expect_rail_layout(nav)
+
+    priorities.tap()
+    cards = panel.get_by_role("list", name="Daily priorities")
+    expect(cards.get_by_role("listitem")).to_have_count(15)
+    panel.get_by_label("Task to prioritise").focus()
+    page.keyboard.press("Tab")
+    expect(cards).to_be_focused()
+    expect(cards).to_have_css("outline-style", "solid")
+    cards.press("End")
+    expect(cards.get_by_role("button", name="Remove priority for Fixture task 11", exact=True)).to_be_in_viewport(ratio=0.99)
+    expect_rail_layout(nav)
+
+    timer_state = "long"
+    focus.tap()
+    countdown = timer_panel.get_by_role("timer")
+    expect(countdown).to_have_text("596523:14:07")
+    assert countdown.evaluate("node => node.scrollWidth <= node.clientWidth")
+    expect_controls_fit(page, timer_panel)
 
 
 def verify_focus_summaries(page, url):

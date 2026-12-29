@@ -1930,3 +1930,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-30 — F090 Refine Productivity views
+
+- Status **ready** for independent fixture verification. F086, F025, F029, F055 and their transitive dependencies are complete. The existing fixtures gate covers F090.
+- Criterion 1 passed. The shared tabs present Focus, Tasks and Daily priorities. Focus emphasizes the countdown and existing timer actions beside today's priority tasks, completion and the next calendar event. Tasks presents completion across all saved tasks. The daily priority cards retain assignment and removal and support keyboard scrolling as the list grows.
+- Criterion 2 passed. The browser and simulated hardware checks covered both encoder directions, press to start, pause and resume, and LED 3 during running, paused and reset states. Moving through Tasks, Priorities, Home and back to Focus preserved the selected subview and the active session ID and duration. The running countdown continued across navigation.
+- Criterion 3 passed. The browser exercised task creation and completion and priority assignment and removal. It restarted the backend and verified saved task and priority state and the default idle timer. Focus uses the existing in-memory timer.
+- Criterion 4 passed in the 1024 × 600 browser suite. Checks covered loading, empty, unavailable, stale and recovery states, all three palettes, contrast, touch targets, visible keyboard focus, swipes and vertical gesture exclusions, reduced motion, rail clearance and long content. The suite reached the end of 15 saved tasks and priority cards and checked the longest supported timer value.
+- Reviewed design v0.2 in `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/productivity.md`. Viewed both committed 1024 × 600 PNGs for `productivity`, `tasks` and `priorities` under `docs/design/references/{paper,carbon}/`. Focus keeps the seconds input, one-minute adjustments and Calendar summary. The task completion panel counts all saved tasks. The priority layout follows the saved assignments, with completion managed in Tasks. The implemented UI was not visually inspected in the sandbox. Owner layout review under F092 and physical display and touch acceptance remain outstanding.
+- Files changed are `frontend/src/{DailyPriorities.tsx,LocalTasks.tsx,ProductivityPage.tsx,dashboard.css}`, `frontend/tests/components.test.mjs`, `tests/browser/{dashboard_scenarios,priority_scenarios}.py`, `README.md`, `.agent/feature_list.json` and this entry. The feature uses existing configuration, storage and hardware mappings.
+- In-session `test_backend {}` passed build, startup and all 283 backend tests. `test_frontend {}` passed `npm run build` and all 72 tests in `npm test` on the final run after updating the heading expectations. `test_browser {}` passed the full `npm run test:e2e` suite on the fifth run after corrections to keyboard focus setup, summary spacing, timer alignment and accessible region names. `.venv/bin/python -m py_compile tests/browser/dashboard_scenarios.py tests/browser/priority_scenarios.py` and `git diff --check` passed.
+- All feature checks used synthetic data and simulated hardware. The remaining work is independent fixture verification and the existing owner and physical-device acceptance. No structured blocker applies.
+
+### Independent verification: F090
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

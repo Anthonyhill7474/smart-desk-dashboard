@@ -67,7 +67,7 @@ function useDailyPriorities() {
   return { reading, status, error, reload, change };
 }
 
-export function PrioritySummary() {
+export function PrioritySummary({ showTasks = false }: { showTasks?: boolean }) {
   const { reading, status, error, reload } = useDailyPriorities();
   const priorities = reading?.snapshot.priorities ?? [];
   const completed = priorities.filter(task => task.isCompleted).length;
@@ -84,7 +84,21 @@ export function PrioritySummary() {
         </p>
       )}
       {reading && (priorities.length > 0 ? (
-        <p>{completed} of {priorities.length} complete · {priorities.length - completed} open</p>
+        <>
+          {showTasks && (
+            <ul className="priority-summary__list" aria-label="Priority tasks" role="list" tabIndex={0} data-subview-scroll>
+              {priorities.map(task => (
+                <li key={task.id}>
+                  <strong>{task.title}</strong>
+                  <span>{task.isCompleted ? 'Completed' : 'Open'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p>{completed} of {priorities.length} complete · {priorities.length - completed} open</p>
+          {showTasks && <progress className="productivity__progress" aria-label="Today’s priority completion"
+            value={completed} max={priorities.length} />}
+        </>
       ) : <EmptyState message={status === 'ready' ? 'No priorities today.' : 'The last loaded list was empty.'} />)}
     </section>
   );
@@ -128,7 +142,7 @@ export function DailyPriorities() {
               ? 'The last loaded list was empty.'
               : 'No priorities today.'} />
           ) : (
-            <ul role="list" aria-label="Daily priorities" className="daily-priorities__cards">
+            <ul role="list" aria-label="Daily priorities" className="daily-priorities__cards" tabIndex={0} data-subview-scroll>
               {snapshot.priorities.map(task => (
                 <li key={task.id} className="dashboard-panel daily-priorities__card">
                   <h2>{task.title}</h2>

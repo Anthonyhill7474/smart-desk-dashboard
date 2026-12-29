@@ -404,7 +404,7 @@ test('App starts on Home and opens all registered modules with the navigation bu
     const page = registered[index];
     await act(() => buttons[index].click());
     assert.deepEqual(selected(), [page.label]);
-    assert.equal(heading(), index === 0 ? 'Smart Desk Dashboard' : page.label);
+    assert.equal(heading(), { home: 'Smart Desk Dashboard', productivity: 'Focus' }[page.id] ?? page.label);
   }
 
   const selections = fetch.mock.calls.flatMap(({ arguments: [url, options] }) =>
@@ -470,7 +470,7 @@ test('Home shows live hardware availability and opens each module by touch while
     await act(() => button.click());
     assert.equal(selections.at(-1), id);
     await act(() => socket.receive(dashboardUpdate(id, false, ++revision)));
-    assert.equal(container.querySelector('main h1').textContent, label);
+    assert.equal(container.querySelector('main h1').textContent, id === 'productivity' ? 'Focus' : label);
     await act(() => socket.receive(dashboardUpdate('home', false, ++revision)));
   }
   assert.deepEqual(selections, ['spotify', 'productivity', 'device-settings']);
@@ -840,7 +840,7 @@ test('Spotify reports a failed action, supports retry, and keeps the other pages
   assert.match(main.textContent, /Window Signal/);
   assert.ok(Array.from(main.querySelectorAll('.playback__controls button')).every(button => button.disabled));
   await click(nav, 'Productivity');
-  assert.equal(main.querySelector('h1').textContent, 'Productivity');
+  assert.equal(main.querySelector('h1').textContent, 'Focus');
   assert.doesNotMatch(main.textContent, /Playback unavailable/);
 
   await click(nav, 'Spotify');
@@ -1030,6 +1030,8 @@ test('Focus and Home show today’s priorities and the next sample event indepen
   const calendarSummary = () => container.querySelector('.calendar-summary');
 
   assert.match(prioritySummary().textContent, /1 of 2 complete · 1 open/);
+  assert.equal(prioritySummary().querySelectorAll('li').length, 2);
+  assert.equal(prioritySummary().querySelector('progress').getAttribute('value'), '1');
   assert.match(calendarSummary().textContent, /13:00.*Sample planning.*Sample calendar/);
   assert.equal(container.querySelector('[role="timer"]').textContent, '25:00');
 
@@ -1070,7 +1072,7 @@ function selectProductivityView(container, label) {
 }
 
 function taskControls(container) {
-  const panel = container.querySelector('[aria-labelledby="local-tasks-title"]');
+  const panel = container.querySelector('.local-tasks');
   const input = panel.querySelector('#local-task-title');
   const tap = label => act(() => Array.from(panel.querySelectorAll('button'))
     .find(button => (button.getAttribute('aria-label') ?? button.textContent) === label).click());
@@ -1111,6 +1113,7 @@ test('Productivity manages local tasks and restores the saved list on a fresh lo
   await t.test('create, complete and remove with the task controls', async (step) => {
     const container = await renderProductivity(step, 'tasks');
     const { panel, input, enterTitle, submit, tap } = taskControls(container);
+    assert.match(panel.textContent, /0 of 1 complete/);
     assert.match(panel.textContent, /Old task/);
     await enterTitle('  Water the plants  ');
     await submit();
@@ -1119,9 +1122,11 @@ test('Productivity manages local tasks and restores the saved list on a fresh lo
       ['Old task', 'Water the plants']);
     await tap('Complete Water the plants');
     assert.match(panel.textContent, /Water the plantsCompleted/);
+    assert.match(panel.textContent, /1 of 2 complete/);
     assert.ok(!panel.querySelector('[aria-label="Complete Water the plants"]'));
     await tap('Remove Old task');
     assert.doesNotMatch(panel.textContent, /Old task/);
+    assert.match(panel.textContent, /1 of 1 complete/);
     assert.deepEqual(requests, [
       ['GET', tasksPath], ['POST', tasksPath], ['PUT', `${tasksPath}/new/complete`],
       ['DELETE', `${tasksPath}/old`],
@@ -1332,7 +1337,7 @@ test('App follows the backend snapshot before and after a selection request', as
   assert.equal(selectionRequests, 1);
 
   await act(() => selection.resolve(navigationResponse('productivity')));
-  assert.equal(heading(), 'Productivity');
+  assert.equal(heading(), 'Focus');
   assert.equal(selected(), 'Productivity');
   assert.equal(spotify.hasAttribute('aria-disabled'), false);
   assert.ok(container.contains(spotify), 'The rail button stays mounted after selection');
@@ -1850,7 +1855,7 @@ test('Simulator shows current mappings and recent events while touch works throu
   assert.equal(productivity.disabled, false);
   await act(async () => { productivity.click(); });
   await act(() => dashboard.receive(dashboardUpdate('productivity', false, 3)));
-  assert.equal(container.querySelector('main h1').textContent, 'Productivity');
+  assert.equal(container.querySelector('main h1').textContent, 'Focus');
   assert.match(panel.textContent, /Active page · Productivity/);
   assert.deepEqual(descriptions('Effective control mappings'), [
     'Button 1 · Home', 'Button 2 · Next', 'Button 3 · Previous', 'Encoder clockwise · Add one minute',

@@ -1,4 +1,8 @@
-"""Allowlisted Codex lifecycle telemetry; never persist model or tool text."""
+"""Allowlisted Codex lifecycle telemetry.
+
+Tool output and reasoning are never persisted. The only model text kept is a
+short marked progress line or plan step that passes screening.
+"""
 
 import json
 import os
@@ -40,6 +44,59 @@ STAGE_OUTPUT = re.compile(
     r"\[STAGE\] (backend-build|backend-tests|backend-startup|frontend-build|frontend-tests|"
     r"browser-tests|production-host|linux-arm64-publish) (passed|failed|timed out)"
 )
+
+
+SENSITIVE_CONTENT = re.compile(
+    r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"\bBearer\s+[A-Za-z0-9._~+/\-=]{8,}|"
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"sk-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,})\b|"
+    r"[?&](?:code|access_token|refresh_token|client_secret|code_verifier)=[^&\s]+|"
+    r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|"
+    r"password|code[_-]?verifier|authorization[_-]?code)"
+    r"['\"]?\s*[:=]\s*(?:['\"][^'\"\r\n]{4,}['\"]|[A-Za-z0-9._~+/\-]{8,}))",
+)
+
+SENSITIVE_CONTENT = re.compile(
+    r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"\bBearer\s+[A-Za-z0-9._~+/\-=]{8,}|"
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"sk-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,})\b|"
+    r"[?&](?:code|access_token|refresh_token|client_secret|code_verifier)=[^&\s]+|"
+    r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|"
+    r"password|code[_-]?verifier|authorization[_-]?code)"
+    r"['\"]?\s*[:=]\s*(?:['\"][^'\"\r\n]{4,}['\"]|[A-Za-z0-9._~+/\-]{8,}))",
+)
+
+PROGRESS_MARKER = "PROGRESS:"
+PROGRESS_PROMPT = (
+    "\n\nThe owner watches this session live. At meaningful milestones only (approach chosen, "
+    "a significant decision, a part implemented, a test result, a blocker), send a message of one line "
+    f"starting '{PROGRESS_MARKER} ' with a plain-English summary under 160 characters. Usually 3 to 8 "
+    "per session, never one per tool call. State conclusions, not your reasoning. Do not include "
+    "commands, code, tool output, URLs, absolute paths, data values or anything credential-like."
+)
+MAX_UPDATES = 40
+# Free text is screened by rejection: anything resembling code, data, locations or credentials is dropped whole.
+UNSAFE_UPDATE = re.compile(
+    r"(?i)(?:[^ -~]|[{}<>=$\\|@]|://|~/|"
+    r"/(?:users|home|private|var|etc|tmp|opt|volumes|root)/|"
+    r"\b(?:password|passwd|passphrase|secret|cookie|bearer|credential|token|api[ _-]?key|verifier)s?"
+    r"['\"]?\s*(?::|\bis\b)\s*\S|"
+    r"\b(?:eyJ|AKIA|AIza|sk-|gh[pousr]_|github_pat_|ya29\.|xox[baprs]-)[A-Za-z0-9_.-]{8,}|"
+    r"\b[0-9a-f]{16,}\b|"
+    r"\b(?=[a-z0-9_+-]*[0-9])(?=[a-z0-9_+-]*[a-z])[a-z0-9_+-]{20,}|"
+    r"[a-z0-9_+-]{48,})"
+)
+PUNCTUATION = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+                             "\u2013": "-", "\u2014": "-"})
+
+
+def screened_update(text):
+    text = text.translate(PUNCTUATION).strip()
+    if not text or len(text) > 200 or UNSAFE_UPDATE.search(text) or SENSITIVE_CONTENT.search(text):
+        return None
+    return text
 
 
 def display_text(text):
@@ -100,6 +157,8 @@ class SessionLog:
         self.started_items = {}
         self.changed_paths = set()
         self.item_events = 0
+        self.updates = 0
+        self.last_update = None
         self.started = self.last_heartbeat = clock()
         directory = Path(directory) / "session-logs"
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -114,7 +173,7 @@ class SessionLog:
         self.emit("session log", log_path=str(path))
         self.emit("started")
 
-    def emit(self, stage, **details):
+    def emit(self, stage, *, console=True, **details):
         event = {"timestamp": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "feature": self.feature, "stage": f"{self.phase}: {stage}",
                  "elapsed_seconds": int(self.clock() - self.started),
@@ -125,6 +184,8 @@ class SessionLog:
         self.file.flush()
         if self.output == "json":
             print(line, flush=True)
+        elif self.output == "readable" and not console:
+            return
         elif self.output != "quiet" or stage in {
             "session", "started", "finished", "failed", "failed or interrupted", "interrupted or timed out", "session log",
         }:
@@ -144,6 +205,32 @@ class SessionLog:
             if self.output == "verbose" and "verbose_output" in details:
                 parts.append(details["verbose_output"])
             print(" | ".join(parts), flush=True)
+
+    def progress(self, text):
+        text = screened_update(text) or "[update withheld]"
+        if text == self.last_update or self.updates > MAX_UPDATES:
+            return
+        self.last_update = text
+        self.updates += 1
+        self.emit("progress", message=text if self.updates <= MAX_UPDATES else "further updates suppressed")
+
+    def agent_updates(self, event_type, item):
+        """Report marked messages and plan steps; true when the event needs no other handling."""
+        if item["type"] == "agent_message" and event_type == "item.completed" and isinstance(item.get("text"), str):
+            marked = [line.strip()[len(PROGRESS_MARKER):] for line in item["text"][:8192].splitlines()
+                      if line.strip().startswith(PROGRESS_MARKER)]
+            for line in marked[:3]:
+                self.progress(line)
+            return bool(marked)
+        if item["type"] == "todo_list" and isinstance(item.get("items"), list):
+            steps = [step for step in item["items"][:100] if isinstance(step, dict)]
+            waiting = [step.get("text") for step in steps if step.get("completed") is not True]
+            if steps:
+                summary = f"Plan {len(steps) - len(waiting)}/{len(steps)} done"
+                if waiting and isinstance(waiting[0], str) and screened_update(waiting[0]):
+                    summary += f"; next: {waiting[0][:150]}"
+                self.progress(summary)
+        return False
 
     def heartbeat(self):
         now = self.clock()
@@ -184,7 +271,7 @@ class SessionLog:
         event_type = value["type"]
         if isinstance(item, dict) and isinstance(item.get("type"), str) and item["type"] in ITEMS:
             kind = item["type"]
-            if kind == "reasoning":
+            if kind == "reasoning" or self.agent_updates(event_type, item):
                 return
             if self.item_events >= 500:
                 if self.item_events == 500:
@@ -243,7 +330,13 @@ class SessionLog:
                 details["usage"] = counts
                 if self.record is not None:
                     self.record.setdefault("token_usage", {})[self.feature] = counts
-        self.emit(EVENTS[event_type], **details)
+        # The default view omits per-tool noise; the log, JSON and verbose modes keep every event.
+        console = (not event_type.startswith("item.")
+                   or details.get("activity") == "error"
+                   or details.get("command") in SAFE_COMMANDS
+                   or details.get("message") in SAFE_MESSAGES
+                   or (event_type == "item.completed" and "file_changes" in details))
+        self.emit(EVENTS[event_type], console=console, **details)
 
     def close(self):
         self.emit("session log", log_path=str(self.path))

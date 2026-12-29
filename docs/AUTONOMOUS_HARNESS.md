@@ -224,7 +224,28 @@ available. `verbose` adds more allowlisted output, `json` emits JSONL and
 `quiet` limits activity chatter. The persistent JSONL contains the same
 sanitized events regardless of terminal mode. No private reasoning is shown.
 Arbitrary messages, commands, file names and tool output are withheld; only
-exact, safe allowlisted literals and bounded result lines are displayed.
+exact, safe allowlisted literals, bounded result lines and the progress
+updates described below are displayed.
+
+### Progress updates
+
+The coding prompt asks the agent for a one-line `PROGRESS:` message at
+meaningful milestones. These appear as `coding: progress` events, alongside a
+`Plan 2/5 done; next: ...` line when the CLI reports its plan. No extra model
+call is made; the cost is a short prompt paragraph and a few output lines.
+
+This is the one place model-written text is stored and shown. A line is
+replaced with `[update withheld]` when it is over 200 characters, is not plain
+ASCII (common quotes and dashes are normalised), or resembles code, a URL,
+email address, absolute path, long identifier or credential. Unmarked messages
+stay withheld, and at most 40 updates are kept per session. Pattern screening
+cannot recognise every secret, such as a short password written as ordinary
+words, so treat session logs as private.
+
+The readable view lists progress, lifecycle and token events, allowlisted
+commands, file-change counts and errors. It omits other per-tool lines, which
+remain in the log and in `verbose` and `json` output. `quiet` shows no
+progress updates.
 Preparation, coding and independent verification emit 30-second heartbeats
 while their subprocesses run, with remaining stage timeout and observed
 file-change counts when available. Quiet mode suppresses terminal heartbeats,

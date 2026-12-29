@@ -19,7 +19,7 @@ from uuid import uuid4
 from pathlib import Path
 from verification import commit_feature, is_allowed_path
 from protection import inspect_even_if_ignored, path_reason, prompt_policy
-from observability import JsonTerminal, SessionLog, display_text
+from observability import PROGRESS_PROMPT, SENSITIVE_CONTENT, JsonTerminal, SessionLog, display_text
 from isolation import CleanupUnconfirmed, Runner, SETUP, controlled_env, policy_copy, stable_worktree_digest, workspace_copy
 from native import NativeRunner, LIMITATION, SETUP as NATIVE_SETUP
 from prerequisites import (
@@ -427,16 +427,6 @@ def candidate_checkout(owner, args, record, head, before):
             raise
 
 
-SENSITIVE_CONTENT = re.compile(
-    r"(?i)(?:-----BEGIN [A-Z ]*PRIVATE KEY-----|"
-    r"\bBearer\s+[A-Za-z0-9._~+/\-=]{8,}|"
-    r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
-    r"sk-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{20,})\b|"
-    r"[?&](?:code|access_token|refresh_token|client_secret|code_verifier)=[^&\s]+|"
-    r"(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|"
-    r"password|code[_-]?verifier|authorization[_-]?code)"
-    r"['\"]?\s*[:=]\s*(?:['\"][^'\"\r\n]{4,}['\"]|[A-Za-z0-9._~+/\-]{8,}))",
-)
 RETAINABLE_SUFFIXES = {".cs", ".csproj", ".css", ".html", ".json", ".md", ".mjs", ".props",
                        ".py", ".sh", ".ts", ".tsx", ".xml", ".yaml", ".yml"}
 
@@ -1005,7 +995,7 @@ def run_sessions(args, owner, runner, record):
             feature = next(item for item in features if item["id"] == identifier)
             prompt = (CODING_PROMPT.read_text() + f"\n\nImplement {identifier} only. "
                       "Set only its status to ready when done. Use synthetic data."
-                      " If blocked, follow the structured blocker protocol." + prompt_policy())
+                      " If blocked, follow the structured blocker protocol." + prompt_policy() + PROGRESS_PROMPT)
             if identifier == "F071":
                 prompt += "\nApproved publish mode: " + owner.read("approvals")["linux.publish-mode"]["decision"]
             launch_agent(runner, workspace, policy, prompt, args, record, owner, identifier, feature["name"])

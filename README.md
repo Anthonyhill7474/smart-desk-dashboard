@@ -311,9 +311,10 @@ and independent regressions from the probed isolated runner. See the setup,
 commands and security limits in the [harness reference](docs/AUTONOMOUS_HARNESS.md)
 and [integration guide](docs/INTEGRATION_SETUP.md).
 
-Coding and verification stream timestamped, allowlisted events and heartbeats.
+Coding and verification stream timestamped, allowlisted events and heartbeats,
+plus short screened progress updates from the coding agent.
 Use `--output verbose`, `--output json` or `--output quiet` for other
-presentations. Free-form model and command output is suppressed when it
+presentations. Other free-form model and command output is suppressed when it
 cannot be safely classified. Failures retain only private metadata by default,
 not recoverable source; `--no-retain-failed-candidate` disables even that.
 Explicit source retention is screened but cannot guarantee the absence of

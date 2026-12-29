@@ -580,6 +580,62 @@ class HarnessTests(unittest.TestCase):
                 if mode == "verbose":
                     self.assertIn("Build succeeded.", result)
 
+    def test_progress_updates_are_marked_screened_and_bounded(self):
+        def message(identifier, text):
+            return json.dumps({"type": "item.completed",
+                               "item": {"id": identifier, "type": "agent_message", "text": text}}).encode()
+
+        unsafe = [
+            "access_token=hunter2hunter2", "The password is hunter2", "Token: abc", "AKIAABCDEFGHIJKLMNOP",
+            "Fixture value a1b2c3d4e5f6a7b8c9d0e1f2", "Opened https://example.test/callback",
+            "Read /Users/someone/notes", "Mail person@example.test", "Ran echo $HOME", '{"refresh":"x"}',
+            "x" * 201,
+        ]
+        for mode in ("readable", "verbose", "json", "quiet"):
+            with self.subTest(mode=mode), contextlib.redirect_stdout(io.StringIO()) as output:
+                log = observability.SessionLog(self.owner.directory, "F082", 90, output=mode)
+                log.line(message("a", "PROGRESS: Added the settings endpoint\u2019s validation; 12 tests pass"))
+                log.line(message("b", "unmarked private narrative"))
+                for index, text in enumerate(unsafe):
+                    log.line(message(f"u{index}", "PROGRESS: " + text))
+                    log.line(message(f"v{index}", "PROGRESS: Separator"))
+                todo = {"type": "item.updated", "item": {"id": "t", "type": "todo_list", "items": [
+                    {"text": "Read the specification", "completed": True},
+                    {"text": "Add regression tests", "completed": False}]}}
+                log.line(json.dumps(todo).encode())
+                log.line(json.dumps(todo).encode())
+                for index in range(60):
+                    log.line(message(f"n{index}", f"PROGRESS: Step {index}"))
+                log.close()
+                saved = log.path.read_text()
+                result = output.getvalue()
+                for hidden in ("hunter2", "Token: abc", "AKIA", "a1b2c3", "example.test", "/Users/someone",
+                               "echo", "refresh", "x" * 201, "private narrative"):
+                    self.assertNotIn(hidden, saved)
+                    if mode != "readable":
+                        self.assertNotIn(hidden, result)
+                self.assertIn("endpoint's validation; 12 tests pass", saved)
+                self.assertIn("[update withheld]", saved)
+                self.assertEqual(saved.count("Plan 1/2 done; next: Add regression tests"), 1)
+                self.assertEqual(saved.count('"stage": "coding: progress"'), observability.MAX_UPDATES + 1)
+                if mode == "quiet":
+                    self.assertNotIn("progress", result)
+                else:
+                    self.assertIn("12 tests pass", result)
+                if mode == "readable":
+                    self.assertIn("F082 | coding: progress", result)
+                    self.assertNotIn("[message withheld]", result)
+
+    def test_readable_mode_omits_withheld_tool_noise(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            log = observability.SessionLog(self.owner.directory, "F082", 90)
+            log.line(b'{"type":"item.completed","item":{"id":"a","type":"command_execution",'
+                     b'"command":"cat private","exit_code":1}}')
+            log.line(b'{"type":"item.completed","item":{"id":"b","type":"agent_message","text":"hello"}}')
+            log.close()
+        self.assertNotIn("withheld", output.getvalue())
+        self.assertIn("[command withheld]", log.path.read_text())
+
     def test_json_terminal_wraps_summary_and_flushes(self):
         sink = io.StringIO()
         terminal = observability.JsonTerminal(sink)

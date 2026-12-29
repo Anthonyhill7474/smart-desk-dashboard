@@ -36,6 +36,7 @@ internal partial class Program
         builder.Services.AddSingleton(services => new WeatherForecastCache(
             weatherLocation, services.GetRequiredService<IWeatherProvider>(),
             services.GetRequiredService<TimeProvider>(), services.GetRequiredService<ILogger<WeatherForecastCache>>()));
+        builder.Services.AddSingleton(_ => MockFitnessData.Create());
         var useSpotifyAuthorization = SpotifyAuthorizationEndpoints.IsSelected(builder.Configuration);
         if (useSpotifyAuthorization)
             builder.AddSpotifyAuthorization();
@@ -166,6 +167,11 @@ internal partial class Program
         {
             context.Response.Headers.CacheControl = "no-store";
             return weather.ReadAsync(token);
+        });
+        app.MapGet("/api/fitness", (FitnessSnapshot fitness, HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return fitness;
         });
         if (isDevelopment)
         {

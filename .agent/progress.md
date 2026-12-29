@@ -1598,3 +1598,24 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F058 Map mock fitness records
+
+- Status **ready** for independent verification. F009, F041 and their transitive dependencies are complete. The fixture gate applies.
+- Criterion 1 passed in 13 socket-free mapping cases. Each dataset has an explicit worksheet, date column, exact invariant date format and metric column mapping. Missing or invalid values return logical fields and source row numbers. Invalid rows are excluded from summaries. Missing worksheets produce a dataset-level issue. Diagnostics omit raw cell values and source names.
+- Criterion 2 passed against the deterministic fixture. The read-only model returns chronological bodyweight and training records, Monday-start weekly bodyweight averages and session counts, and daily sums for calories and macros. Only valid recorded rows contribute to summaries. The Development and Production route delegates returned the expected JSON and no-store header.
+- Criterion 3 met with in-memory synthetic worksheets. No account, external provider, private layout, personal data or physical hardware was used. The compiled fixture supplies the mapping to the backend mapper. There is no runtime fitness setting. F059 owns the fitness views and F060 requires its separately reviewed live mapping.
+- Files changed are `backend/FitnessSnapshot.cs`, `backend/MockFitnessData.cs`, `backend/Program.cs`, `tests/SmartDeskDashboard.Api.Tests/FitnessMapperTests.cs`, `tests/SmartDeskDashboard.Api.Tests/FitnessApiTests.cs`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- Passed `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `npm run build --prefix frontend` with the existing SignalR annotation warnings, `npm test --prefix frontend` with 57 tests and subtests, and `git diff --check`.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the test assembly. VSTest aborted before execution because sandbox policy denied its loopback bind. A temporary socket-free probe run with `bash /private/tmp/smartdesk-f058.ftzJ0j/run.sh` directly executed all 14 mapper cases, including the deterministic calculation case, and exercised both route delegates. The first probe compile used an incompatible InlineData reflection signature. The corrected probe used the installed xUnit signature.
+- Remaining verification is the independent host backend startup, HTTP smoke, full backend tests and existing browser suite. This feature is backend-only. Design v0.2 fitness module guidance informed the summary fields. There was no implemented fitness UI to inspect. The sandbox did not run `npm run test:e2e`. No new manual gate or structured blocker applies.
+
+### Independent verification: F058
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

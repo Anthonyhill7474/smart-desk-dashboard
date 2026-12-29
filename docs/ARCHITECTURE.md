@@ -13,6 +13,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 | Spotify | The playback API and page controls use the same injected `IPlaybackProvider`. The default `MockPlayback` fixtures need no account. |
 | Calendar API | `CalendarSchedule` reads expanded occurrences through `ICalendarProvider`. The mock uses synthetic data and requires no account. |
 | Weather API | `WeatherForecastCache` reads and caches forecasts through `IWeatherProvider`. The mock uses synthetic data and requires no account or network. |
+| Fitness API | `FitnessMapper` maps synthetic worksheet rows into read-only trends and summaries without an account or network. |
 | Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
 | Device Settings | Displays read-only hardware and integration status with the browser timezone. |
 | Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
@@ -134,6 +135,36 @@ last successful forecast and update time, or `unavailable` with a null
 forecast and update time if no refresh has succeeded. Invalid location
 settings return `unavailable` with a null location and attempt time before
 calling the provider. The cache is process-local.
+
+## Mock fitness API
+
+`GET /api/fitness` returns HTTP 200 and `Cache-Control: no-store` in
+Development and Production. The backend maps the in-memory demo worksheets
+once per process. There are no fitness write routes or runtime fitness
+settings. The explicit `FitnessSchema` passed to the mapper supplies a
+worksheet name, date column, exact .NET date format and metric columns per
+dataset. Formats must preserve the day, month and full year. Dates and
+decimal values use invariant culture. Values use kilograms, kilocalories
+and grams. Numeric cells must be nonnegative and at most 2,147,483,647.
+Bodyweight must also be positive.
+
+`bodyweight` and `trainingSessions` are chronological. `weeklyBodyweight`
+averages the recorded readings in each Monday–Sunday week and includes the
+reading count. `dailyNutrition` sums logged calories, protein, carbohydrates
+and fat for each recorded date and includes the entry count.
+`weeklyTraining` counts the recorded sessions by Monday start date.
+Each valid row contributes once. Dates are calendar dates without timezone
+conversion. Gaps are left unfilled.
+
+The snapshot status is `available` for valid data, `empty` for empty
+worksheets, `partial` when some records are valid and some issues were
+found, or `invalid` when issues leave no valid records. Invalid rows are
+excluded before aggregation. Issues include the logical dataset, original
+row number, logical field and a code (`missing`, `invalid` or
+`invalidFormat`). A dataset-level issue has a null row number. Raw cells,
+worksheet names and column names are excluded from diagnostics. F059
+consumes this model in the fitness views. F060 separately requires the
+reviewed live schema and authorization.
 
 ## Dashboard appearance
 

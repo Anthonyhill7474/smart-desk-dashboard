@@ -1292,7 +1292,7 @@
       "Tests calculate bodyweight trends, weekly averages, nutrition totals and training summaries from deterministic synthetic data.",
       "No real spreadsheet layout, account or personal data is required."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "fitness",
     "gates": {
       "packages": [

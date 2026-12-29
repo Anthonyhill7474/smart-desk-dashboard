@@ -12,7 +12,7 @@ import tempfile
 import threading
 import hashlib
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import contextmanager, nullcontext, redirect_stdout
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -417,8 +417,10 @@ def candidate_checkout(owner, args, record, head, before):
                             record.setdefault("retained_candidates", []).append(str(destination))
                             print(f"Unverified candidate retained: {destination}", flush=True)
                             print("Review without executing; do not promote before independent verification.", flush=True)
-                except (OSError, RuntimeError, subprocess.SubprocessError):
-                    print("Candidate retention failed; no candidate was promoted.", flush=True)
+                except (OSError, RuntimeError, subprocess.SubprocessError) as failure:
+                    reason = str(failure) if isinstance(failure, RetentionRefused) else type(failure).__name__
+                    record["retention_failure"] = reason
+                    print(f"Candidate retention failed; no candidate was promoted. Reason: {reason}", flush=True)
                     if destination and destination.exists():
                         record.setdefault("partial_candidates", []).append(str(destination))
                         print(f"Incomplete private retention requires manual review: {destination}", flush=True)
@@ -435,34 +437,69 @@ SENSITIVE_CONTENT = re.compile(
     r"password|code[_-]?verifier|authorization[_-]?code)"
     r"['\"]?\s*[:=]\s*(?:['\"][^'\"\r\n]{4,}['\"]|[A-Za-z0-9._~+/\-]{8,}))",
 )
-RETAINABLE_SUFFIXES = {".cs", ".csproj", ".css", ".html", ".json", ".md", ".props",
+RETAINABLE_SUFFIXES = {".cs", ".csproj", ".css", ".html", ".json", ".md", ".mjs", ".props",
                        ".py", ".sh", ".ts", ".tsx", ".xml", ".yaml", ".yml"}
+
+
+class RetentionRefused(RuntimeError):
+    """Carries only fixed text and already-committed paths, so it is safe to report."""
+
+
+def committed_path_note(name):
+    tracked = run_git("ls-files", "-z").split("\0")
+    return f" File: {name}" if name in tracked else " File: [new file; name withheld]"
+
+
+def flagged_lines(text):
+    lines = Counter()
+    for match in SENSITIVE_CONTENT.finditer(text):
+        start = text.rfind("\n", 0, match.start()) + 1
+        end = text.find("\n", match.end())
+        lines[text[start:end if end >= 0 else len(text)]] += 1
+    return lines
+
+
+def introduces_sensitive_content(text, base, name):
+    """Ignore pattern matches only on lines already committed in the same baseline file."""
+    found = flagged_lines(text)
+    if not found:
+        return False
+    committed = subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "show", f"{base}:{name}"],
+        cwd=ROOT, env=controlled_env(), capture_output=True,
+    )
+    known = flagged_lines(committed.stdout.decode("utf-8", "replace")) if committed.returncode == 0 else Counter()
+    return any("PRIVATE KEY-----" in line for line in found) or bool(found - known)
 
 
 def retain_source(workspace, destination, after, changes, metadata):
     if len(changes) > 10000:
-        raise RuntimeError("Candidate exceeds retention limits.")
+        raise RetentionRefused("Candidate exceeds retention limits.")
     content = {}
     total = 0
     for name in sorted(changes):
         if path_reason(name) or name == REPORT:
-            raise RuntimeError("Candidate contains a protected or sensitive path; only metadata was retained.")
+            raise RetentionRefused("Candidate contains a protected or sensitive path; only metadata was retained.")
         if name not in after:
             continue
         path = safe_path(workspace, name)
         if Path(name).suffix.lower() not in RETAINABLE_SUFFIXES and name != ".gitignore":
-            raise RuntimeError("Candidate contains an unsupported file type; only metadata was retained.")
+            raise RetentionRefused("Candidate contains an unsupported file type; only metadata was retained."
+                                   + committed_path_note(name))
         size = path.stat().st_size
         total += size
         if size > 4 * 1024 * 1024 or total > 64 * 1024 * 1024:
-            raise RuntimeError("Candidate exceeds source retention limits.")
+            raise RetentionRefused("Candidate exceeds source retention limits.")
         data = path.read_bytes()
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
-            raise RuntimeError("Candidate contains non-text content; only metadata was retained.") from None
-        if "\0" in text or SENSITIVE_CONTENT.search(text) or hashlib.sha256(data).hexdigest() != after[name][1]:
-            raise RuntimeError("Candidate contains sensitive or changed content; only metadata was retained.")
+            raise RetentionRefused("Candidate contains non-text content; only metadata was retained."
+                                   + committed_path_note(name)) from None
+        if ("\0" in text or hashlib.sha256(data).hexdigest() != after[name][1]
+                or introduces_sensitive_content(text, metadata["base"], name)):
+            raise RetentionRefused("Candidate contains sensitive or changed content; only metadata was retained."
+                                   + committed_path_note(name))
         content[name] = data
     manifest = {"feature": metadata["feature"], "base": metadata["base"], "changes": []}
     for name in sorted(changes):
@@ -682,6 +719,15 @@ def launch_agent(runner, workspace, policy, prompt, args, record, owner=None, fe
     check_git_metadata(workspace, metadata)
 
 
+def browser_checkpoints():
+    """Progress labels come from the committed suite, never from candidate output."""
+    labels = set()
+    for name in run_git("ls-files", "-z", "tests/browser/*.py").split("\0"):
+        if name:
+            labels.update(re.findall(r'print\(\s*"(PASS: [^"\\{}]+)"', run_git("show", f"HEAD:{name}")))
+    return labels
+
+
 def automated_verify(runner, workspace, policy, features, feature, owner, record=None):
     if any(item["category"] == "execution" for item in execution_issues(feature, runner.mode)):
         raise RuntimeError("This feature requires isolated software verification.")
@@ -698,7 +744,8 @@ def automated_verify(runner, workspace, policy, features, feature, owner, record
     }))
     previous_log = record.get("session_logs", [])[-1] if record and record.get("session_logs") else None
     observer = SessionLog(owner.directory, feature["id"], 5400, phase="verification", path=previous_log,
-                          output=record.get("output_mode", "readable") if record else "readable", record=record)
+                          output=record.get("output_mode", "readable") if record else "readable", record=record,
+                          checkpoints=browser_checkpoints())
     if record is not None and not previous_log:
         record.setdefault("session_logs", []).append(str(observer.path))
     try:
@@ -712,7 +759,11 @@ def automated_verify(runner, workspace, policy, features, feature, owner, record
         observer.close()
     if code:
         if record is not None:
-            record.setdefault("failed_checks", {})[feature["id"]] = ["Independent software verification"]
+            detail = f"stage {observer.failed_stage}" if observer.failed_stage else "stage not identified"
+            if observer.failed_stage == "browser-tests":
+                detail += f"; last checkpoint: {observer.last_checkpoint or 'none'}"
+            record.setdefault("failed_checks", {})[feature["id"]] = [f"Independent software verification ({detail})"]
+            print(f"Independent verification failed: {detail}.", flush=True)
         raise RuntimeError("Independent software verification failed. No changes imported.")
     enabled = {item["id"] for item in prospective if item["status"] == "complete"}
     check_flags = ("F001", "F002", "F001", "F004", "F005", "F032")

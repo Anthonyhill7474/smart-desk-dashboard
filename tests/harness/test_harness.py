@@ -659,6 +659,56 @@ class HarnessTests(unittest.TestCase):
         self.assertFalse((directory / "manifest.json").exists())
         self.assertNotIn("synthetic-secret-value", (directory / "metadata.json").read_text())
 
+    def test_retention_exempts_only_committed_fixture_lines(self):
+        fixture = "const fake = { clientSecret: 'test-only-secret' };\n"
+        (self.root / "frontend/tests").mkdir(parents=True, exist_ok=True)
+        (self.root / "frontend/tests/ui.test.mjs").write_text(fixture)
+        self.baseline([feature("F046")])
+        for added, retained in (("// new case\n", True), (fixture, False),
+                                ("const password = 'brand-new-value';\n", False)):
+            def action(workspace):
+                self.ready("F046")(workspace)
+                (workspace / "frontend/tests/ui.test.mjs").write_text(fixture + added)
+
+            execution = record()
+            output = io.StringIO()
+            with self.subTest(added=added), contextlib.redirect_stdout(output), self.assertRaisesRegex(
+                RuntimeError, "verification failed"
+            ):
+                harness.run_sessions(arguments(retain_failed_candidate=True), self.owner,
+                                     FakeRunner([action], verification_exit=1), execution)
+            self.assertEqual("retained_candidates" in execution, retained)
+            if not retained:
+                self.assertIn("File: frontend/tests/ui.test.mjs", execution["retention_failure"])
+                self.assertNotIn("brand-new-value", output.getvalue() + execution["retention_failure"])
+
+    def test_failed_verification_names_stage_and_committed_checkpoint_only(self):
+        (self.root / "tests/browser").mkdir(parents=True, exist_ok=True)
+        (self.root / "tests/browser/run_smoke.py").write_text('print("PASS: Committed step", flush=True)\n')
+        self.baseline([feature("F046")])
+        trusted = io.StringIO()
+        with contextlib.redirect_stdout(trusted), self.assertRaises(ValueError):
+            with verification.stage("browser-tests"):
+                raise ValueError
+
+        class FailingBrowser(FakeRunner):
+            def execute(self, workspace, policy, command, timeout, *, observer=None, **kwargs):
+                if command[-1] == "verify":
+                    for line in ["PASS: Committed step", "PASS: synthetic-private-text",
+                                 *trusted.getvalue().splitlines()]:
+                        observer.line(line.encode() + b"\n")
+                return super().execute(workspace, policy, command, timeout, **kwargs)
+
+        execution = record()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "verification failed"):
+            harness.run_sessions(arguments(), self.owner,
+                                 FailingBrowser([self.ready("F046")], verification_exit=1), execution)
+        self.assertEqual(execution["failed_checks"]["F046"], [
+            "Independent software verification (stage browser-tests; last checkpoint: PASS: Committed step)"])
+        saved = Path(execution["session_logs"][-1]).read_text()
+        self.assertNotIn("synthetic-private-text", saved + output.getvalue())
+
     def test_interruption_and_timeout_retain_metadata_without_importing(self):
         self.baseline([feature("F046")])
 

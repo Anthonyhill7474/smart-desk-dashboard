@@ -1474,3 +1474,12 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: `.venv/bin/python -m unittest discover -s tests/harness` (66 tests) and `.venv/bin/python -m unittest discover -s tests/browser -p 'test_*.py'` (2 tests).
 - Cleared the F081 blocker. Default and design-milestone dry runs list F081 as the first eligible feature.
 - Unresolved: these changes need owner review and commit before a real run. The host verifier neither compares application screenshots with the references nor exports them, which F091 and F092 will need.
+
+### 2026-12-29 — F081 verification and retention failure
+
+- Owner-supervised harness fix; F081 remains pending and no feature definition changed.
+- The failed run passed backend build, backend tests, backend startup, frontend build and frontend unit tests, then failed in the browser suite (inferred from the ordered pass markers; the failing scenario was not recorded). The same native verifier passes on clean HEAD.
+- Retention kept metadata only and the disposable checkout was deleted, so the candidate is not recoverable. The exact refusal was not recorded. Two confirmed defects each reject a change to `frontend/tests/components.test.mjs`: `.mjs` was unsupported and a committed synthetic value matched the secret screen.
+- Fixed both, added a safe refusal reason, and added failing-stage and browser-checkpoint diagnostics.
+- Files changed: `scripts/autonomous_agent.py`, `scripts/observability.py`, `scripts/verification.py`, `scripts/isolated_checks.py`, `tests/harness/test_harness.py`, `docs/AUTONOMOUS_HARNESS.md` and this log.
+- Passed: `.venv/bin/python -m unittest discover -s tests/harness` (68 tests), `.venv/bin/python -m unittest discover -s tests/browser -p 'test_*.py'` (2 tests) and the native independent verifier on a clean disposable checkout.

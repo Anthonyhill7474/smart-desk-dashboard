@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from contextlib import contextmanager
 from pathlib import Path
 from protection import is_allowed_path
 
@@ -44,6 +45,17 @@ def run_check(command, cwd=None):
     print("[PASS] Verification succeeded.")
 
     return printable
+
+
+@contextmanager
+def stage(label):
+    """Name the failing check with a fixed label; tool output is never persisted."""
+    try:
+        yield
+    except BaseException:
+        print(f"\n[STAGE] {label} failed", flush=True)
+        raise
+    print(f"\n[STAGE] {label} passed", flush=True)
 
 
 def get_available_port():
@@ -285,72 +297,78 @@ def verify_feature(features):
         if not BACKEND_PROJECT.exists():
             raise RuntimeError("Backend project missing.")
 
-        checks.append(
-            run_check([
-                "dotnet",
-                "build",
-                str(BACKEND_PROJECT)
-            ])
-        )
+        with stage("backend-build"):
+            checks.append(
+                run_check([
+                    "dotnet",
+                    "build",
+                    str(BACKEND_PROJECT)
+                ])
+            )
 
     # F002: Backend automated tests
     if "F002" in completed:
-        projects = discover_dotnet_projects()
+        with stage("backend-tests"):
+            projects = discover_dotnet_projects()
 
-        test_projects = [
-            project
-            for project in projects
-            if is_test_project(project)
-        ]
+            test_projects = [
+                project
+                for project in projects
+                if is_test_project(project)
+            ]
 
-        if not test_projects:
-            raise RuntimeError(
-                "Expected backend tests but found none."
-            )
+            if not test_projects:
+                raise RuntimeError(
+                    "Expected backend tests but found none."
+                )
 
-        for project in test_projects:
-            checks.append(
-                verify_backend_tests(project)
-            )
+            for project in test_projects:
+                checks.append(
+                    verify_backend_tests(project)
+                )
 
     # F001: Verify backend startup
     # F003 onward: Verify health endpoint
     if "F001" in completed:
-        checks.append(
-            verify_backend_startup(
-                health_required="F003" in completed
+        with stage("backend-startup"):
+            checks.append(
+                verify_backend_startup(
+                    health_required="F003" in completed
+                )
             )
-        )
 
     # F004: Frontend build
     if "F004" in completed:
-        if not (FRONTEND / "package.json").exists():
-            raise RuntimeError("Frontend package.json missing.")
+        with stage("frontend-build"):
+            if not (FRONTEND / "package.json").exists():
+                raise RuntimeError("Frontend package.json missing.")
 
-        checks.append(
-            run_check(
-                ["npm", "run", "build"],
-                cwd=FRONTEND
+            checks.append(
+                run_check(
+                    ["npm", "run", "build"],
+                    cwd=FRONTEND
+                )
             )
-        )
 
     # F005: Frontend automated tests
     if "F005" in completed:
-        checks.append(
-            run_check(
-                ["npm", "test"],
-                cwd=FRONTEND
+        with stage("frontend-tests"):
+            checks.append(
+                run_check(
+                    ["npm", "test"],
+                    cwd=FRONTEND
+                )
             )
-        )
 
     # F032: End-to-end browser tests
     if "F032" in completed:
-        checks.append(
-            run_check(
-                ["npm", "run", "test:e2e"],
-                cwd=FRONTEND
+        with stage("browser-tests"):
+            checks.append(
+                run_check(
+                    ["npm", "run", "test:e2e"],
+                    cwd=FRONTEND
+                )
             )
-        )
 
     if not checks:
         raise RuntimeError(

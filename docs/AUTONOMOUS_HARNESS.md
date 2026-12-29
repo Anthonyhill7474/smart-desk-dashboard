@@ -250,7 +250,11 @@ The harness first screens candidate paths, file types, sizes and common secret
 patterns. Protected paths, binary content or detected sensitive content prevent
 source retention; metadata remains. This screening is conservative but cannot
 guarantee detection of unknown secrets or private data. Opt in only when the
-candidate environment contains synthetic data and you accept that risk.
+candidate environment contains synthetic data and you accept that risk. A pattern
+match is ignored only when its whole line is already committed in the same file at
+the baseline (synthetic test fixtures); private-key headers are never ignored. A
+refusal prints a fixed reason, stored as `retention_failure` in the execution
+record, naming the file only if it is already tracked.
 Retained files use owner-only permissions and are untrusted; they are not logs.
 Source files are stored without executable permissions. No retained code is
 executed, applied, committed or marked verified as part of retention.

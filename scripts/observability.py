@@ -36,6 +36,10 @@ SAFE_OUTPUT = re.compile(
     r"(?:Build succeeded\.|Build FAILED\.|\[PASS\] Verification succeeded\.|[0-9]+ (?:Warning|Error)\(s\)|"
     r"(?:Tests?|Test Suites?):\s*[0-9]+ (?:passed|failed)(?:, [0-9]+ (?:passed|failed))*\.?)"
 )
+STAGE_OUTPUT = re.compile(
+    r"\[STAGE\] (backend-build|backend-tests|backend-startup|frontend-build|frontend-tests|"
+    r"browser-tests|production-host|linux-arm64-publish) (passed|failed)"
+)
 
 
 def display_text(text):
@@ -82,7 +86,9 @@ class JsonTerminal:
 
 class SessionLog:
     def __init__(self, directory, feature, timeout, *, clock=time.monotonic, phase="coding", path=None,
-                 output="readable", record=None):
+                 output="readable", record=None, checkpoints=frozenset()):
+        self.checkpoints = checkpoints
+        self.failed_stage = self.last_checkpoint = None
         self.feature = feature
         self.timeout = timeout
         self.phase = phase
@@ -156,7 +162,12 @@ class SessionLog:
                 text = data.decode("utf-8").strip()
             except UnicodeDecodeError:
                 return
-            if SAFE_OUTPUT.fullmatch(text) and len(self.seen) < 100:
+            stage = STAGE_OUTPUT.fullmatch(text)
+            if stage and stage.group(2) == "failed":
+                self.failed_stage = stage.group(1)
+            if text in self.checkpoints:
+                self.last_checkpoint = text
+            if (stage or text in self.checkpoints or SAFE_OUTPUT.fullmatch(text)) and len(self.seen) < 100:
                 self.seen.add(("verification", len(self.seen)))
                 self.emit("reported output", output=text)
             return

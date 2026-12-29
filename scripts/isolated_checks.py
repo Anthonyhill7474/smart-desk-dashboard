@@ -208,9 +208,10 @@ def main():
         raise RuntimeError("Linux ARM64 checks require the isolated runner.")
     verification.verify_feature(spec["features"])
     if "production" in checks:
-        verify_production_host()
+        with verification.stage("production-host"):
+            verify_production_host()
     if "linux-arm64" in checks:
-        with tempfile.TemporaryDirectory() as path:
+        with verification.stage("linux-arm64-publish"), tempfile.TemporaryDirectory() as path:
             output = Path(path)
             verification.run_check([
                 "dotnet", "publish", str(verification.BACKEND_PROJECT), "-c", "Release",

@@ -955,7 +955,7 @@
       "Tests exercise Australia/Melbourne daylight saving transitions and distinguish event time zones from display time zones.",
       "The mock calendar API has explicit empty, loading and unavailable states and requires no account."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "calendar",
     "gates": {
       "packages": [

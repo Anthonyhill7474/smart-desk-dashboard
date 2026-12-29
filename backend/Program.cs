@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartDeskDashboard.Api;
 using SmartDeskDashboard.Api.Hardware;
 
@@ -26,9 +27,13 @@ internal partial class Program
         builder.Services.AddSingleton<DashboardUpdates>();
         builder.Services.AddHostedService(services => services.GetRequiredService<DashboardUpdates>());
         builder.Services.AddSingleton<SpotifyIntegrationStatus>();
+        builder.Services.AddSingleton<ICalendarProvider>(new MockCalendarProvider(
+            builder.Configuration["Calendar:MockScenario"]));
+        builder.Services.AddSingleton<CalendarSchedule>();
         var useSpotifyAuthorization = SpotifyAuthorizationEndpoints.IsSelected(builder.Configuration);
         if (useSpotifyAuthorization)
             builder.AddSpotifyAuthorization();
+        builder.Services.TryAddSingleton(TimeProvider.System);
         var playbackProvider = builder.Configuration["Playback:Provider"] ?? "Mock";
         if (useSpotifyAuthorization && string.Equals(playbackProvider, "Spotify", StringComparison.OrdinalIgnoreCase))
         {
@@ -146,6 +151,11 @@ internal partial class Program
         app.MapFocusTimer();
         app.MapLocalTasks();
         app.MapDashboardPreferences();
+        app.MapGet("/api/calendar", (CalendarSchedule calendar, HttpContext context, CancellationToken token) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return calendar.ReadAsync(token);
+        });
         if (isDevelopment)
         {
             app.MapGet("/api/diagnostics/control-mappings", (PageControls controls, HttpContext context) =>

@@ -1432,3 +1432,26 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F046 Model calendar data with a mock provider
+
+- Status is **ready** for independent verification. Dependencies F009 and F032 are complete.
+- Added read-only `GET /api/calendar`, an injected calendar provider, and an account-free mock. The snapshot uses a seven-local-day window starting today in Australia/Melbourne. Today includes overlapping occurrences, and Upcoming includes future starts within the window. Timed events retain the source timezone ID and return Melbourne offsets. All-day events retain their dates and exclusive end. The trusted `Calendar__MockScenario` setting selects synthetic events or holds the mock in the empty, loading or unavailable state.
+- Files changed include `backend/CalendarSchedule.cs`, `backend/MockCalendarProvider.cs`, `backend/Program.cs`, `docs/ARCHITECTURE.md`, `tests/SmartDeskDashboard.Api.Tests/CalendarScheduleTests.cs`, `tests/SmartDeskDashboard.Api.Tests/CalendarApiTests.cs`, `.agent/feature_list.json` and `.agent/progress.md`.
+- Passed `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `npm run build --prefix frontend`, `npm test --prefix frontend` (51 tests and subtests), and `git diff --check`. The frontend build reported existing SignalR annotation warnings.
+- Supplemental checks used a temporary project outside the checkout. `dotnet restore /private/tmp/smartdesk-f046.6PoAFO/Probe.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build /private/tmp/smartdesk-f046.6PoAFO/Probe.csproj --no-restore --disable-build-servers -m:1`, and `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory dotnet /private/tmp/smartdesk-f046.6PoAFO/bin/Debug/net10.0/Probe.dll` succeeded. The probe ran nine calendar schedule cases and five in-process ASP.NET Core route cases without sockets. The initial `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory dotnet run --project /private/tmp/smartdesk-f046.6PoAFO/Probe.csproj --no-restore --disable-build-servers` build attempt stalled and was interrupted.
+- Criterion 1 passed in schedule fixtures covering today's overlapping events, upcoming events, midnight boundaries, multi-day all-day events and recurring occurrences with stable IDs.
+- Criterion 2 passed in fixtures covering Melbourne's 23-hour spring day and 25-hour autumn day, offset changes within one event and source timezone preservation during Melbourne conversion.
+- Criterion 3 passed in the supplemental route checks for available data in Development and Production, explicit empty, loading and unavailable responses, no-store responses, GET-only route metadata and account-free synthetic data. Hosted HTTP tests compiled and await independent execution.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the tests, then VSTest could not bind to loopback. `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock npm run test:e2e --prefix frontend` stopped at its loopback preflight. `.venv/bin/python -c 'import socket; listener = socket.socket(); listener.bind(("127.0.0.1", 0))'` confirmed the permission denial.
+- Remaining work is independent hosted backend and browser verification with loopback access. No new prerequisite or manual gate was identified. F046 is backend-only and has no screen reference. All checks used synthetic data.
+
+### Independent verification: F046
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

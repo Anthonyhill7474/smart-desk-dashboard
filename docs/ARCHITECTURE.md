@@ -11,6 +11,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 | --- | --- |
 | Home | Composes the clock, backend and hardware status, navigation shortcuts, and playback and task summaries from the existing APIs. |
 | Spotify | The playback API and page controls use the same injected `IPlaybackProvider`. The default `MockPlayback` fixtures need no account. |
+| Calendar API | `CalendarSchedule` reads expanded occurrences through `ICalendarProvider`. The mock uses synthetic data and requires no account. |
 | Productivity | Uses `FocusTimer` for timing and `LocalTaskStore` for task persistence. `FocusTimerLighting` turns timer state into LED 3 output. |
 | Device Settings | Displays read-only hardware and integration status with the browser timezone. |
 | Shared dashboard | `DashboardNavigation` and `DashboardState` hold page selection and hardware state. `GlobalNavigationControls` and `PageControls` resolve hardware actions. |
@@ -79,6 +80,7 @@ simulator work.
 | `Spotify__Enabled=true` or `--Spotify:Enabled true` | Enables Spotify connection status in Device Settings. With no status source, it reports configured. The default reports disconnected. |
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
 | `Preferences__DataDirectory` or `--Preferences:DataDirectory` | Selects the directory for `preferences.json`. Relative paths resolve from the backend content root. See the [preferences API and recovery procedure](../README.md#dashboard-preferences-api). |
+| `Calendar__MockScenario` or `--Calendar:MockScenario` | Omit or use `events` for synthetic events. Use `empty`, `loading`, or `unavailable` to hold the mock in that state. Unrecognized values produce `unavailable`. |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
 
@@ -86,6 +88,28 @@ Production assets require a host serving the frontend and forwarding the
 same-origin API requests and WebSocket upgrades. The browser suite supplies
 a temporary host for this check. Raspberry Pi packaging and kiosk startup
 are future deployment work.
+
+## Mock calendar API
+
+`GET /api/calendar` returns a read-only JSON snapshot with `Cache-Control:
+no-store`. The mock is available in Development and Production. The
+`status` field is `available`, `empty`, `loading`, or `unavailable`.
+Each uses HTTP 200 and the last three states return empty event arrays.
+
+The window starts at the current `date` in the `displayTimeZone`
+(`Australia/Melbourne`) and ends at `endDateExclusive`, seven local calendar
+days later. `today` includes occurrences that overlap the current local day.
+`upcoming` includes timed occurrences starting at or after the snapshot time
+and all-day occurrences starting on a later date, up to the exclusive window
+end. A timed event later today can appear in both arrays. Both arrays are
+ordered by start.
+
+Each item has an occurrence `id`, a `title`, and an optional `seriesId`.
+Items with `kind: "timed"` have offset-bearing `start` and `end` values
+converted to Melbourne and retain their original `eventTimeZone`. Items
+with `kind: "allDay"` carry a `startDate` and an `endDateExclusive` without
+time conversion. The mock supplies individual occurrences with stable IDs
+for its recurring fixtures. The API has no write routes.
 
 ## Approved design direction (not yet implemented)
 

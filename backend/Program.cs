@@ -211,6 +211,9 @@ internal partial class Program
                 SimulatorLedResult(await output.ClearOverridesAsync(token)));
         }
 
+        if (app.Environment.IsProduction())
+            app.UseProductionFrontend();
+
         return app;
     }
 

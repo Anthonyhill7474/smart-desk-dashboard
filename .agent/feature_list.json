@@ -1678,7 +1678,7 @@
       "Unknown API routes remain API errors rather than SPA HTML; simulator UI, diagnostic endpoints and injection routes remain unavailable in Production.",
       "The build and hosting procedure is documented and existing Development proxy behavior remains unchanged."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "packaging",
     "gates": {
       "packages": [

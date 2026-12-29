@@ -8,4 +8,13 @@
     <InternalsVisibleTo Include="SmartDeskDashboard.Api.Tests" />
     <EmbeddedResource Include="PlaybackArtwork/quiet-orbit.png" LogicalName="PlaybackArtwork.quiet-orbit.png" />
   </ItemGroup>
+  <Target Name="IncludeBuiltFrontend" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <BuiltFrontend Include="../frontend/dist/**/*" />
+      <ResolvedFileToPublish Include="@(BuiltFrontend)">
+        <RelativePath>wwwroot/%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

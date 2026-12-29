@@ -100,7 +100,14 @@ def verify_development(page, url):
 
 
 def verify_production(page, url):
-    page.goto(url)
+    root = page.goto(url)
+    assert root.ok and root.header_value("content-type").startswith("text/html")
+    index_html = root.body()
+    expect(page.get_by_role("heading", name="Smart Desk Dashboard", exact=True)).to_be_visible()
+    hub = url.replace("http://", "ws://", 1).replace("https://", "wss://", 1) + "/api/dashboard/updates"
+    with page.expect_websocket(lambda socket: socket.url == hub):
+        deep_link = page.goto(f"{url}/dashboard/verification-route")
+    assert deep_link.ok and deep_link.body() == index_html
     expect(page.get_by_role("heading", name="Smart Desk Dashboard", exact=True)).to_be_visible()
     expect(page.get_by_text("Backend: healthy", exact=True)).to_be_visible()
     expect(page.get_by_text("Hardware: unavailable", exact=True)).to_be_visible()
@@ -108,6 +115,8 @@ def verify_production(page, url):
     expect(page.locator(".dashboard--preview")).to_have_count(0)
 
     requests = [
+        ("GET", "/unknown-production-route", None),
+        ("POST", "/unknown-production-route", None),
         ("GET", "/simulator/buttons", None),
         ("POST", "/simulator/buttons", {"button": 1, "edge": "Pressed"}),
         ("POST", "/simulator/encoder", {"action": "Click"}),
@@ -125,14 +134,24 @@ def verify_production(page, url):
         assert response.status == 404, f"{method} {path} returned {response.status}"
         assert response.headers["content-type"].startswith("application/problem+json")
 
+    missing_asset = page.request.get(f"{url}/assets/missing-production-script.js")
+    assert missing_asset.status == 404
+
     nav = page.get_by_role("navigation", name="Dashboard", exact=True)
     expect(nav.get_by_role("button")).to_have_text(["Home", "Spotify", "Productivity", "Device Settings"])
     settings = nav.get_by_role("button", name="Device Settings", exact=True)
-    settings.click()
+    with page.expect_response(lambda response: response.url == f"{url}/api/navigation"
+                              and response.request.method == "PUT") as selection:
+        settings.click()
+    assert selection.value.ok
     expect(settings).to_have_attribute("aria-current", "page")
     expect(page.get_by_role("main").get_by_role("heading", name="Device Settings", exact=True)).to_be_visible()
     response = page.request.get(f"{url}/api/navigation")
     assert response.ok and response.json()["activePageId"] == "device-settings"
+    # A change from outside the page must arrive through the live dashboard hub.
+    response = page.request.put(f"{url}/api/navigation", data={"pageId": "home"})
+    assert response.ok
+    expect(nav.get_by_role("button", name="Home", exact=True)).to_have_attribute("aria-current", "page")
     expect(page.get_by_role("region", name="Hardware simulator")).to_have_count(0)
 
 

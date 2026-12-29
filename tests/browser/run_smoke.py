@@ -72,12 +72,14 @@ def run_server(name, command, cwd, env, log_path, ready_pattern):
 
 
 @contextmanager
-def dashboard_backend(env, test_data, stage, backend_url, production=False):
+def dashboard_backend(env, test_data, stage, backend_url, production_assets=None):
+    production = production_assets is not None
     environment = "Production" if production else "Development"
     backend = [
         "dotnet", "run", "--project", "backend/SmartDeskDashboard.Api.csproj",
         *(["--no-launch-profile"] if production else ["--launch-profile", "Development"]),
         "--", "--environment", environment, "--urls", backend_url,
+        *(["--webroot", str(production_assets)] if production else []),
         "--Tasks:DataDirectory", str(test_data / ("production-tasks" if production else "tasks")),
         "--Hardware:Provider", "Simulated",
         "--Logging:LogLevel:Microsoft.Hosting.Lifetime", "Information",
@@ -94,31 +96,13 @@ def dashboard_backend(env, test_data, stage, backend_url, production=False):
 
 
 @contextmanager
-def dashboard_frontend(env, test_data, stage, backend_url, production_assets=None):
-    production = production_assets is not None
+def dashboard_frontend(env, test_data, stage, backend_url):
     port = str(frontend_port())
-    frontend_env = {**env, "BACKEND_URL": backend_url}
-    if production:
-        # Serve the built assets with the same-origin HTTP and WebSocket API proxy.
-        frontend = ["node", "--input-type=module", "-e", """
-            import { preview } from 'vite';
-            const server = await preview({
-              build: { outDir: process.argv[1] },
-              preview: {
-                host: '127.0.0.1',
-                port: Number(process.argv[2]),
-                strictPort: true,
-                proxy: { '/api': { target: process.env.BACKEND_URL, ws: true } },
-              },
-            });
-            server.printUrls();
-        """, str(production_assets), port]
-    else:
-        frontend = [
-            "node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
-            "--port", port, "--strictPort", "--clearScreen", "false",
-        ]
-        frontend_env["NODE_ENV"] = "development"
+    frontend_env = {**env, "BACKEND_URL": backend_url, "NODE_ENV": "development"}
+    frontend = [
+        "node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
+        "--port", port, "--strictPort", "--clearScreen", "false",
+    ]
     with run_server(f"{stage} frontend", frontend, FRONTEND, frontend_env,
                     test_data / f"{stage}-frontend.log", rf"Local:\s+{LOOPBACK_URL}") as url:
         yield url
@@ -220,16 +204,23 @@ def main():
                     print("PASS: Task state and Home summary after backend restart", flush=True)
 
         production_assets = test_data / "production-dist"
-        production_env = {**env, "NODE_ENV": "production"}
+        production_env = {
+            **env,
+            "NODE_ENV": "production",
+            "Integrations__Spotify__Provider": "Disabled",
+            "Integrations__OAuth__Storage": "Memory",
+            "Playback__Provider": "Mock",
+            "Preferences__DataDirectory": str(test_data / "production-preferences"),
+        }
         subprocess.run(["npm", "run", "build", "--", "--outDir", str(production_assets)],
                        cwd=FRONTEND, env=production_env, check=True)
         with dashboard_backend(production_env, test_data, "production", "http://127.0.0.1:0",
-                               production=True) as backend_url, \
-                dashboard_frontend(production_env, test_data, "production", backend_url, production_assets) as url, \
+                               production_assets=production_assets) as url, \
                 launch_browser() as browser:
             with browser.new_context(viewport=VIEWPORT) as context:
                 verify_production(context.new_page(), url)
-                print("PASS: Production excludes simulator and developer diagnostics", flush=True)
+                print("PASS: ASP.NET Core serves the production dashboard, REST and SignalR without a simulator",
+                      flush=True)
 
     print("PASS: Simulated dashboard browser suite at 1024 × 600", flush=True)
 

@@ -90,10 +90,13 @@ simulator work.
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
 | Simulator UI and routes | The UI requires a Vite development build and an HTTP 204 capability check. The server maps the simulator APIs and LED hub only when the Development simulator is selected. In Production these routes and the developer diagnostics return HTTP 404. |
 
-Production assets require a host serving the frontend and forwarding the
-same-origin API requests and WebSocket upgrades. The browser suite supplies
-a temporary host for this check. Raspberry Pi packaging and kiosk startup
-are future deployment work.
+In Production, ASP.NET Core serves the frontend alongside REST and SignalR
+on one origin. The host reads published `wwwroot/` assets, or the Vite build in
+`frontend/dist/` when run from the backend project. The browser suite passes
+`--webroot` to use a temporary frontend build. Unmatched GET and HEAD client
+paths receive the dashboard shell. The `/api` namespace stays with API
+routing and problem responses, and missing assets under `/assets` return
+404. Raspberry Pi packaging and kiosk startup are tracked separately.
 
 ## Mock calendar API
 

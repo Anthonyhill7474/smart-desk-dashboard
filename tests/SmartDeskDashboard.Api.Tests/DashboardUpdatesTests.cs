@@ -436,22 +436,67 @@ public class DashboardUpdatesTests
     [Fact]
     public async Task ProductionExposesDashboardUpdatesAndRejectsDiagnosticConnections()
     {
-        await using var app = Program.BuildApplication(
-            ["--environment", "Production", "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var token = timeout.Token;
-        await app.StartAsync(token);
-        using var client = CreateClient(Assert.Single(app.Urls));
-        using var negotiation = await client.PostAsync(DiagnosticsHubPath + "/negotiate?negotiateVersion=1", null, token);
-        Assert.Equal(HttpStatusCode.NotFound, negotiation.StatusCode);
-        using var diagnosticSocket = new SignalRConnection();
-        await Assert.ThrowsAsync<WebSocketException>(() => diagnosticSocket.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token));
+        var webRoot = Directory.CreateTempSubdirectory("smart-desk-frontend-");
+        try
+        {
+            const string index = """<!doctype html><html><script src="/assets/synthetic.js"></script></html>""";
+            const string script = "console.log('Synthetic dashboard');";
+            Directory.CreateDirectory(Path.Combine(webRoot.FullName, "assets"));
+            Directory.CreateDirectory(Path.Combine(webRoot.FullName, "api"));
+            File.WriteAllText(Path.Combine(webRoot.FullName, "index.html"), index);
+            File.WriteAllText(Path.Combine(webRoot.FullName, "assets", "synthetic.js"), script);
+            File.WriteAllText(Path.Combine(webRoot.FullName, "api", "synthetic.js"), script);
 
-        using var dashboard = new SignalRConnection();
-        await dashboard.ConnectAsync(client.BaseAddress!, DashboardHubPath, token);
-        var snapshot = await dashboard.ReadUpdateAsync("DashboardState", token);
-        Assert.Equal("home", snapshot.GetProperty("activePageId").GetString());
-        Assert.False(snapshot.GetProperty("isHardwareAvailable").GetBoolean());
+            await using var app = Program.BuildApplication(
+                ["--environment", "Production", "--webroot", webRoot.FullName,
+                    "--Hardware:Provider", "Simulated", "--urls", "http://127.0.0.1:0"]);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var token = timeout.Token;
+            await app.StartAsync(token);
+            using var client = CreateClient(Assert.Single(app.Urls));
+
+            foreach (var path in new[] { "/", "/dashboard/verification-route" })
+            {
+                using var page = await client.GetAsync(path, token);
+                Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+                Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+                Assert.Equal(index, await page.Content.ReadAsStringAsync(token));
+            }
+            using var headRequest = new HttpRequestMessage(HttpMethod.Head, "/dashboard/verification-route");
+            using var head = await client.SendAsync(headRequest, token);
+            Assert.Equal(HttpStatusCode.OK, head.StatusCode);
+            Assert.Equal("text/html", head.Content.Headers.ContentType?.MediaType);
+            Assert.Empty(await head.Content.ReadAsStringAsync(token));
+            Assert.Equal(script, await client.GetStringAsync("/assets/synthetic.js", token));
+            using var missingAsset = await client.GetAsync("/assets/missing.js", token);
+            Assert.Equal(HttpStatusCode.NotFound, missingAsset.StatusCode);
+            using var unknownApi = await client.GetAsync("/api/unknown", token);
+            using var apiFile = await client.GetAsync("/api/synthetic.js", token);
+            using var injection = await client.PostAsJsonAsync("/api/simulator/buttons", new { button = 1, edge = "Pressed" }, token);
+            using var negotiation = await client.PostAsync(DiagnosticsHubPath + "/negotiate?negotiateVersion=1", null, token);
+            foreach (var error in new[] { unknownApi, apiFile, injection, negotiation })
+            {
+                Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
+                Assert.Equal("application/problem+json", error.Content.Headers.ContentType?.MediaType);
+            }
+
+            using var diagnosticSocket = new SignalRConnection();
+            await Assert.ThrowsAsync<WebSocketException>(() => diagnosticSocket.ConnectAsync(client.BaseAddress!, DiagnosticsHubPath, token));
+
+            using var dashboard = new SignalRConnection();
+            await dashboard.ConnectAsync(client.BaseAddress!, DashboardHubPath, token);
+            var snapshot = await dashboard.ReadUpdateAsync("DashboardState", token);
+            Assert.Equal("home", snapshot.GetProperty("activePageId").GetString());
+            Assert.False(snapshot.GetProperty("isHardwareAvailable").GetBoolean());
+            using var selection = await client.PutAsJsonAsync("/api/navigation", new { pageId = "device-settings" }, token);
+            Assert.Equal(HttpStatusCode.OK, selection.StatusCode);
+            var update = await dashboard.ReadUpdateAsync("DashboardState", token);
+            Assert.Equal("device-settings", update.GetProperty("activePageId").GetString());
+        }
+        finally
+        {
+            webRoot.Delete(recursive: true);
+        }
     }
 
     private static HttpClient CreateClient(string address) =>

@@ -763,10 +763,35 @@ Build the frontend and run its Node component tests from the repository root:
 ```
 
 The build type-checks the frontend and writes static assets to
-`frontend/dist/`. Serve those assets with `/api` HTTP and WebSocket
-traffic on the same origin when checking a production build. Vite's default
-preview configuration has no API proxy. The automated browser command sets
-up its own production preview proxy.
+`frontend/dist/`.
+
+### Production frontend hosting
+
+After building the frontend, start the Production host from the checkout:
+
+```sh
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --no-launch-profile -- --environment Production --urls http://127.0.0.1:5081
+```
+
+Open `http://127.0.0.1:5081/`. ASP.NET Core serves the built frontend, REST
+and SignalR on the same origin. Reloading a client path such as
+`/dashboard/verification-route` loads the dashboard. Its active page still
+comes from the backend. Unknown API paths return JSON problem responses,
+and missing static assets return HTTP 404. Production disables the
+simulator and developer diagnostics, even if simulated hardware is
+configured.
+
+To publish a local copy, build the frontend first, then run:
+
+```sh
+dotnet publish backend/SmartDeskDashboard.Api.csproj -c Release -o /tmp/smart-desk-dashboard-publish
+(cd /tmp/smart-desk-dashboard-publish && dotnet SmartDeskDashboard.Api.dll --environment Production --urls http://127.0.0.1:5081)
+```
+
+The publish output includes the existing frontend build in `wwwroot/`.
+Run the published host from its output directory with the ASP.NET Core
+10 runtime. Node.js is needed only to build the frontend. Development
+continues to use the Vite proxy, including WebSocket upgrades.
 
 ### Browser end-to-end suite
 
@@ -790,9 +815,10 @@ navigation, simulated inputs, focus completion, RGB, simulated disconnect
 and recovery, and layout. It keeps the browser open through a WebSocket
 interruption and a backend restart, then checks fresh dashboard and simulator
 state, one volume step per encoder input, persisted tasks, and the focus timer
-reset to Ready with its default 25-minute duration. It also checks simulator
-and diagnostics gating with a production frontend build and a Production
-backend. The suite manages its own ports, task directories and cleanup.
+reset to Ready with its default 25-minute duration. The Production check
+uses ASP.NET Core to load the built app at the root and a client path,
+exercise same-origin REST and SignalR, and verify simulator and diagnostics
+gating. The suite manages its own ports, task directories and cleanup.
 These checks exercise simulated hardware and mock playback. Raspberry Pi
 verification is tracked separately in [Architecture](docs/ARCHITECTURE.md#verification-scope).
 
@@ -809,26 +835,19 @@ Independent verification runs without invoking Codex and does not consume AI tok
 ### Browser checks for navigation and RGB diagnostics
 
 Use the same Python setup as the end-to-end suite. Start a fresh
-Development backend and Vite server as above. For the
-Production check, build the frontend with `npm run build` and serve the
-output with `/api` proxied to a separate Production backend. This example
-starts a Production backend from the repository root with a disposable task
-directory and serves the built frontend from `frontend/` on a separate
-loopback port:
+Development backend and Vite server as above. Build the frontend using the
+commands above, then start the Production host on a separate loopback port
+with disposable application data:
 
 ```sh
-dotnet run --project backend/SmartDeskDashboard.Api.csproj --no-launch-profile -- --environment Production --urls http://127.0.0.1:5081 --Tasks:DataDirectory "$(mktemp -d)"
-```
-
-```sh
-npm run build
-node --input-type=module -e 'import { preview } from "vite"; await preview({preview:{host:"127.0.0.1",port:4173,strictPort:true,proxy:{"/api":{target:"http://127.0.0.1:5081",ws:true}}}});'
+test_data=$(mktemp -d)
+dotnet run --project backend/SmartDeskDashboard.Api.csproj --no-launch-profile -- --environment Production --urls http://127.0.0.1:5081 --Tasks:DataDirectory "$test_data" --Preferences:DataDirectory "$test_data"
 ```
 
 Run the targeted regression checks from the repository root:
 
 ```sh
-.venv/bin/python tests/browser/test_simulator_refinements.py http://127.0.0.1:5173 http://127.0.0.1:4173
+.venv/bin/python tests/browser/test_simulator_refinements.py http://127.0.0.1:5173 http://127.0.0.1:5081
 ```
 
 Use `--chrome /path/to/chrome` to use an installed browser instead of the

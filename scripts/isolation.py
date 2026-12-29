@@ -250,7 +250,7 @@ def workspace_copy(root, destination):
 
 def policy_copy(root, destination):
     destination.mkdir()
-    for name in ("verification.py", "isolated_checks.py", "protection.py"):
+    for name in ("verification.py", "isolated_checks.py", "protection.py", "mcp_server.py", "observability.py"):
         shutil.copyfile(root / "scripts" / name, destination / name)
     (destination / "marker").write_text("trusted")
 

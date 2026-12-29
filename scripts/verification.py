@@ -1,5 +1,6 @@
 
 import argparse
+import ctypes
 import json
 import os
 import shlex
@@ -42,17 +43,33 @@ def child_processes():
                 continue
             pairs.append((int(entry.parent.name), int(fields.split()[1])))
     else:
-        listing = subprocess.run(
-            ["ps", "-A", "-o", "pid=", "-o", "ppid="],
-            capture_output=True, text=True, check=True, timeout=15
-        ).stdout
-        pairs = [tuple(map(int, line.split())) for line in listing.splitlines()]
+        try:
+            listing = subprocess.run(
+                ["ps", "-A", "-o", "pid=", "-o", "ppid="],
+                capture_output=True, text=True, check=True, timeout=15
+            ).stdout
+            pairs = [tuple(map(int, line.split())) for line in listing.splitlines()]
+        except PermissionError:
+            # The setuid ps cannot run inside the macOS test sandbox.
+            pairs = libproc_children()
 
     children = {}
     for pid, parent in pairs:
         children.setdefault(parent, []).append(pid)
 
     return children
+
+
+def libproc_children():
+    library = ctypes.CDLL("/usr/lib/libproc.dylib")
+    everyone = (ctypes.c_int * 65536)()
+    total = library.proc_listallpids(everyone, ctypes.sizeof(everyone))
+    children = (ctypes.c_int * 4096)()
+    return [
+        (children[index], parent)
+        for parent in everyone[:max(total, 0)]
+        for index in range(max(library.proc_listchildpids(parent, children, ctypes.sizeof(children)), 0))
+    ]
 
 
 def signal_quietly(send, target, signum):

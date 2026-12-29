@@ -184,11 +184,34 @@ failed command and restriction; independent verification
 must still run and pass. A sandbox permission error alone
 is not evidence that a dependency is unavailable.
 
-Browser rendering and browser tests belong to the host
-verifier. Do not attempt them or report them as a blocker.
+If the session offers the harness test tools `test_backend`, `test_frontend`
+and `test_browser`, you must test and repair your work before handing it off:
+
+- Run every suite your change can affect, after the implementation and its
+  tests are written. Any frontend, API or browser-visible change requires
+  `test_browser`. The tools take no arguments and run the fixed suites against
+  this checkout.
+- Read the reported failure, fix the implementation or your test, and run the
+  tool again. Never weaken, skip or remove a test or acceptance criterion.
+- Each tool can be called at most six times in a session. Use narrower sandbox
+  commands for quick iteration where they work.
+- Set the feature to ready only when the affected suites report PASSED. If one
+  still fails and you cannot fix it, leave the feature pending and record the
+  failing check. Report a failure unrelated to your change; do not alter tests
+  to hide it.
+- A tool result is not independent verification. Record it as an in-session
+  result, and do not describe it as visual inspection.
+
+Browser tests run only through `test_browser`. Do not launch Chromium or
+Playwright from your own shell, and do not report that as a blocker.
 Add the feature's browser checks to the `tests/browser/`
-suite run by `npm run test:e2e`, and record them as not run
-in the sandbox.
+suite run by `npm run test:e2e`.
+
+If no test tools are offered, the browser suite belongs to the host verifier:
+record the checks as not run in the sandbox.
+
+The local `.venv` is a copy. Invoke its tools as `.venv/bin/python -m <module>`,
+not through the other `.venv/bin` scripts.
 
 Do not mark a feature blocked solely because the sandbox
 prevents binding to a local network port.

@@ -69,6 +69,18 @@ SENSITIVE_CONTENT = re.compile(
 )
 
 PROGRESS_MARKER = "PROGRESS:"
+TEST_TOOLS = ("test_backend", "test_frontend", "test_browser")
+TOOL_OUTCOME = re.compile(r"test_[a-z]+: (PASSED|FAILED|TIMED OUT)")
+
+
+def tool_text(item):
+    result = item.get("result")
+    content = result.get("content") if isinstance(result, dict) else None
+    if isinstance(content, list) and content and isinstance(content[0], dict):
+        text = content[0].get("text")
+        if isinstance(text, str):
+            return text[:100]
+    return ""
 PROGRESS_PROMPT = (
     "\n\nThe owner watches this session live. At meaningful milestones only (approach chosen, "
     "a significant decision, a part implemented, a test result, a blocker), send a message of one line "
@@ -193,7 +205,8 @@ class SessionLog:
             if stage == "heartbeat":
                 parts.append(f"{event['elapsed_seconds']}s elapsed, {event['remaining_seconds']}s remaining")
             for key, label in (("activity", ""), ("message", ""), ("command", "$"),
-                               ("output", ""), ("file_changes", ""), ("exit_code", "exit"),
+                               ("output", ""), ("tool", "test tool"), ("outcome", ""),
+                               ("file_changes", ""), ("exit_code", "exit"),
                                ("duration_ms", "ms"), ("changed_files", "observed changed files"),
                                ("usage", "tokens"), ("feature_name", ""), ("iteration", "iteration"),
                                ("execution_mode", "mode"), ("model", "model"), ("effort", "effort"),
@@ -309,6 +322,11 @@ class SessionLog:
                         details["output"] = lines[0]
                         if len(lines) > 1:
                             details["verbose_output"] = " / ".join(lines[1:4])
+            if kind == "mcp_tool_call" and item.get("server") == "smartdesk" and item.get("tool") in TEST_TOOLS:
+                details["tool"] = item["tool"]
+                outcome = TOOL_OUTCOME.match(tool_text(item))
+                if outcome:
+                    details["outcome"] = outcome.group(1)
             if kind == "file_change" and isinstance(item.get("changes"), list):
                 counts = {}
                 for change in item["changes"][:1000]:
@@ -335,6 +353,7 @@ class SessionLog:
                    or details.get("activity") == "error"
                    or details.get("command") in SAFE_COMMANDS
                    or details.get("message") in SAFE_MESSAGES
+                   or "tool" in details
                    or (event_type == "item.completed" and "file_changes" in details))
         self.emit(EVENTS[event_type], console=console, **details)
 

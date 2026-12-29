@@ -68,6 +68,9 @@ class FakeRunner:
     def check(self, workspace, policy):
         self.calls.append("probe")
 
+    def confine(self, workspace, policy):
+        return []
+
     def execute(self, workspace, policy, command, timeout, **_):
         self.calls.append(command[-1] if command[0] != "codex" else "agent")
         if command[0] == "codex":
@@ -94,7 +97,7 @@ class HarnessTests(unittest.TestCase):
         self.prompt.write_text("Implement a fixture.\n")
         (self.root / "README.md").write_text("Baseline\n")
         (self.root / "scripts").mkdir()
-        for name in ("autonomous_agent.py", "verification.py", "isolated_checks.py", "isolation.py", "prerequisites.py", "native.py", "protection.py", "observability.py"):
+        for name in ("autonomous_agent.py", "verification.py", "isolated_checks.py", "isolation.py", "prerequisites.py", "native.py", "protection.py", "observability.py", "confinement.py", "mcp_server.py"):
             (self.root / "scripts" / name).write_text("trusted policy\n")
         self.git("init", "-q")
         self.git("config", "user.name", "Harness fixture")
@@ -579,6 +582,23 @@ class HarnessTests(unittest.TestCase):
                     self.assertNotIn('"stage":', result)
                 if mode == "verbose":
                     self.assertIn("Build succeeded.", result)
+
+    def test_test_tool_outcomes_are_shown_without_tool_output(self):
+        def call(identifier, server, text):
+            return json.dumps({"type": "item.completed", "item": {
+                "id": identifier, "type": "mcp_tool_call", "server": server, "tool": "test_browser",
+                "result": {"content": [{"type": "text", "text": text}]}}}).encode()
+
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            log = observability.SessionLog(self.owner.directory, "F082", 90)
+            log.line(call("a", "smartdesk", "test_browser: FAILED (7s, call 1 of 6)\nprivate detail"))
+            log.line(call("b", "other", "test_browser: PASSED"))
+            log.close()
+        self.assertIn("test_browser", output.getvalue())
+        self.assertIn("FAILED", output.getvalue())
+        saved = log.path.read_text()
+        self.assertNotIn("private detail", saved)
+        self.assertNotIn("PASSED", saved)
 
     def test_progress_updates_are_marked_screened_and_bounded(self):
         def message(identifier, text):
@@ -1126,31 +1146,52 @@ class HarnessTests(unittest.TestCase):
                      "PYTHONPATH": "unreviewed", "E2E_CHROME_PATH": "unreviewed"}
         with patch.dict(os.environ, inherited), patch.object(runner, "available", return_value=True), patch.object(
             native, "run_process", return_value=(0, b"")
-        ) as run:
+        ) as run, patch.object(native.confinement, "self_test"), patch.object(
+            native.confinement, "provision_toolchain", return_value="/synthetic/toolchain/bin"
+        ), patch.object(native.confinement, "chromium_path", return_value="/synthetic/chromium"):
             harness.launch_agent(runner, workspace, policy, "Synthetic fixture prompt", arguments(), record())
             runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "verify"], 10)
-        prepare, coding, verifier = [call.args for call in run.call_args_list]
-        for cmd, cwd, _, _, env in (prepare, coding, verifier):
+        prepare, coding, priming, verifier = [call.args for call in run.call_args_list]
+        for cmd, cwd, _, _, env in (prepare, coding, priming, verifier):
             self.assertEqual(cwd, workspace)
-            self.assertFalse((set(inherited) - {"CODEX_HOME"}) & env.keys())
+            # The confined verifier sets its own browser wrapper; no inherited value survives.
+            self.assertFalse({name for name, value in inherited.items() if name != "CODEX_HOME"
+                              and env.get(name) == value})
             self.assertNotIn("synthetic-owner-config", str((cmd, env)))
             self.assertNotEqual(env["HOME"], str(runner.home))
-        self.assertIn("workspace-write", coding[0])
+        self.assertNotIn("--sandbox", coding[0])
+        self.assertIn('default_permissions="smartdesk"', coding[0])
         self.assertIn('approval_policy="never"', coding[0])
-        self.assertIn("sandbox_workspace_write.network_access=false", coding[0])
         self.assertIn('shell_environment_policy.inherit="none"', coding[0])
+        self.assertIn('PATH="/synthetic/toolchain/bin"', " ".join(coding[0]))
         self.assertEqual(coding[-1]["CODEX_HOME"], str(runner.home / ".codex"))
         self.assertNotEqual(coding[-1]["CODEX_HOME"], verifier[-1]["CODEX_HOME"])
-        self.assertEqual(verifier[0][1:3], ["-I", str(policy / "isolated_checks.py")])
+        self.assertEqual(priming[0][-1], "prepare")
+        # Verification runs under the test profile, against the checkout alone.
+        self.assertEqual(verifier[0][0], native.confinement.SANDBOX_EXEC)
+        self.assertEqual(verifier[0][-6:], ["-I", str(policy / "isolated_checks.py"), "--native",
+                                            str(workspace), str(workspace), "verify"])
 
-    def test_provisioned_venv_symlink_is_not_imported(self):
+    def test_provisioned_venv_is_not_imported(self):
+        (self.root / ".gitignore").write_text(".venv/\n")
         self.baseline([feature("F046")])
         workspace, _ = harness.prepare_checkout(self.root.parent)
-        (workspace / ".venv").symlink_to(self.root / ".venv")
+        (workspace / ".venv/bin").mkdir(parents=True)
+        (workspace / ".venv/bin/python").symlink_to(sys.executable)
         self.assertEqual(harness.worktree_entries(workspace, extra=True), harness.worktree_entries(self.root))
         (workspace / "unexpected").symlink_to(self.root / "README.md")
         with self.assertRaisesRegex(RuntimeError, "Non-regular"):
             harness.worktree_entries(workspace, extra=True)
+
+    def test_native_starts_no_agent_when_confinement_fails(self):
+        self.baseline([feature("F046")])
+        runner = FakeRunner([self.ready("F046")])
+        runner.mode = "native"
+        with patch.object(runner, "confine", side_effect=RuntimeError("confinement")), self.assertRaisesRegex(
+            RuntimeError, "confinement"
+        ):
+            self.session(runner)
+        self.assertNotIn("agent", runner.calls)
 
     def test_native_stops_after_implementation_or_verification_failure(self):
         self.baseline([feature("F046"), feature("F051")])

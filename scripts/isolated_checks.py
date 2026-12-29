@@ -19,6 +19,12 @@ import verification
 
 
 ROOT = Path("/work")
+# The verification checks each test tool runs, expressed as the features that enable them.
+SUITES = {
+    "test_backend": ("F001", "F002", "F003"),
+    "test_frontend": ("F004", "F005"),
+    "test_browser": ("F032",),
+}
 
 
 def version_starts(command, prefix):
@@ -111,7 +117,11 @@ def prime_native_dependencies(local):
         shutil.copytree(modules, ROOT / "frontend/node_modules", symlinks=True)
     venv = local / ".venv"
     if (venv / "bin/python").is_file():
-        (ROOT / ".venv").symlink_to(venv)
+        # A copy, not a link: the coding profile cannot read the owner's checkout.
+        target = ROOT / ".venv"
+        if target.exists() or target.is_symlink() or subprocess.run(
+                ["/bin/cp", "-Rc", str(venv.resolve()), str(target)]).returncode:
+            raise RuntimeError("Could not provision the Python environment.")
 
 
 def verify_artifact(destination, self_contained):
@@ -196,7 +206,14 @@ def main():
     if mode == "preflight":
         preflight(local)
         return
-    if local:
+    if mode in SUITES:
+        # Harness test tool: the checkout is already provisioned; run fixed suites only.
+        verification.verify_feature([{"id": feature, "status": "complete"} for feature in SUITES[mode]])
+        return
+    if local and local.resolve() == ROOT:
+        # Confined verification: a trusted prepare step already provisioned the checkout.
+        pass
+    elif local:
         prime_native_dependencies(local)
     else:
         prime_dependencies()

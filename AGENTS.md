@@ -182,7 +182,10 @@ For applicable frontend work, require independent 1024 × 600 browser checks
 of normal and relevant loading, empty, stale, disconnected and error states,
 long content, clipping, touch targets, keyboard access, gesture conflicts and
 reduced motion. The independent host verifier renders and runs these checks:
-add them to the `tests/browser/` suite run by `npm run test:e2e`. Record the
+add them to the `tests/browser/` suite run by `npm run test:e2e`. Where the
+harness offers its `test_browser` tool, coding sessions also run that suite
+through it before handoff; this does not replace independent verification or
+count as visual inspection. Record the
 design version, documents, screen IDs and reference PNGs consulted,
 deviations, checks added, and outstanding owner/device acceptance. Viewing a
 reference is not inspecting the implemented UI: never claim a visual

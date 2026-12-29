@@ -708,14 +708,18 @@ def launch_agent(runner, workspace, policy, prompt, args, record, owner=None, fe
                                  90, coding=True, observer=observer)
         if code:
             raise RuntimeError("Could not prepare the disposable coding checkout.")
+        if runner.mode == "native":
+            # Fails closed before any model call unless the canary self-test passes.
+            sandbox = runner.confine(workspace, policy)
+        else:
+            sandbox = ["--sandbox", "workspace-write",
+                       "-c", "sandbox_workspace_write.network_access=false"]
         command = [
-            "codex", "exec", "--json", "-m", args.model, "--effort", args.effort, "--sandbox", "workspace-write",
-            "--ignore-user-config", "--ephemeral", "--web-search", "disabled", "--no-subagents",
-            "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=false",
+            "codex", "exec", "--json", "-m", args.model, "--effort", args.effort,
+            "--ignore-user-config", "--ignore-rules", "--ephemeral", "--web-search", "disabled",
+            "--no-subagents", "-c", 'approval_policy="never"', *sandbox,
             "-c", "features.shell_snapshot=false", "-c", "features.apps=false", prompt,
         ]
-        if runner.mode == "isolated":
-            command.insert(-1, "--ignore-rules")
         metadata = git_metadata(workspace)
         record["coding_sessions"] += 1
         if observer:
@@ -791,7 +795,7 @@ def automated_verify(runner, workspace, policy, features, feature, owner, record
 def revision(entries, feature, owner):
     # Use the complete material tree conservatively. State/progress changes alone never invalidate evidence.
     policy = [(name, hashlib.sha256((ROOT / "scripts" / name).read_bytes()).hexdigest())
-              for name in ("autonomous_agent.py", "isolation.py", "verification.py", "isolated_checks.py", "prerequisites.py", "native.py", "protection.py", "observability.py")]
+              for name in ("autonomous_agent.py", "isolation.py", "verification.py", "isolated_checks.py", "prerequisites.py", "native.py", "protection.py", "observability.py", "confinement.py", "mcp_server.py")]
     records = owner.read("approvals") if feature.get("gates") else {}
     gate_ids = [name for key in ("approvals", "authorization", "resources", "optIn")
                 for name in feature.get("gates", {}).get(key, [])]
@@ -1251,7 +1255,7 @@ def run_main(args, parser):
         with owner_lock(owner) if not (passive or args.list_approvals) else nullcontext():
             if owner_mode:
                 return approval_command(args, owner, features)
-            runner = NativeRunner(ROOT) if args.mode == "native" else Runner(ROOT, owner)
+            runner = NativeRunner(ROOT, owner.directory) if args.mode == "native" else Runner(ROOT, owner)
             if passive:
                 packages = {}
                 if runner.available():

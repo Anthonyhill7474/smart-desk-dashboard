@@ -80,28 +80,70 @@ to approved dependencies are owner-reviewed steps outside the batch.
 
 ### Native security limits
 
-Coding uses Codex `workspace-write`, disabled shell networking, approval
-policy `never` and non-interactive execution. Codex uses its local login for
-model access. Its generated shell receives a separate minimal environment.
-Verification executes on the host with a filtered environment and can use
-host networking for loopback tests. Fixture tests must use mocked provider
-responses. Native verification does not enforce an outbound network boundary.
-The coding sandbox can deny loopback binding or Chromium launch even when the
-same tools pass native host preflight; a permission error does not establish a
-missing dependency. Once implementation and required reference viewing are
-complete, document sandbox-limited verification and hand off as `ready` for
-independent verification, which must still pass. If a required reference PNG
-is missing or cannot be viewed, stop and report `isolation.unavailable`; do
-not claim it was inspected.
+Coding runs non-interactively with approval policy `never`, `--ignore-rules`
+and the harness-defined `smartdesk` Codex permission profile (beta) instead of
+`--sandbox workspace-write`. The profile:
 
-Both processes run under the same user. A temporary home, the Codex shell
-sandbox and environment filtering cannot prevent all filesystem reads,
-Keychain access or tampering by same-user build and test code. Owner approval
-and evidence files are local workflow controls. Keep confidential credentials
-in an appropriately protected store and avoid running native development in a
-session that exposes live services or secrets to same-user code. Use native
-only for code you are willing to run as your development account. Never use it
-for live or authorization-sensitive operations.
+- denies reading or writing `/Users`, `/Volumes`, `/Library/Keychains`, the
+  owner's home, the project checkout and owner state, including `~/.codex`,
+  `~/.ssh` and `~/.config/smart-desk-dashboard`; only the NuGet package cache
+  is reopened, read-only;
+- keeps the verifier policy copy, the provisioned toolchain and `/tmp`
+  read-only, and writes only the disposable checkout and temporary home;
+- allows loopback binding and connections; a managed network proxy refuses
+  every other destination, and a refused request terminates that command.
+
+Node installations under `/Users` are cloned into the run directory, the
+Python environment is copied into the checkout (run tools as
+`.venv/bin/python -m NAME`) and `/Users` entries are removed from the shell
+`PATH`. The .NET test host needs `DOTNET_hostBuilder__reloadConfigOnChange=false`
+and `DOTNET_SYSTEM_NET_DISABLEIPV6=1`. The harness offers one MCP server,
+`smartdesk`, copied from `scripts/mcp_server.py` into the read-only policy
+directory and started by Codex outside the sandbox.
+
+Before each coding session, a self-test runs inside the same profile with
+synthetic canaries: owner read and write, policy write, outbound TCP, DNS, the
+proxy, a Unix socket and signalling a host process must all be refused, while
+loopback and the checkout stay usable. Any other result stops the run before a
+model is called. Permission profiles are beta; after upgrading Codex, run
+`.venv/bin/python -m unittest discover -s tests/harness` again.
+
+Known limits:
+
+- The process shares your account. It can read other same-user processes'
+  command lines and environments, so do not keep secrets in process environments
+  during a run.
+- Any service listening on loopback on this Mac is reachable, and the agent may
+  listen on any local interface.
+- System locations outside `/Users` (including other temporary directories,
+  `/Library` and `/Applications`) remain readable.
+- Keychain lookup, `open` and `launchctl submit` were refused when tested
+  manually with synthetic items; the runtime self-test does not repeat them.
+- The Codex CLI itself and the MCP server run unconfined with model access.
+
+- The test profile below is allow-by-default with explicit denials, so it is
+  weaker than the coding profile. Detached test processes may escape cleanup;
+  they stay confined but could hold a loopback port.
+
+### Test tools and confined verification
+
+The `smartdesk` server offers `test_backend`, `test_frontend` and
+`test_browser`. They take no arguments, allow six calls each per run, enforce
+timeouts and return sanitized output. Because Chromium cannot launch under the
+coding profile, they run under a separate macOS Seatbelt test profile: loopback
+only, no owner files, and writes limited to the checkout and a scratch
+directory. A `PASSED` result is not independent verification.
+
+Independent verification uses a separate fresh checkout. A trusted step copies
+the provisioned dependencies, then all candidate code runs under the same test
+profile after its canary self-test. It fails closed if the profile cannot be
+established. Fixture tests must use mocked provider responses. If a required
+reference PNG is missing or cannot be viewed, stop and report
+`isolation.unavailable`; do not claim it was inspected.
+
+Owner approval and evidence files are local workflow controls. Use native only
+for code you are willing to run as your development account. Never use it for
+live or authorization-sensitive operations.
 
 The owner-operated `scripts/run_dashboard.py` is not used by the coding or
 verification pipeline. Its Spotify mode reads owner configuration and selects

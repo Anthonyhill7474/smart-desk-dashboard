@@ -17,8 +17,9 @@ public class GlobalNavigationControlsTests
     [InlineData("spotify", "home", "calendar")]
     [InlineData("calendar", "spotify", "weather")]
     [InlineData("weather", "calendar", "productivity")]
-    [InlineData("productivity", "weather", "device-settings")]
-    [InlineData("device-settings", "productivity", "home")]
+    [InlineData("productivity", "weather", "fitness")]
+    [InlineData("fitness", "productivity", "device-settings")]
+    [InlineData("device-settings", "fitness", "home")]
     public async Task GlobalMappingsWorkOnEveryPage(string start, string previous, string next)
     {
         var navigation = new DashboardNavigation();

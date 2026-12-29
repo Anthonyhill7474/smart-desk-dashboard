@@ -1817,3 +1817,24 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F059 Display mock fitness trends
+
+- Status **ready** for independent fixture verification. F058, F031, F081, F086 and their transitive dependencies are complete. No structured blocker or feature-specific manual gate applies.
+- Criterion 1 passed. Frontend tests exercise the dated bodyweight readings, backend-calculated weekly averages, logged calories and macros, training sessions and weekly counts, empty and invalid fixtures, partially valid records, and malformed responses. Home and Fitness share an in-memory read and preserve the last usable snapshot and its load time after a failed request.
+- Criterion 2 passed in the 1024 × 600 browser suite. Checks cover seven-calendar-day bodyweight and energy charts, Home summary and independent loading, stale, unavailable, invalid and empty states, failure recovery, long training text, rail clearance, contrast across all palettes, touch target size, keyboard focus, reduced motion, swipe cancellation and control exclusion. Simulated buttons navigate to Fitness between Productivity and Device Settings and the selected tab survives navigation.
+- Criterion 3 passed. Development and Production API tests captured server logs and checked that synthetic fitness content and worksheet identifiers were absent. The browser checked console output and that generic failure messages omit fixture details.
+- Criterion 4 passed against design v0.2. Reviewed `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/{fitness,home}.md`. Viewed both committed 1024 × 600 variants of `fitness.png`, `fitness-nutrition.png`, `fitness-training.png` and `home.png` under `docs/design/references/{paper,carbon}/`. Shared tokens and tabs support Overview, Nutrition and Training. The UI uses the latest recorded dates and weekly counts because the fixtures are historical. Daily energy history takes the meal log's place, and recorded sessions and dated weekly totals take the place of the reference's planned sessions and targets. Home shows the summary under its existing module shortcut. The implemented UI was not visually inspected in the sandbox. Owner layout review and physical display readability and touch acceptance remain outstanding.
+- Files changed are `backend/DashboardNavigation.cs`, `frontend/src/{App.tsx,FitnessPage.tsx,HomePage.tsx,api.ts,dashboard.css,useFitness.ts}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/{DashboardNavigationTests,FitnessApiTests,GlobalNavigationControlsTests,SimulatorInputTests}.cs`, `tests/browser/{dashboard_scenarios,design_tokens_scenarios,fitness_scenarios,run_smoke,test_simulator_refinements}.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and this entry. No configuration changes are required.
+- In-session `test_backend` with no arguments passed the build, startup and all 281 backend tests after updating an existing simulator test for the registered Fitness page. `test_frontend` with no arguments passed `npm run build` and all 68 tests in `npm test`. `test_browser` with no arguments passed the full `npm run test:e2e` suite after adjusting the shared rail spacing and using Tab navigation in the training focus check. `.venv/bin/python -m py_compile tests/browser/{fitness_scenarios,run_smoke,dashboard_scenarios,design_tokens_scenarios,test_simulator_refinements}.py` and `git diff --check` passed.
+- All feature checks used synthetic data and simulated hardware. The host harness still needs to run independent verification.
+
+### Independent verification: F059
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

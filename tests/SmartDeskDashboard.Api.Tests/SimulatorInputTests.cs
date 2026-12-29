@@ -58,7 +58,7 @@ public class SimulatorInputTests
         Assert.Equal(new ButtonEvent(ButtonId.Button2, InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
         Assert.Equal(new EncoderButtonEvent(InputEdge.Pressed), await dispatched.Reader.ReadAsync(token));
         Assert.Equal(new EncoderButtonEvent(InputEdge.Released), await dispatched.Reader.ReadAsync(token));
-        Assert.Equal(new DashboardSnapshot("device-settings", true, 5),
+        Assert.Equal(new DashboardSnapshot("fitness", true, 5),
             await client.GetFromJsonAsync<DashboardSnapshot>("/api/dashboard/state", token));
         Assert.False(dispatched.Reader.TryRead(out _));
         await app.StopAsync(token);

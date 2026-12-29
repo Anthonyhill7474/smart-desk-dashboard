@@ -21,7 +21,7 @@ def expect_active(page, name):
         "aria-current", "page",
     )
     main = page.get_by_role("main")
-    if name in ("Calendar", "Weather"):
+    if name in ("Calendar", "Weather", "Fitness"):
         expect(main.get_by_role("tablist", name=f"{name} views")).to_be_visible()
     else:
         heading = "Smart Desk Dashboard" if name == "Home" else name

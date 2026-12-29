@@ -1322,7 +1322,7 @@
       "Fitness content and spreadsheet identifiers are not written to logs.",
       "Follow design v0.2 docs/design/modules/fitness.md and mockup screens fitness, fitness-nutrition and fitness-training; use shared semantic tokens and accessible subview navigation, with meaningful chart units and date ranges."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "fitness",
     "gates": {
       "packages": [

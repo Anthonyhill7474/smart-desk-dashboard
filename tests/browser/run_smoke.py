@@ -15,6 +15,7 @@ from playwright.sync_api import sync_playwright
 
 from appearance_scenarios import verify_appearance, verify_appearance_after_restart
 from calendar_scenarios import verify_calendar
+from fitness_scenarios import verify_fitness
 from dashboard_scenarios import (
     VIEWPORT, create_tasks, expect_active, expect_live_interruption, pause_focus_session_before_restart, touch_page,
     verify_controls, verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
@@ -211,6 +212,9 @@ def main():
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as summary_context:
                     verify_focus_summaries(summary_context.new_page(), url)
                     print("PASS: Priority and Calendar summaries and Focus controls at 1024 × 600", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as fitness_context:
+                    verify_fitness(fitness_context.new_page(), url)
+                    print("PASS: Synthetic fitness trends, Home summary, and accessible navigation", flush=True)
                 touch_page(page, "Productivity")
                 create_tasks(page)
                 print("PASS: Task and priority management, completion, and control layout", flush=True)

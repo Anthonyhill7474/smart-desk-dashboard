@@ -11,6 +11,7 @@ internal sealed class DashboardNavigation
         new("calendar", "Calendar"),
         new("weather", "Weather"),
         new("productivity", "Productivity"),
+        new("fitness", "Fitness"),
         new("device-settings", "Device Settings")
     ]);
 

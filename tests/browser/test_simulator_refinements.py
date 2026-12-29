@@ -146,7 +146,7 @@ def verify_production(page, url):
     assert missing_asset.status == 404
 
     nav = page.get_by_role("navigation", name="Dashboard", exact=True)
-    expect(nav.get_by_role("button")).to_have_text(["Home", "Spotify", "Calendar", "Weather", "Productivity", "Device Settings"])
+    expect(nav.get_by_role("button")).to_have_text(["Home", "Spotify", "Calendar", "Weather", "Productivity", "Fitness", "Device Settings"])
     settings = nav.get_by_role("button", name="Device Settings", exact=True)
     with page.expect_response(lambda response: response.url == f"{url}/api/navigation"
                               and response.request.method == "PUT") as selection:

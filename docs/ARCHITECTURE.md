@@ -198,9 +198,15 @@ found, or `invalid` when issues leave no valid records. Invalid rows are
 excluded before aggregation. Issues include the logical dataset, original
 row number, logical field and a code (`missing`, `invalid` or
 `invalidFormat`). A dataset-level issue has a null row number. Raw cells,
-worksheet names and column names are excluded from diagnostics. F059
-consumes this model in the fitness views. F060 separately requires the
-reviewed live schema and authorization.
+worksheet names and column names are excluded from diagnostics. The Fitness app and Home
+shortcut share an in-memory snapshot. Fitness shows the latest recorded
+weekly averages and counts, daily nutrition totals, and dated training
+sessions. The bodyweight and energy charts cover the seven calendar days
+ending at the latest date for each series. The frontend labels the data as
+synthetic and retains the last loaded snapshot and load time after a failed
+read. Global buttons can reach Fitness between Productivity and Settings.
+Fitness subviews use touch and keyboard navigation. F060 separately requires
+the reviewed live schema and authorization.
 
 ## Mock investments API
 

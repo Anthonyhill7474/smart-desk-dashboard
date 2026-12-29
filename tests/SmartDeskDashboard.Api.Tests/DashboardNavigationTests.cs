@@ -7,7 +7,7 @@ namespace SmartDeskDashboard.Api.Tests;
 
 public class DashboardNavigationTests
 {
-    private static readonly string[] PageIds = ["home", "spotify", "calendar", "weather", "productivity", "device-settings"];
+    private static readonly string[] PageIds = ["home", "spotify", "calendar", "weather", "productivity", "fitness", "device-settings"];
 
     [Fact]
     public void StartsAtHomeAndMovesThroughTheRegisteredOrderInBothDirections()
@@ -16,7 +16,7 @@ public class DashboardNavigationTests
         var startup = navigation.GetSnapshot();
         Assert.Equal("home", startup.ActivePageId);
         Assert.Equal(PageIds, startup.Pages.Select(page => page.Id));
-        Assert.Equal(new[] { "Home", "Spotify", "Calendar", "Weather", "Productivity", "Device Settings" },
+        Assert.Equal(new[] { "Home", "Spotify", "Calendar", "Weather", "Productivity", "Fitness", "Device Settings" },
             startup.Pages.Select(page => page.Label));
 
         foreach (var expected in PageIds.Skip(1).Append(PageIds[0]))
@@ -35,6 +35,7 @@ public class DashboardNavigationTests
     [InlineData("calendar")]
     [InlineData("weather")]
     [InlineData("productivity")]
+    [InlineData("fitness")]
     [InlineData("device-settings")]
     public void CanReturnHomeFromAnyOtherPage(string pageId)
     {
@@ -47,7 +48,7 @@ public class DashboardNavigationTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("fitness")]
+    [InlineData("investments")]
     [InlineData("Spotify")]
     public void RejectsUnknownIdsAndKeepsTheActivePage(string? pageId)
     {
@@ -90,7 +91,7 @@ public class DashboardNavigationTests
 
             var navigation = app.Services.GetRequiredService<DashboardNavigation>();
             navigation.GoPrevious();
-            using var invalid = await client.PutAsJsonAsync(path, new { pageId = "fitness" }, timeout.Token);
+            using var invalid = await client.PutAsJsonAsync(path, new { pageId = "investments" }, timeout.Token);
             Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
             Assert.Equal("application/problem+json", invalid.Content.Headers.ContentType?.MediaType);
 

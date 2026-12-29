@@ -1,6 +1,9 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace SmartDeskDashboard.Api.Tests;
@@ -17,10 +20,13 @@ public class FitnessApiTests
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var token = timeout.Token;
+            var logs = new FitnessLogCapture();
             await using var app = Program.BuildApplication(
                 ["--environment", environment, "--urls", "http://127.0.0.1:0",
                     "--Integrations:Spotify:Provider", "Disabled", "--Playback:Provider", "Mock",
-                    "--Tasks:DataDirectory", data.FullName, "--Preferences:DataDirectory", data.FullName]);
+                    "--Tasks:DataDirectory", data.FullName, "--Preferences:DataDirectory", data.FullName],
+                configureServices: services => services.AddLogging(logging =>
+                    logging.ClearProviders().AddProvider(logs).SetMinimumLevel(LogLevel.Trace)));
             await app.StartAsync(token);
             try
             {
@@ -47,6 +53,12 @@ public class FitnessApiTests
                 Assert.Equal(HttpStatusCode.MethodNotAllowed, write.StatusCode);
                 var health = await client.GetFromJsonAsync<JsonElement>("/api/health", token);
                 Assert.Equal("healthy", health.GetProperty("status").GetString());
+                Assert.Contains(logs.Messages, message => message.Contains("/api/fitness", StringComparison.Ordinal));
+                foreach (var privateValue in new[] { "Fixture weights", "Fixture intake", "Fixture sessions",
+                    "Fixture mobility", "Measured on", "2026-03-06", "\"weeklyBodyweight\"" })
+                {
+                    Assert.DoesNotContain(logs.Messages, message => message.Contains(privateValue, StringComparison.Ordinal));
+                }
             }
             finally
             {
@@ -56,6 +68,21 @@ public class FitnessApiTests
         finally
         {
             data.Delete(recursive: true);
+        }
+    }
+
+    private sealed class FitnessLogCapture : ILoggerProvider
+    {
+        public ConcurrentQueue<string> Messages { get; } = new();
+        public ILogger CreateLogger(string categoryName) => new Sink(Messages);
+        public void Dispose() { }
+
+        private sealed class Sink(ConcurrentQueue<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+                Func<TState, Exception?, string> formatter) => messages.Enqueue(formatter(state, exception) + exception);
         }
     }
 }

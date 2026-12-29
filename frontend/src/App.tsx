@@ -4,6 +4,8 @@ import { AppearanceSettings } from './AppearanceSettings';
 import { CalendarPage, type CalendarSubview } from './CalendarPage';
 import { DashboardShell } from './DashboardShell';
 import { ErrorState, LoadingState } from './DashboardStates';
+import { FitnessPage, type FitnessSubview } from './FitnessPage';
+import { useFitness } from './useFitness';
 import { HomePage } from './HomePage';
 import { subscribeDashboardUpdates } from './dashboardUpdates';
 import { HardwareSimulator } from './HardwareSimulator';
@@ -35,6 +37,7 @@ export function App() {
   const [calendarDate, setCalendarDate] = useState<string>();
   const [weatherSubview, setWeatherSubview] = useState<WeatherSubview>('today');
   const [productivitySubview, setProductivitySubview] = useState<ProductivitySubview>('focus');
+  const [fitnessSubview, setFitnessSubview] = useState<FitnessSubview>('overview');
   const [settingsSubview, setSettingsSubview] = useState<'services' | 'display'>('services');
   const [dashboard, setDashboard] = useState<DashboardView>({ connection: 'connecting' });
   const pushCount = useRef(0);
@@ -107,6 +110,8 @@ export function App() {
       || (dashboard.activePageId === 'productivity' && productivitySubview === 'focus')));
   const weather = useWeather(pages.some(page => page.id === 'weather')
     && (dashboard.activePageId === 'home' || dashboard.activePageId === 'weather'));
+  const fitness = useFitness(pages.some(page => page.id === 'fitness')
+    && (dashboard.activePageId === 'home' || dashboard.activePageId === 'fitness'));
   const pageViews = new Map([
     ['home', () => (
       <HomePage
@@ -117,6 +122,7 @@ export function App() {
         refreshVersion={dashboard.playbackRefreshVersion}
         calendar={calendar}
         weather={weather}
+        fitness={fitness}
       />
     )],
     ['spotify', () => (
@@ -138,6 +144,9 @@ export function App() {
       <ProductivityPage refreshVersion={dashboard.refreshVersion}
         subview={productivitySubview} onSelectSubview={setProductivitySubview}
         calendar={calendarRegistered ? calendar : undefined} />
+    )],
+    ['fitness', () => (
+      <FitnessPage fitness={fitness} subview={fitnessSubview} onSelectSubview={setFitnessSubview} />
     )],
     ['device-settings', () => (
       <SubviewNavigation

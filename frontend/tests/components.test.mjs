@@ -382,7 +382,7 @@ test('App starts on Home and opens all registered modules with the navigation bu
     assert.equal(url, '/api/navigation');
     return Response.json({
       activePageId: options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home',
-      pages: [registered[0], { id: 'fitness', label: 'Fitness' }, ...registered.slice(1)],
+      pages: [registered[0], { id: 'unregistered', label: 'Unregistered' }, ...registered.slice(1)],
     });
   });
   const { App } = await vite.ssrLoadModule('/src/App.tsx');
@@ -2237,4 +2237,83 @@ test('Weather applies fresh encoder requests and remembers touch selection throu
   assert.equal(selection(), 'Today');
   await act(() => socket.receive(update('weather', 7, 'week', 4)));
   assert.equal(selection(), 'Week');
+});
+
+const emptyFitness = {
+  status: 'empty', bodyweight: [], weeklyBodyweight: [], dailyNutrition: [], trainingSessions: [], weeklyTraining: [],
+};
+const fitnessFixture = {
+  ...emptyFitness,
+  status: 'available',
+  bodyweight: [{ date: '2026-03-06', kilograms: 74 }, { date: '2026-03-09', kilograms: 72.5 }],
+  weeklyBodyweight: [{ weekStart: '2026-03-09', averageKilograms: 72.5, readingCount: 1 }],
+  dailyNutrition: [{ date: '2026-03-09', caloriesKcal: 1160, proteinGrams: 75, carbohydratesGrams: 128, fatGrams: 39, entryCount: 2 }],
+  trainingSessions: [{ date: '2026-03-09', name: 'Fixture strength' }],
+  weeklyTraining: [{ weekStart: '2026-03-09', sessionCount: 1 }],
+};
+
+test('Fitness views and Home use recorded weekly averages, dates, nutrition and training', async (t) => {
+  const { FitnessPage, FitnessSummary } = await vite.ssrLoadModule('/src/FitnessPage.tsx');
+  const fitness = { status: 'ready', reading: { snapshot: fitnessFixture }, retry() {} };
+  const container = await render(t, function FitnessFixture() {
+    const [subview, onSelectSubview] = useState('overview');
+    return createElement('main', null,
+      createElement(FitnessSummary, { fitness }),
+      createElement(FitnessPage, { fitness, subview, onSelectSubview }));
+  });
+
+  const summary = container.querySelector('[aria-label="Fitness summary"]');
+  assert.match(summary.textContent, /72\.5 kg weekly average.*1 recorded session.*Synthetic fitness data/);
+  const active = () => container.querySelector('[role="tabpanel"]:not([hidden])');
+  assert.match(active().textContent, /Weekly average72\.5 kg.*1 reading/);
+  assert.match(active().querySelector('[role="img"]').getAttribute('aria-label'), /Bodyweight history in kg.*74 kg.*72\.5 kg/);
+  assert.equal(active().querySelectorAll('.fitness__day').length, 7);
+  assert.equal(active().querySelectorAll('.fitness__point').length, 2);
+
+  await act(() => container.querySelectorAll('[role="tab"]')[1].click());
+  assert.match(active().textContent, /1,160 kcal.*75 g.*Entries2.*Carbohydrates128 g.*Fat39 g/);
+  assert.match(active().querySelector('[role="img"]').getAttribute('aria-label'), /Recorded energy in kcal.*1,160 kcal/);
+
+  await act(() => container.querySelectorAll('[role="tab"]')[2].click());
+  assert.match(active().textContent, /Fixture strength.*Latest recorded week1 session/);
+  assert.equal(active().querySelector('time').dateTime, '2026-03-09');
+});
+
+test('Fitness validates responses and shows empty, invalid and partial records safely', async (t) => {
+  const { useFitness } = await vite.ssrLoadModule('/src/useFitness.ts');
+  const { FitnessPage } = await vite.ssrLoadModule('/src/FitnessPage.tsx');
+  const { getFitness } = await vite.ssrLoadModule('/src/api.ts');
+  let response = { ...fitnessFixture, issues: [] };
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(response));
+  const signal = new AbortController().signal;
+  assert.deepEqual(await getFitness(signal), fitnessFixture);
+  assert.deepEqual(fetch.mock.calls[0].arguments, ['/api/fitness', { signal, cache: 'no-store' }]);
+  for (const overrides of [
+    { bodyweight: [{ date: '2026-02-30', kilograms: 74 }] },
+    { dailyNutrition: [{ ...fitnessFixture.dailyNutrition[0], fatGrams: -1 }] },
+    { weeklyBodyweight: [{ ...fitnessFixture.weeklyBodyweight[0], readingCount: 0 }] },
+    { trainingSessions: [{ date: '2026-03-09', name: ' ' }] },
+  ]) {
+    response = { ...fitnessFixture, ...overrides };
+    await assert.rejects(getFitness(signal), error => error.kind === 'invalid-response');
+  }
+
+  response = emptyFitness;
+  let retry;
+  const container = await render(t, function FitnessFixture() {
+    const fitness = useFitness(true);
+    retry = fitness.retry;
+    return createElement(FitnessPage, { fitness, subview: 'overview' });
+  });
+  assert.match(container.textContent, /No fitness records/);
+
+  response = { ...emptyFitness, status: 'invalid', issues: [{ dataset: 'Synthetic identifier' }] };
+  await act(() => retry());
+  assert.match(container.textContent, /Fitness fixture contains no valid records/);
+  assert.doesNotMatch(container.textContent, /Synthetic identifier/);
+
+  response = { ...emptyFitness, status: 'partial', trainingSessions: fitnessFixture.trainingSessions,
+    weeklyTraining: fitnessFixture.weeklyTraining };
+  await act(() => retry());
+  assert.match(container.textContent, /Some fitness records are invalid.*No bodyweight.*Fixture strength/);
 });

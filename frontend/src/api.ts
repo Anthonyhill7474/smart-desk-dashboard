@@ -186,6 +186,74 @@ export async function getWeather(signal: AbortSignal): Promise<WeatherSnapshot> 
   throw new ApiError('invalid-response', 'The backend returned an invalid weather response.');
 }
 
+type BodyweightReading = { date: string; kilograms: number };
+type WeeklyBodyweight = { weekStart: string; averageKilograms: number; readingCount: number };
+type DailyNutrition = {
+  date: string; caloriesKcal: number; proteinGrams: number; carbohydratesGrams: number; fatGrams: number;
+  entryCount: number;
+};
+type TrainingSession = { date: string; name: string };
+type WeeklyTraining = { weekStart: string; sessionCount: number };
+
+export type FitnessSnapshot = {
+  status: 'available' | 'partial' | 'empty' | 'invalid';
+  bodyweight: BodyweightReading[];
+  weeklyBodyweight: WeeklyBodyweight[];
+  dailyNutrition: DailyNutrition[];
+  trainingSessions: TrainingSession[];
+  weeklyTraining: WeeklyTraining[];
+};
+
+function isMetric(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isCount(value: unknown): value is number {
+  return isMetric(value) && Number.isSafeInteger(value) && value > 0;
+}
+
+function isBodyweight(value: unknown): value is BodyweightReading {
+  return isRecord(value) && isDateOnly(value.date) && isMetric(value.kilograms) && value.kilograms > 0;
+}
+
+function isWeeklyBodyweight(value: unknown): value is WeeklyBodyweight {
+  return isRecord(value) && isDateOnly(value.weekStart)
+    && isMetric(value.averageKilograms) && value.averageKilograms > 0 && isCount(value.readingCount);
+}
+
+function isDailyNutrition(value: unknown): value is DailyNutrition {
+  return isRecord(value) && isDateOnly(value.date) && isMetric(value.caloriesKcal)
+    && isMetric(value.proteinGrams) && isMetric(value.carbohydratesGrams) && isMetric(value.fatGrams)
+    && isCount(value.entryCount);
+}
+
+function isTrainingSession(value: unknown): value is TrainingSession {
+  return isRecord(value) && isDateOnly(value.date) && typeof value.name === 'string' && value.name.trim() !== '';
+}
+
+function isWeeklyTraining(value: unknown): value is WeeklyTraining {
+  return isRecord(value) && isDateOnly(value.weekStart) && isCount(value.sessionCount);
+}
+
+export async function getFitness(signal: AbortSignal): Promise<FitnessSnapshot> {
+  const body = await getJson('/api/fitness', 'Fitness', { signal, cache: 'no-store' });
+  if (isRecord(body)) {
+    const { status, bodyweight, weeklyBodyweight, dailyNutrition, trainingSessions, weeklyTraining } = body;
+    if ((status === 'available' || status === 'partial' || status === 'empty' || status === 'invalid')
+      && Array.isArray(bodyweight) && bodyweight.every(isBodyweight)
+      && Array.isArray(weeklyBodyweight) && weeklyBodyweight.every(isWeeklyBodyweight)
+      && Array.isArray(dailyNutrition) && dailyNutrition.every(isDailyNutrition)
+      && Array.isArray(trainingSessions) && trainingSessions.every(isTrainingSession)
+      && Array.isArray(weeklyTraining) && weeklyTraining.every(isWeeklyTraining)) {
+      const hasRecords = bodyweight.length > 0 || dailyNutrition.length > 0 || trainingSessions.length > 0;
+      if (hasRecords === (status === 'available' || status === 'partial')) {
+        return { status, bodyweight, weeklyBodyweight, dailyNutrition, trainingSessions, weeklyTraining };
+      }
+    }
+  }
+  throw new ApiError('invalid-response', 'The backend returned an invalid fitness response.');
+}
+
 const preferencesPath = '/api/settings/preferences';
 
 async function readAppearanceResponse(path: string, options: RequestInit) {

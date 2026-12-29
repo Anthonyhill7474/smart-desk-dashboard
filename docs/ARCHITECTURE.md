@@ -124,9 +124,13 @@ a higher-contrast border role alongside the v0.2 decorative border.
 Typography uses local system fonts. The existing sidebar and page layouts
 remain in place for F085 and the module-specific refinements.
 
-F056 provides validated non-secret local preferences, which F082 extends
-for appearance. Use its existing recovery policy to preserve invalid or
-corrupted data for repair.
+F082 adds mode, fixed palette, and independent day and night palettes and
+local start times to the F056 non-secret preference store. The schedule uses
+the same application timezone as the general preferences. Files created
+before F082 get default appearance on read. Older clients can update
+general preferences without changing saved appearance. The preferences
+route reports invalid input or storage errors and preserves corrupt files
+for repair. Navigation, tasks and playback run independently.
 
 F083 will calculate an effective palette from a fixed selection or day/night
 wall-clock boundaries in the configured application timezone, defaulting to

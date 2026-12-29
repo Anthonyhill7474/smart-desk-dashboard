@@ -30,8 +30,8 @@ internal static class DashboardPreferenceEndpoints
         });
         api.MapGet("", (DashboardPreferenceStore store) => store.Get());
         api.MapPut("", (DashboardPreferences preferences, DashboardPreferenceStore store) =>
-            store.Save(preferences) is { } error
+            store.Save(preferences, out var saved) is { } error
                 ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid preferences", detail: error)
-                : Results.Ok(preferences));
+                : Results.Ok(saved));
     }
 }

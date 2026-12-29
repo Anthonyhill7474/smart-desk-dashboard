@@ -19,7 +19,8 @@ public class DashboardPreferenceApiTests : IDisposable
     public async Task PreferencesSurviveHostRestartAndDoNotControlProviders(
         string environment, string hardwareProvider, HttpStatusCode simulatorStatus)
     {
-        var requested = new DashboardPreferences("Example City", "Pacific/Auckland", []);
+        var appearance = new AppearancePreferences("automatic", "paper", "carbon", "06:30", "midnight", "22:45");
+        var requested = new DashboardPreferences("Example City", "Pacific/Auckland", []) { Appearance = appearance };
         await WithHost(environment, async (client, token) =>
         {
             using var defaults = await client.GetAsync(Route, token);
@@ -27,8 +28,32 @@ public class DashboardPreferenceApiTests : IDisposable
             using var saved = await client.PutAsJsonAsync(Route, requested, token);
             await AssertPreferences(saved, requested, token);
 
+            using var legacyWrite = await client.PutAsJsonAsync(Route,
+                new DashboardPreferences(requested.Location, requested.TimeZone, requested.EnabledModules), token);
+            await AssertPreferences(legacyWrite, requested, token);
+
             using var invalidZone = await client.PutAsJsonAsync(Route, requested with { TimeZone = "Mars/Olympus" }, token);
             Assert.Equal(HttpStatusCode.BadRequest, invalidZone.StatusCode);
+
+            using var equalStarts = await client.PutAsJsonAsync(Route,
+                requested with { Appearance = appearance with { NightStart = appearance.DayStart } }, token);
+            Assert.Equal(HttpStatusCode.BadRequest, equalStarts.StatusCode);
+            var problem = await equalStarts.Content.ReadFromJsonAsync<JsonElement>(token);
+            Assert.Contains("Use fixed mode", problem.GetProperty("detail").GetString());
+
+            foreach (var invalidAppearance in new[]
+            {
+                "null", "{}", "{\"mode\":\"automatic\"}",
+                """{"mode":"automatic","fixedPalette":"paper","dayPalette":"carbon","dayStart":"06:30","nightPalette":"midnight","nightStart":"22:45","accessToken":"fixture-value"}"""
+            })
+            {
+                using var input = new StringContent(
+                    $$"""{"location":null,"timeZone":"Australia/Melbourne","enabledModules":[],"appearance":{{invalidAppearance}}}""",
+                    Encoding.UTF8, "application/json");
+                using var rejected = await client.PutAsync(Route, input, token);
+                Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+                Assert.DoesNotContain("fixture-value", await rejected.Content.ReadAsStringAsync(token));
+            }
 
             foreach (var field in new[] { "hardwareProvider", "playbackProvider", "accessToken", "clientSecret" })
             {
@@ -54,11 +79,12 @@ public class DashboardPreferenceApiTests : IDisposable
         });
     }
 
-    [Fact]
-    public async Task CorruptPreferencesReturnRecoveryInstructionsAndOtherApisStillWork()
+    [Theory]
+    [InlineData("""{"accessToken":"fixture-value"}""")]
+    [InlineData("""{"location":null,"timeZone":"Australia/Melbourne","enabledModules":[],"appearance":{"mode":"automatic","fixedPalette":"carbon","dayPalette":"paper","dayStart":"07:00","nightPalette":"carbon","nightStart":"07:00"}}""")]
+    public async Task CorruptPreferencesReturnRecoveryInstructionsAndOtherApisStillWork(string original)
     {
         var path = Path.Combine(directory.FullName, "preferences.json");
-        const string original = """{"accessToken":"fixture-value"}""";
         File.WriteAllText(path, original);
 
         await WithHost("Production", async (client, token) =>
@@ -77,6 +103,8 @@ public class DashboardPreferenceApiTests : IDisposable
             navigate.EnsureSuccessStatusCode();
             var state = await navigate.Content.ReadFromJsonAsync<JsonElement>(token);
             Assert.Equal("productivity", state.GetProperty("activePageId").GetString());
+            using var playback = await client.PostAsync("/api/playback/play", null, token);
+            playback.EnsureSuccessStatusCode();
 
             File.Move(path, path + ".backup");
             using var recovered = await client.GetAsync(Route, token);
@@ -113,11 +141,15 @@ public class DashboardPreferenceApiTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(token);
-        Assert.Equal(["enabledModules", "location", "timeZone"],
+        Assert.Equal(["appearance", "enabledModules", "location", "timeZone"],
             body.EnumerateObject().Select(property => property.Name).Order());
         Assert.Equal(expected.Location, body.GetProperty("location").GetString());
         Assert.Equal(expected.TimeZone, body.GetProperty("timeZone").GetString());
         Assert.Equal(expected.EnabledModules, body.GetProperty("enabledModules").EnumerateArray().Select(value => value.GetString()));
+        var appearance = body.GetProperty("appearance");
+        Assert.Equal(["dayPalette", "dayStart", "fixedPalette", "mode", "nightPalette", "nightStart"],
+            appearance.EnumerateObject().Select(property => property.Name).Order());
+        Assert.Equal(expected.Appearance, appearance.Deserialize<AppearancePreferences>(new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
 
     private static async Task AssertCorruption(HttpResponseMessage response, CancellationToken token)

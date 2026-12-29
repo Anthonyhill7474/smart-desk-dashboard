@@ -1504,3 +1504,27 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F082 Persist validated appearance preferences
+
+- Status **ready** for independent verification. F056 and F081 are complete. The feature has no new prerequisite, structured blocker or manual gate.
+- Criterion 1: The existing preferences API stores fixed and automatic modes, all three palettes, and independent day and night choices and start times. Missing appearance uses Automatic, Paper 07:00 and Carbon 21:00. The saved fixed palette defaults to Carbon. Legacy files receive defaults on read, and legacy writes preserve existing appearance.
+- Criterion 2: Start times use the F056 application timezone, with Australia/Melbourne as its default. Validation uses the local IANA timezone database, exact 24-hour time parsing, and an allowlist of palette IDs. Identical start times return guidance to use fixed mode.
+- Criterion 3: All 34 preference storage cases passed via the supplemental probe. They cover every fixed palette, custom automatic preferences, restart persistence, invalid values and preserved corrupt files. Hosted tests also cover HTTP recovery and persistence across host restart, pending independent execution.
+- Criterion 4: In-process endpoint checks passed for invalid requests, corruption errors, file preservation, task creation, navigation and mock playback. Hosted tests cover nested and top-level secret field rejection, the allowlisted response, and existing Development and Production simulator gates. Existing secret handling is retained.
+- Design v0.2: Read `docs/design/README.md`, `DESIGN_SYSTEM.md`, `INTERACTION_GUIDELINES.md` and `modules/settings.md`. Viewed committed 1024 × 600 `settings-display` references at `docs/design/references/paper/settings-display.png` and `docs/design/references/carbon/settings-display.png`. The backend settings match the reference choices and defaults. F083 owns runtime scheduling and F084 owns the controls and preview. This backend-only work added no browser scenarios and the implemented UI was not visually inspected in the sandbox. No device or layout acceptance was performed.
+- Files changed: `backend/AppearancePreferences.cs`, `backend/DashboardPreferenceStore.cs`, `backend/DashboardPreferenceEndpoints.cs`, `tests/SmartDeskDashboard.Api.Tests/DashboardPreferenceStoreTests.cs`, `tests/SmartDeskDashboard.Api.Tests/DashboardPreferenceApiTests.cs`, `README.md`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and `.agent/progress.md`.
+- Passed: `dotnet restore tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --ignore-failed-sources -p:NuGetAudit=false`, `dotnet build backend/SmartDeskDashboard.Api.csproj --no-restore --disable-build-servers -m:1`, `npm run build --prefix frontend` (existing SignalR annotation warnings), `npm test --prefix frontend` (53 tests and subtests), and `git diff --check`.
+- `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory Integrations__Spotify__Provider=Disabled Playback__Provider=Mock dotnet test tests/SmartDeskDashboard.Api.Tests/SmartDeskDashboard.Api.Tests.csproj --no-restore --disable-build-servers -m:1` compiled the test assembly. VSTest aborted before running tests because loopback binding was denied. `.venv/bin/python -c 'import socket; listener=socket.socket(); listener.bind(("127.0.0.1", 0))'` confirmed the restriction.
+- Supplemental checks passed with synthetic fixtures and no sockets. The temporary probe's project run, `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory dotnet run --project /private/tmp/smartdesk-f082.XLH1KG/Probe.csproj -p:NuGetAudit=false`, stalled and was cancelled. Compiled the probe directly with `dotnet /usr/local/share/dotnet/sdk/10.0.402/Roslyn/bincore/csc.dll -nologo -nullable:enable -out:/private/tmp/smartdesk-f082.XLH1KG/Probe.dll @/private/tmp/smartdesk-f082.XLH1KG/references.rsp /private/tmp/smartdesk-f082.XLH1KG/Program.cs /private/tmp/smartdesk-f082.XLH1KG/GlobalUsings.cs`. Ran `DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false Integrations__OAuth__Storage=Memory dotnet /private/tmp/smartdesk-f082.XLH1KG/Probe.dll` successfully.
+- Remaining verification: the independent host runs the full backend suite, HTTP smoke and existing browser suite. `npm run test:e2e` was not run in the sandbox. No live provider or physical hardware was used.
+
+### Independent verification: F082
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

@@ -686,13 +686,28 @@ authorization flow, see the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATI
 
 `GET /api/settings/preferences` reads local preferences.
 `PUT /api/settings/preferences` replaces them and returns the saved values.
-Send all three fields in the JSON body.
+Send `location`, `timeZone` and `enabledModules` in the JSON body. Include
+`appearance` when saving appearance preferences.
 
 | Field | Accepted values | Default when the file is absent |
 | --- | --- | --- |
 | `location` | `null` or a place name of up to 100 characters. Start with a letter and use letters, accents, digits, spaces, periods, commas, apostrophes, hyphens or parentheses. | `null` |
 | `timeZone` | An IANA identifier available to the backend, such as `Australia/Melbourne`. | `Australia/Melbourne` |
 | `enabledModules` | An array of unique optional module IDs chosen from `spotify` and `productivity`. An empty array is valid. | `["spotify", "productivity"]` |
+| `appearance` | An object with the fields below. Omit it to keep the saved appearance. | Automatic, Paper from 07:00, Carbon from 21:00 |
+
+| Appearance field | Accepted values | Default |
+| --- | --- | --- |
+| `mode` | `automatic` or `fixed` | `automatic` |
+| `fixedPalette` | `paper`, `carbon` or `midnight` | `carbon` |
+| `dayPalette` | `paper`, `carbon` or `midnight` | `paper` |
+| `dayStart` | Local 24-hour time in `HH:mm` format | `07:00` |
+| `nightPalette` | `paper`, `carbon` or `midnight` | `carbon` |
+| `nightStart` | Local 24-hour time in `HH:mm` format, distinct from `dayStart` | `21:00` |
+
+Supply all six fields when sending `appearance`. Start times use the saved
+application `timeZone`, which defaults to `Australia/Melbourne`. The backend
+validates the timezone locally. Use fixed mode for a constant palette.
 
 This API stores choices for later use by dashboard modules. The current Home
 clock and Device Settings display use the browser timezone. The registered pages
@@ -704,10 +719,12 @@ application-data directory under `SmartDeskDashboard`. Set
 another directory. Relative paths resolve from the backend content root.
 Invalid requests return HTTP 400. The API accepts only the fields listed above.
 
-If the file is malformed or contains invalid values, the API returns HTTP 503
+An existing file with only the original three fields reads with default
+appearance and stays intact until a successful save. If the file is malformed
+or contains invalid values, the API returns HTTP 503
 and preserves the file. Stop the backend, back up `preferences.json`, and
 restore a valid copy or move the damaged file aside to use defaults. Restart
-the backend and retry. Health, tasks and navigation operate independently of
+the backend and retry. Health, tasks, navigation and playback operate independently of
 preference storage.
 
 ### API errors
@@ -860,8 +877,9 @@ guidelines, applicable module and screen references, then record deviations
 and independent 1024 × 600 checks. Coding agents view the committed
 [reference PNGs](docs/design/README.md#reference-screenshots) rather than
 launching a browser. The overall direction is approved, not
-every screen layout. Appearance scheduling and preferences are planned, not
-yet implemented. See the [design-aware harness workflow](docs/AUTONOMOUS_HARNESS.md#design-aware-workflow).
+every screen layout. The backend persists appearance preferences. Runtime
+scheduling and Settings controls are planned. See the
+[design-aware harness workflow](docs/AUTONOMOUS_HARNESS.md#design-aware-workflow).
 
 Review and commit the design package before a future autonomous run: disposable
 checkouts use committed files only. This planning session does not commit it.

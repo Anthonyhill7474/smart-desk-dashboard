@@ -10,7 +10,20 @@ internal sealed partial record DashboardPreferences(
     [property: JsonRequired] string TimeZone,
     [property: JsonRequired] IReadOnlyList<string> EnabledModules)
 {
-    public static DashboardPreferences Defaults => new(null, "Australia/Melbourne", ["spotify", "productivity"]);
+    private readonly AppearancePreferences? appearance;
+
+    // A missing member is supported for existing files and clients.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AppearancePreferences? Appearance
+    {
+        get => appearance;
+        init => appearance = value ?? throw new JsonException("Appearance must be an object.");
+    }
+
+    public static DashboardPreferences Defaults => new(null, "Australia/Melbourne", ["spotify", "productivity"])
+    {
+        Appearance = AppearancePreferences.Defaults
+    };
 
     public string? GetValidationError()
     {
@@ -27,7 +40,7 @@ internal sealed partial record DashboardPreferences(
             EnabledModules.Distinct(StringComparer.Ordinal).Count() != EnabledModules.Count)
             return "Enabled modules must be a list of unique IDs chosen from spotify and productivity.";
 
-        return null;
+        return Appearance?.GetValidationError();
     }
 
     [GeneratedRegex(@"\A\p{L}[\p{L}\p{M}\p{Nd} .,'’()-]*\z", RegexOptions.NonBacktracking)]
@@ -56,8 +69,9 @@ internal sealed class DashboardPreferenceStore(string dataDirectory)
             return Read();
     }
 
-    public string? Save(DashboardPreferences preferences)
+    public string? Save(DashboardPreferences preferences, out DashboardPreferences saved)
     {
+        saved = preferences;
         var error = preferences.GetValidationError();
         if (error is not null)
             return error;
@@ -65,14 +79,15 @@ internal sealed class DashboardPreferenceStore(string dataDirectory)
         lock (gate)
         {
             // Validate existing data before replacement so the operator can recover a damaged file.
-            Read();
+            var existing = Read();
+            saved = preferences with { Appearance = preferences.Appearance ?? existing.Appearance ?? AppearancePreferences.Defaults };
             Directory.CreateDirectory(dataDirectory);
             var temporaryPath = Path.Combine(dataDirectory, $"preferences-{Guid.NewGuid():N}.tmp");
             try
             {
                 using (var stream = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write))
                 {
-                    JsonSerializer.Serialize(stream, preferences, FileJson);
+                    JsonSerializer.Serialize(stream, saved, FileJson);
                     stream.Flush(flushToDisk: true);
                 }
 
@@ -96,7 +111,9 @@ internal sealed class DashboardPreferenceStore(string dataDirectory)
             if (preferences is null || preferences.GetValidationError() is not null)
                 throw new JsonException("Expected a valid dashboard preference object.");
 
-            return preferences;
+            return preferences.Appearance is null
+                ? preferences with { Appearance = AppearancePreferences.Defaults }
+                : preferences;
         }
         catch (FileNotFoundException)
         {

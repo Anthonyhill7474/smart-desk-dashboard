@@ -772,7 +772,7 @@
       "Backend tests cover every fixed palette, valid automatic preferences, rejection of identical day and night start times, restart persistence, rejected invalid values and documented missing or corrupt-data recovery without overwriting preserved corrupt data.",
       "A failure or invalid preference is reported explicitly without preventing navigation, playback or task access; existing secret handling and F056 behavior remain intact."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

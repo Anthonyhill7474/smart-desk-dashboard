@@ -35,7 +35,7 @@ internal static class SpotifyAuthorizationEndpoints
         {
             var context = invocation.HttpContext;
             context.Response.Headers.CacheControl = "no-store";
-            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            context.Response.Headers["Referrer-Policy"] = "same-origin";
             context.Response.Headers.ContentSecurityPolicy =
                 "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.spotify.com";
 

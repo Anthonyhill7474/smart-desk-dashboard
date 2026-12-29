@@ -1,0 +1,40 @@
+/* Carbon is the baseline. Palettes override the same roles on the dashboard
+   surface so switching palettes can leave the mounted component tree intact. */
+:root, .dashboard[data-theme="carbon"] {
+  color-scheme: dark;
+  --background: #101313;
+  --surface: #181c1c;
+  --surface-raised: #202626;
+  --text-primary: #f2f2e9;
+  --text-secondary: #a0aca8;
+  --border: #303838;
+  --accent: #b6e5c7;
+  --accent-text: #15251d;
+  --control-border: #6f8079;
+}
+
+.dashboard[data-theme="paper"] {
+  color-scheme: light;
+  --background: #f5f3eb;
+  --surface: #eae7df;
+  --surface-raised: #dfddd4;
+  --text-primary: #252c28;
+  --text-secondary: #53615a;
+  --border: #cbcfc5;
+  --accent: #246b4d;
+  --accent-text: #ffffff;
+  --control-border: #68756c;
+}
+
+.dashboard[data-theme="midnight"] {
+  color-scheme: dark;
+  --background: #111723;
+  --surface: #192232;
+  --surface-raised: #222d41;
+  --text-primary: #edf1fa;
+  --text-secondary: #a9b5cc;
+  --border: #34435e;
+  --accent: #b4c8fc;
+  --accent-text: #17253d;
+  --control-border: #7d8ba7;
+}

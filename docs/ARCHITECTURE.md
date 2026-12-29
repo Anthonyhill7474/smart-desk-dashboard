@@ -111,15 +111,22 @@ with `kind: "allDay"` carry a `startDate` and an `endDateExclusive` without
 time conversion. The mock supplies individual occurrences with stable IDs
 for its recurring fixtures. The API has no write routes.
 
-## Approved design direction (not yet implemented)
+## Dashboard appearance
 
 The [v0.2 design pack](design/README.md) defines a single shared component
-system with semantic theme tokens for Paper, Carbon and Midnight. Existing
-screens do not yet implement this system. F081 establishes the tokens; F056
-provides validated non-secret local preferences, which F082 extends for
-appearance. Store appearance preferences, not secrets, using the existing
-preference infrastructure once available. Invalid or corrupted data must
-follow its documented safe recovery policy; do not silently overwrite it.
+system with semantic theme tokens for Paper, Carbon and Midnight. F081
+implements the tokens in `frontend/src/dashboard-theme.css` and uses them
+for the existing shell, panels and controls. The `DashboardShell` palette
+prop updates a data attribute on the mounted dashboard. Carbon is the
+baseline until appearance selection and scheduling are implemented. The
+development simulator is outside the dashboard palette scope. Controls use
+a higher-contrast border role alongside the v0.2 decorative border.
+Typography uses local system fonts. The existing sidebar and page layouts
+remain in place for F085 and the module-specific refinements.
+
+F056 provides validated non-secret local preferences, which F082 extends
+for appearance. Use its existing recovery policy to preserve invalid or
+corrupted data for repair.
 
 F083 will calculate an effective palette from a fixed selection or day/night
 wall-clock boundaries in the configured application timezone, defaulting to
@@ -140,8 +147,8 @@ remain in the frontend. If a future approved physical mapping depends on the
 active subview, define and test a shared backend contract rather than
 maintaining inconsistent independent state. Existing Spotify physical
 playback actions remain active across music subviews. New physical mappings
-continue through their existing owner gate. No implementation or hardware
-verification is implied by this architectural direction.
+continue through their existing owner gate. The owner reviews individual
+layouts and validates readability and touch on the physical device.
 
 ## REST and real-time contracts
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { after, beforeEach, test } from 'node:test';
 import { createWindow } from 'domino';
@@ -139,12 +140,77 @@ test('DashboardShell puts navigation beside a focusable page region in the devel
   const home = preview.querySelector('nav[aria-label="Dashboard"] button');
   const page = preview.querySelector('main');
 
+  assert.equal(preview.getAttribute('data-theme'), 'carbon');
   assert.equal(home.textContent, 'Home');
   assert.equal(home.getAttribute('aria-current'), 'page');
   assert.equal(home.getAttribute('type'), 'button');
   assert.equal(home.disabled, false);
   assert.equal(page.getAttribute('tabindex'), '-1');
   assert.equal(page.querySelector('h1').textContent, 'Page content');
+});
+
+test('all three shell palettes share mounted navigation and page state', async (t) => {
+  const { DashboardShell } = await vite.ssrLoadModule('/src/DashboardShell.tsx');
+  let setPalette;
+
+  function View() {
+    const [palette, setTheme] = useState('carbon');
+    const [value, setValue] = useState('Initial draft');
+    setPalette = setTheme;
+    return createElement(DashboardShell, {
+      palette, pages, activePageId: 'productivity', navigationPending: false, onSelectPage() {},
+    }, createElement('input', { value, onInput: event => setValue(event.currentTarget.value) }));
+  }
+
+  const container = await render(t, View);
+  const dashboard = container.querySelector('.dashboard');
+  const activePage = dashboard.querySelector('[aria-current="page"]');
+  const draft = dashboard.querySelector('input');
+  await act(() => {
+    draft.value = 'Edited draft';
+    draft.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+
+  for (const palette of ['paper', 'midnight', 'carbon']) {
+    await act(() => setPalette(palette));
+    assert.equal(dashboard.getAttribute('data-theme'), palette);
+    assert.equal(container.querySelector('[aria-current="page"]'), activePage);
+    assert.equal(activePage.textContent, 'Productivity');
+    assert.equal(container.querySelector('input'), draft);
+    assert.equal(draft.value, 'Edited draft');
+  }
+});
+
+test('palette roles meet the contrast requirements for text, controls and focus', () => {
+  const css = readFileSync(new URL('../src/dashboard-theme.css', import.meta.url), 'utf8');
+  const luminance = hex => {
+    const [r, g, b] = hex.match(/\w{2}/g).map(channel => {
+      const value = Number.parseInt(channel, 16) / 255;
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  for (const palette of ['carbon', 'paper', 'midnight']) {
+    const declarations = css.split(`[data-theme="${palette}"] {`)[1].split('}')[0];
+    const colors = Object.fromEntries([...declarations.matchAll(/--([a-z-]+): (#[0-9a-f]{6});/gi)]
+      .map(([, role, color]) => [role, luminance(color)]));
+
+    function assertContrast(first, second, minimum) {
+      const values = [colors[first], colors[second]];
+      const ratio = (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+      assert.ok(ratio >= minimum, `${palette} ${first}/${second} contrast is ${ratio}`);
+    }
+
+    for (const surface of ['background', 'surface', 'surface-raised']) {
+      assertContrast('text-primary', surface, 4.5);
+      assertContrast('text-secondary', surface, 4.5);
+      assertContrast('control-border', surface, 3);
+      assertContrast('accent', surface, 3);
+    }
+    assertContrast('accent', 'surface', 4.5);
+    assertContrast('accent-text', 'accent', 4.5);
+  }
 });
 
 test('App starts on Home and opens all four slots with the navigation buttons', async (t) => {

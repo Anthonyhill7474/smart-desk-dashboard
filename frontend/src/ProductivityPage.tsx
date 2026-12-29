@@ -99,7 +99,7 @@ function FocusTimer({ refreshVersion }: { refreshVersion: number }) {
         <ErrorState message="Focus timer unavailable." onRetry={() => requestTimer({})} />
       )}
       {snapshot && (
-        <section className="focus-timer" aria-labelledby="focus-timer-title">
+        <section className="dashboard-panel focus-timer" aria-labelledby="focus-timer-title">
           <h2 id="focus-timer-title">Focus timer</h2>
           <p className="focus-timer__remaining" role="timer" aria-label="Time remaining">
             {formatRemaining(snapshot.remainingMs)}
@@ -108,7 +108,7 @@ function FocusTimer({ refreshVersion }: { refreshVersion: number }) {
             {statusMessage[snapshot.status]}
           </p>
           <div className="focus-timer__controls" role="group" aria-label="Session controls">
-            <button className="focus-timer__primary" type="button" disabled={controlsDisabled}
+            <button className="button--primary focus-timer__primary" type="button" disabled={controlsDisabled}
               onClick={() => requestTimer({ action: primaryControl[snapshot.status].action })}>
               {primaryControl[snapshot.status].label}
             </button>

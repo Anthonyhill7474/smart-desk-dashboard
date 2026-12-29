@@ -65,8 +65,8 @@ function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
   const { track, isPlaying } = playback;
   return (
     <>
-      <p className="home__track">{track.title}</p>
-      <p className="home__track">{track.artist}</p>
+      <p>{track.title}</p>
+      <p>{track.artist}</p>
       <p>{isPlaying ? 'Playing' : 'Paused'}</p>
     </>
   );
@@ -132,7 +132,7 @@ export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAva
           </div>
         ))}
       </nav>
-      <div className="home__status">
+      <div className="dashboard-panel home__status">
         {health === 'loading' && <LoadingState message="Checking backend health…" />}
         {health === 'unavailable' && (
           <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />

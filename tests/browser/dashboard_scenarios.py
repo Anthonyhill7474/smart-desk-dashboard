@@ -2,6 +2,8 @@
 
 from playwright.sync_api import expect
 
+from design_tokens_scenarios import verify_design_tokens
+
 
 VIEWPORT = {"width": 1024, "height": 600}
 OPEN_TASK = "Review the dashboard"
@@ -130,6 +132,13 @@ def verify_controls(page, url):
     expect(hardware).to_have_text("Connected")
     press("Button 1")
     expect_active(page, "Home")
+
+    fixture_page = page.context.new_page()
+    try:
+        verify_design_tokens(fixture_page, url)
+        print("PASS: Design palettes, contrast, target size and state continuity", flush=True)
+    finally:
+        fixture_page.close()
 
 
 def expect_live_interruption(page):

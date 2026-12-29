@@ -43,7 +43,7 @@ export function LocalTasks() {
   }
 
   return (
-    <section className="local-tasks" aria-labelledby="local-tasks-title">
+    <section className="dashboard-panel local-tasks" aria-labelledby="local-tasks-title">
       <h2 id="local-tasks-title">Tasks</h2>
       {loadError ? (
         <ErrorState message={loadError} onRetry={() => {

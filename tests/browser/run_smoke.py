@@ -20,7 +20,7 @@ from dashboard_scenarios import (
     verify_controls, verify_live_restart, verify_persisted_tasks, verify_transport_recovery,
 )
 from test_simulator_refinements import verify_development, verify_production
-from priority_scenarios import verify_priorities
+from priority_scenarios import verify_focus_summaries, verify_priorities
 from weather_scenarios import verify_weather
 
 
@@ -208,6 +208,9 @@ def main():
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as priority_context:
                     verify_priorities(priority_context.new_page(), url)
                     print("PASS: Priority loading, recovery, layout, and accessible Productivity tabs", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as summary_context:
+                    verify_focus_summaries(summary_context.new_page(), url)
+                    print("PASS: Priority and Calendar summaries and Focus controls at 1024 × 600", flush=True)
                 touch_page(page, "Productivity")
                 create_tasks(page)
                 print("PASS: Task and priority management, completion, and control layout", flush=True)

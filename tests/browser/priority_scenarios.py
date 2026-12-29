@@ -1,10 +1,12 @@
 """Exercise daily priorities with synthetic HTTP states at 1024 × 600."""
 
+import re
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
 
-from design_tokens_scenarios import PALETTES, expect_controls_accessible, expect_rail_layout
+from dashboard_scenarios import expect_controls_fit, touch_page
+from design_tokens_scenarios import PALETTES, expect_contrast, expect_controls_accessible, expect_rail_layout
 from subview_scenarios import pointer_drag
 
 
@@ -126,3 +128,131 @@ def verify_priorities(page, url):
     expect(main.get_by_role("timer")).to_have_text("1:30")
     page.reload(wait_until="domcontentloaded")
     expect(focus).to_have_attribute("aria-selected", "true")
+
+
+def verify_focus_summaries(page, url):
+    page.clock.install()
+    page.emulate_media(reduced_motion="reduce")
+    title = "FixturePlanningWithAnUnbrokenTitle" * 7
+    event = {
+        "id": "planning", "seriesId": None, "kind": "timed", "title": title,
+        "start": "2026-12-29T13:00:00+11:00", "end": "2026-12-29T13:30:00+11:00",
+        "eventTimeZone": "Australia/Melbourne",
+    }
+    priorities = [
+        {"id": "review", "title": "Review notes", "isCompleted": True},
+        {"id": "plan", "title": "Plan session", "isCompleted": False},
+    ]
+    active = "productivity"
+    palette = "carbon"
+    priority_state = "loading"
+    calendar_state = "loading"
+    held = {}
+
+    def fixture(route):
+        nonlocal active
+        path = urlsplit(route.request.url).path
+        if path == "/api/navigation":
+            if route.request.method == "PUT":
+                active = route.request.post_data_json["pageId"]
+            route.fulfill(json={"activePageId": active, "pages": [
+                {"id": "home", "label": "Home"}, {"id": "calendar", "label": "Calendar"},
+                {"id": "productivity", "label": "Productivity"},
+            ]})
+        elif path == "/api/settings/preferences":
+            route.fulfill(json={"timeZone": "Australia/Melbourne", "appearance": {
+                "mode": "fixed", "fixedPalette": palette, "dayPalette": "paper",
+                "dayStart": "07:00", "nightPalette": "carbon", "nightStart": "21:00",
+            }})
+        elif path == "/api/focus-timer":
+            route.fulfill(json={"sessionId": 0, "status": "Idle", "remainingMs": 1500000, "durationSeconds": 1500})
+        elif path == "/api/tasks/priorities":
+            if priority_state == "loading":
+                held["priorities"] = route
+            elif priority_state == "offline":
+                route.abort("internetdisconnected")
+            else:
+                route.fulfill(json=priority_snapshot())
+        elif path == "/api/calendar":
+            if calendar_state == "loading":
+                held["calendar"] = route
+            elif calendar_state == "error":
+                route.fulfill(status=500)
+            else:
+                route.fulfill(json=calendar_snapshot())
+        elif path == "/api/tasks":
+            route.fulfill(json=priorities)
+        elif path == "/api/health":
+            route.fulfill(json={"status": "healthy"})
+        else:
+            route.fulfill(status=404)
+
+    def priority_snapshot():
+        return {"date": "2026-12-29" if priority_state == "ready" else "2026-12-30", "refreshAfterMs": 120000,
+                "priorities": priorities if priority_state == "ready" else [], "availableTasks": []}
+
+    def calendar_snapshot():
+        occurrences = [event] if calendar_state == "ready" else []
+        return {"date": "2026-12-29", "endDateExclusive": "2027-01-05", "displayTimeZone": "Australia/Melbourne",
+                "status": "available" if occurrences else "empty", "today": occurrences, "upcoming": occurrences}
+
+    page.route("**/api/**", fixture)
+    page.route_web_socket("**/api/dashboard/updates", lambda socket: None)
+    page.goto(url, wait_until="domcontentloaded")
+    main = page.get_by_role("main")
+    priority_summary = main.get_by_role("region", name="Today’s priorities")
+    next_event = main.get_by_role("region", name="Next event")
+    timer = main.get_by_role("region", name="Focus timer")
+    tabs = main.get_by_role("tablist", name="Productivity views")
+    nav = page.get_by_role("navigation", name="Dashboard", exact=True)
+    dashboard = page.locator(".dashboard")
+    expect(priority_summary.get_by_text("Loading daily priorities…")).to_be_visible()
+    expect(next_event.get_by_text("Loading calendar…")).to_be_visible()
+    expect_controls_fit(page, timer, tabs, nav)
+
+    priority_state = calendar_state = "ready"
+    held["priorities"].fulfill(json=priority_snapshot())
+    held["calendar"].fulfill(json=calendar_snapshot())
+    expect(priority_summary.get_by_text("1 of 2 complete · 1 open")).to_be_visible()
+    expect(next_event.get_by_text("Sample calendar", exact=True)).to_be_visible()
+    for palette in PALETTES:
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(dashboard).to_have_css("background-color", PALETTES[palette])
+        expect_controls_fit(page, timer, tabs, nav)
+        expect_rail_layout(nav)
+        expect_contrast(priority_summary.get_by_text("1 of 2 complete · 1 open"), "color", 4.5)
+        expect_contrast(next_event.get_by_text(title, exact=True), "color", 4.5)
+        expect(next_event.get_by_text(title, exact=True)).to_be_in_viewport(ratio=0.99)
+        assert next_event.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert main.evaluate("el => el.getAnimations({subtree: true}).length === 0")
+
+    duration = timer.get_by_label("Duration (seconds)")
+    duration.focus()
+    duration.press("ArrowUp")
+    expect(duration).to_be_focused()
+    expect(duration).to_have_css("outline-style", "solid")
+    pointer_drag(duration, 100, 100, 90)
+    focus = tabs.get_by_role("tab", name="Focus")
+    expect(focus).to_have_attribute("aria-selected", "true")
+
+    priority_state = "offline"
+    calendar_state = "error"
+    page.clock.fast_forward(121000)
+    expect(priority_summary.get_by_text("Daily priorities are unavailable.")).to_be_visible()
+    expect(priority_summary.get_by_text("Last loaded for 2026-12-29", exact=False)).to_be_visible()
+    expect(priority_summary.get_by_text("1 of 2 complete · 1 open")).to_be_visible()
+    expect(priority_summary.locator("time")).to_have_attribute("datetime", re.compile(r"^\d{4}-\d{2}-\d{2}T"))
+    expect(next_event.get_by_text("Could not load the calendar.")).to_be_visible()
+    expect(next_event.get_by_text("Calendar data is stale.", exact=False)).to_be_visible()
+    expect(next_event.locator("time")).to_have_attribute("datetime", re.compile(r"^\d{4}-\d{2}-\d{2}T"))
+    expect(next_event.get_by_text(title, exact=True)).to_be_visible()
+    expect_controls_fit(page, timer, tabs, nav)
+
+    priority_state = calendar_state = "empty"
+    priority_summary.get_by_role("button", name="Retry").tap()
+    next_event.get_by_role("button", name="Retry").tap()
+    expect(priority_summary.get_by_text("No priorities today.")).to_be_visible()
+    expect(next_event.get_by_text("No upcoming events in the next seven days.")).to_be_visible()
+    touch_page(page, "Home")
+    expect(priority_summary.get_by_text("No priorities today.")).to_be_visible()
+    expect(next_event.get_by_text("No upcoming events in the next seven days.")).to_be_visible()

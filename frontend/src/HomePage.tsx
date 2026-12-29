@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getHealth, getPlayback, getTasks, playbackErrorMessage, type DashboardPage, type LocalTask, type PlaybackSnapshot } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 import { CalendarSummary } from './CalendarPage';
+import { PrioritySummary } from './DailyPriorities';
 import { type CalendarView } from './useCalendar';
 
 import { WeatherSummary } from './WeatherPage';
@@ -137,7 +138,7 @@ export function HomePage({ pages, navigationPending, onSelectPage, isHardwareAva
             {id === 'spotify' && <PlaybackSummary refreshVersion={refreshVersion} />}
             {id === 'calendar' && calendar && <CalendarSummary calendar={calendar} />}
             {id === 'weather' && weather && <WeatherSummary weather={weather} />}
-            {id === 'productivity' && <TaskSummary />}
+            {id === 'productivity' && <><TaskSummary /><PrioritySummary /></>}
           </div>
         ))}
       </nav>

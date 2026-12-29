@@ -1795,3 +1795,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F057 Show priority and calendar productivity summaries
+
+- Status **ready** for independent fixture verification. F047, F055 and their transitive dependencies are complete. No structured blocker or feature-specific manual gate applies.
+- Criterion 1 passed in frontend component tests. Focus shows today's completed, total and open priority counts beside the existing next-event component. Home displays the counts under the Productivity shortcut and continues to use the Calendar shortcut for its next event. The summaries load independently, distinguish empty and unavailable responses, and identify synthetic calendar data. Priority reads reuse the daily priorities endpoint and reload at the backend's Melbourne date boundary. Calendar uses the existing shared reader.
+- Criterion 2 passed in the browser suite against the simulated backend. The running session kept counting when the dashboard navigated to Home and back. Backend restart restored the idle 25-minute session while saved tasks and priority counts survived. Timer actions, persistence and physical control mappings use their existing implementation.
+- Criterion 3 passed at 1024 × 600. Browser checks covered the summaries and timer controls in Paper, Carbon and Midnight, long event titles, clipping and app rail clearance, contrast, 48 px targets, keyboard focus, swipe exclusion on the duration input and reduced motion. Fixture coverage included loading, empty, offline priority reads, Calendar request errors, stale timestamps and retry recovery after priority date rollover.
+- Reviewed design v0.2 in `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/{home,productivity,calendar}.md`. Viewed the committed 1024 × 600 references `home.png`, `productivity.png`, `tasks.png`, `priorities.png`, `calendar.png` and `calendar-week.png` in both `docs/design/references/paper/` and `docs/design/references/carbon/`. Focus uses the reference's side-by-side layout with compact counts in place of the priority title list and adds the shared next-event summary below the counts. Home keeps its existing module shortcuts. The implemented UI was not visually inspected in the sandbox. Owner layout review and physical display and touch acceptance remain outstanding.
+- Files changed are `frontend/src/{App.tsx,DailyPriorities.tsx,HomePage.tsx,ProductivityPage.tsx,dashboard.css}`, `frontend/tests/components.test.mjs`, `tests/browser/{dashboard_scenarios,priority_scenarios,run_smoke}.py`, `README.md`, `.agent/feature_list.json` and this entry. No configuration changes are required.
+- In-session `test_backend` with no arguments passed the build, startup and all 279 backend tests. `test_frontend` with no arguments passed the build and all 66 tests after fixture responses and status assertions were updated for the new priority reads. `test_browser` with no arguments passed the full `npm run test:e2e` suite, including the final rollover check.
+- Also passed `cd frontend && node --test --test-name-pattern='Focus and Home|Productivity configures|Home keeps|Home shows|App follows' tests/components.test.mjs` (9 tests and subtests), `.venv/bin/python -m py_compile tests/browser/priority_scenarios.py tests/browser/dashboard_scenarios.py tests/browser/run_smoke.py` and `git diff --check`.
+- The host harness still needs to run independent verification. Feature checks used synthetic data and simulated hardware. No live provider or physical-device checks ran.
+
+### Independent verification: F057
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

@@ -1265,7 +1265,7 @@
       "Navigation away from a running timer preserves the session; backend restart retains the documented timer reset behavior.",
       "A browser test confirms summaries and existing timer controls remain reachable at 1024 by 600."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "productivity",
     "gates": {
       "packages": [

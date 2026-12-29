@@ -516,9 +516,52 @@ body {
   cursor: default;
 }
 
-.productivity .focus-timer {
-  max-inline-size: 36rem;
-  margin-inline: auto;
+.productivity__focus {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.productivity__summaries {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+
+.productivity__summaries .calendar-summary {
+  padding: 1rem 0 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.priority-summary :is(h2, p),
+.productivity__summaries .calendar-summary :is(h2, p) {
+  margin: 0;
+}
+
+.priority-summary h2,
+.productivity__summaries .calendar-summary h2 {
+  margin-block-end: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.priority-summary button {
+  margin-block: 0.25rem;
+}
+
+.home__module .priority-summary {
+  padding: 0.5rem 0.75rem;
+}
+
+.home__module .priority-summary p {
+  padding-inline: 0;
+}
+
+@media (max-width: 800px) {
+  .productivity__focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .daily-priorities {

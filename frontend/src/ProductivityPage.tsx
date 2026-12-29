@@ -4,9 +4,11 @@ import {
   type FocusTimerAction, type FocusTimerSnapshot,
 } from './api';
 import { ErrorState, LoadingState } from './DashboardStates';
-import { DailyPriorities } from './DailyPriorities';
+import { CalendarSummary } from './CalendarPage';
+import { DailyPriorities, PrioritySummary } from './DailyPriorities';
 import { LocalTasks } from './LocalTasks';
 import { SubviewNavigation } from './SubviewNavigation';
+import type { CalendarView } from './useCalendar';
 import { useControlRefresh } from './useControlRefresh';
 
 type TimerRequest = { action?: FocusTimerAction; durationSeconds?: number };
@@ -36,11 +38,12 @@ function formatRemaining(milliseconds: number) {
 export type ProductivitySubview = 'focus' | 'tasks' | 'priorities';
 
 export function ProductivityPage({
-  refreshVersion = 0, subview, onSelectSubview,
+  refreshVersion = 0, subview, onSelectSubview, calendar,
 }: {
   refreshVersion?: number;
   subview: ProductivitySubview;
   onSelectSubview: (view: ProductivitySubview) => void;
+  calendar?: CalendarView;
 }) {
   const [draft, setDraft] = useState('');
   return (
@@ -49,7 +52,15 @@ export function ProductivityPage({
         heading={<h1 id="productivity-title">{subview === 'priorities' ? 'Daily priorities' : 'Productivity'}</h1>}
         label="Productivity views" activeId={subview} onSelect={onSelectSubview}
         views={[
-          { id: 'focus', label: 'Focus', content: <FocusTimer refreshVersion={refreshVersion} /> },
+          { id: 'focus', label: 'Focus', content: (
+            <div className="productivity__focus">
+              <div><FocusTimer refreshVersion={refreshVersion} /></div>
+              <div className="dashboard-panel productivity__summaries">
+                <PrioritySummary />
+                {calendar && <CalendarSummary calendar={calendar} />}
+              </div>
+            </div>
+          ) },
           { id: 'tasks', label: 'Tasks', content: <LocalTasks title={draft} onTitleChange={setDraft} /> },
           { id: 'priorities', label: 'Priorities', content: <DailyPriorities /> },
         ]}

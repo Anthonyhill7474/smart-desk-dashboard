@@ -3,19 +3,18 @@ import { getDailyPriorities, isTaskStorageCorrupted, updateDailyPriority, type D
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 import { taskStorageError } from './LocalTasks';
 
-type Reading = { snapshot: DailyPrioritiesSnapshot; expiresAt: number };
+type Reading = { snapshot: DailyPrioritiesSnapshot; expiresAt: number; readAt: Date };
 type Status = 'loading' | 'ready' | 'saving' | 'unavailable';
 
 function read(snapshot: DailyPrioritiesSnapshot): Reading {
-  return { snapshot, expiresAt: performance.now() + snapshot.refreshAfterMs };
+  return { snapshot, expiresAt: performance.now() + snapshot.refreshAfterMs, readAt: new Date() };
 }
 
-export function DailyPriorities() {
+function useDailyPriorities() {
   const [reading, setReading] = useState<Reading>();
   const [status, setStatus] = useState<Status>('loading');
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string>();
-  const [selected, setSelected] = useState('');
 
   function reload() {
     setStatus('loading');
@@ -52,18 +51,53 @@ export function DailyPriorities() {
   }, [status, reading]);
 
   const snapshot = reading?.snapshot;
-  const taskId = snapshot?.availableTasks.some(task => task.id === selected) ? selected : '';
-
   async function change(id: string, assigned: boolean) {
-    if (!snapshot || status !== 'ready') return;
+    if (!snapshot || status !== 'ready') return false;
     setStatus('saving');
     try {
       setReading(read(await updateDailyPriority(snapshot.date, id, assigned)));
-      setSelected('');
       setStatus('ready');
+      return true;
     } catch (reason) {
       reportFailure(reason, 'Could not update daily priorities. Reload the list to check its current state.');
+      return false;
     }
+  }
+
+  return { reading, status, error, reload, change };
+}
+
+export function PrioritySummary() {
+  const { reading, status, error, reload } = useDailyPriorities();
+  const priorities = reading?.snapshot.priorities ?? [];
+  const completed = priorities.filter(task => task.isCompleted).length;
+  return (
+    <section className="priority-summary" aria-label="Today’s priorities">
+      <h2>Today’s priorities</h2>
+      {status === 'loading' && <LoadingState message="Loading daily priorities…" />}
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {reading && status !== 'ready' && (
+        <p role="status">Last loaded for {reading.snapshot.date} at{' '}
+          <time dateTime={reading.readAt.toISOString()}>
+            {reading.readAt.toLocaleTimeString(undefined, { timeStyle: 'short', timeZone: 'Australia/Melbourne' })}
+          </time> Melbourne time.
+        </p>
+      )}
+      {reading && (priorities.length > 0 ? (
+        <p>{completed} of {priorities.length} complete · {priorities.length - completed} open</p>
+      ) : <EmptyState message={status === 'ready' ? 'No priorities today.' : 'The last loaded list was empty.'} />)}
+    </section>
+  );
+}
+
+export function DailyPriorities() {
+  const { reading, status, error, reload, change } = useDailyPriorities();
+  const [selected, setSelected] = useState('');
+  const snapshot = reading?.snapshot;
+  const taskId = snapshot?.availableTasks.some(task => task.id === selected) ? selected : '';
+
+  async function update(id: string, assigned: boolean) {
+    if (await change(id, assigned)) setSelected('');
   }
 
   return (
@@ -78,7 +112,7 @@ export function DailyPriorities() {
           )}
           <form className="daily-priorities__form" onSubmit={event => {
             event.preventDefault();
-            if (taskId) void change(taskId, true);
+            if (taskId) void update(taskId, true);
           }}>
             <label htmlFor="priority-task">Task to prioritise</label>
             <select id="priority-task" value={taskId}
@@ -100,7 +134,7 @@ export function DailyPriorities() {
                   <h2>{task.title}</h2>
                   <p>{task.isCompleted ? 'Completed' : 'Open'}</p>
                   <button type="button" disabled={status !== 'ready'} aria-label={`Remove priority for ${task.title}`}
-                    onClick={() => void change(task.id, false)}>Remove priority</button>
+                    onClick={() => void update(task.id, false)}>Remove priority</button>
                 </li>
               ))}
             </ul>

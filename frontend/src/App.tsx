@@ -101,8 +101,10 @@ export function App() {
   }
 
   const isHardwareAvailable = dashboard.connection === 'connected' ? dashboard.isHardwareAvailable : undefined;
-  const calendar = useCalendar(pages.some(page => page.id === 'calendar')
-    && (dashboard.activePageId === 'home' || dashboard.activePageId === 'calendar'));
+  const calendarRegistered = pages.some(page => page.id === 'calendar');
+  const calendar = useCalendar(calendarRegistered
+    && (dashboard.activePageId === 'home' || dashboard.activePageId === 'calendar'
+      || (dashboard.activePageId === 'productivity' && productivitySubview === 'focus')));
   const weather = useWeather(pages.some(page => page.id === 'weather')
     && (dashboard.activePageId === 'home' || dashboard.activePageId === 'weather'));
   const pageViews = new Map([
@@ -134,7 +136,8 @@ export function App() {
     )],
     ['productivity', () => (
       <ProductivityPage refreshVersion={dashboard.refreshVersion}
-        subview={productivitySubview} onSelectSubview={setProductivitySubview} />
+        subview={productivitySubview} onSelectSubview={setProductivitySubview}
+        calendar={calendarRegistered ? calendar : undefined} />
     )],
     ['device-settings', () => (
       <SubviewNavigation

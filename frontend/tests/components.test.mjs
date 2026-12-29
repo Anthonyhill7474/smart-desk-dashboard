@@ -63,6 +63,8 @@ const initialPlayback = {
   track: trackWithArtwork, progressMs: 0, isPlaying: false, volume: 50, device: 'Demo Desk Speaker',
 };
 const tasksPath = '/api/tasks';
+const prioritiesPath = tasksPath + '/priorities';
+const emptyPriorities = { date: '2026-12-29', refreshAfterMs: 120_000, priorities: [], availableTasks: [] };
 function corruptedTasksResponse() {
   return Response.json({
     type: 'urn:smart-desk-dashboard:problem:task-storage-corrupted',
@@ -440,6 +442,7 @@ test('Home shows live hardware availability and opens each module by touch while
     if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
+    if (url === prioritiesPath) return Response.json(emptyPriorities);
     if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
@@ -536,6 +539,7 @@ test('Home keeps clock, status and shortcuts visible when a summary is empty or 
           if (playbackFails) return Response.json([]);
           throw new TypeError('Network error');
         }
+        if (url === prioritiesPath) return Response.json(emptyPriorities);
         assert.equal(url, '/api/health');
         return Response.json({ status: 'healthy' });
       });
@@ -778,6 +782,7 @@ test('Productivity configures the duration and starts, pauses, resumes and reset
   ];
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === tasksPath) return Response.json([]);
+    if (url === prioritiesPath) return Response.json(emptyPriorities);
     const [path, method, response] = expectedRequests.shift();
     assert.equal(url, focusTimerPath + path);
     assert.equal(options.method, method);
@@ -881,6 +886,7 @@ test('Productivity reloads timer state after a failed action', async (t) => {
   let snapshot = initialTimer;
   const fetch = t.mock.method(globalThis, 'fetch', async url => {
     if (url === tasksPath) return Response.json([]);
+    if (url === prioritiesPath) return Response.json(emptyPriorities);
     if (url === `${focusTimerPath}/start`) {
       snapshot = running;
       return new Response(null, { status: 503 });
@@ -900,6 +906,65 @@ test('Productivity reloads timer state after a failed action', async (t) => {
   assert.equal(button('Retry'), undefined);
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [url] }) => url).filter(url => url.startsWith(focusTimerPath)),
     [focusTimerPath, `${focusTimerPath}/start`, focusTimerPath]);
+});
+
+test('Focus and Home show today’s priorities and the next sample event independently', async (t) => {
+  const event = { id: 'planning', kind: 'timed', seriesId: null, title: 'Sample planning',
+    start: '2026-12-29T13:00:00+11:00', end: '2026-12-29T13:30:00+11:00',
+    eventTimeZone: 'Australia/Melbourne' };
+  let priorities = [
+    { id: 'review', title: 'Review fixture notes', isCompleted: true },
+    { id: 'check', title: 'Check fixture notes', isCompleted: false },
+  ];
+  let calendarStatus = 'available';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '/api/navigation') return Response.json({
+      activePageId: options.method === 'PUT' ? JSON.parse(options.body).pageId : 'productivity',
+      pages: [...pages, { id: 'calendar', label: 'Calendar' }],
+    });
+    if (url === prioritiesPath) return priorities
+      ? Response.json({ ...emptyPriorities, priorities }) : new Response(null, { status: 503 });
+    if (url === '/api/calendar') return Response.json({
+      status: calendarStatus, date: '2026-12-29', endDateExclusive: '2027-01-05',
+      displayTimeZone: 'Australia/Melbourne', today: calendarStatus === 'available' ? [event] : [],
+      upcoming: calendarStatus === 'available' ? [event] : [],
+    });
+    if (url === focusTimerPath) return Response.json(initialTimer);
+    if (url === tasksPath) return Response.json([]);
+    if (url === playbackPath) return Response.json(initialPlayback);
+    if (url === '/api/health') return Response.json({ status: 'healthy' });
+    return new Response(null, { status: 404 });
+  });
+  const { App } = await vite.ssrLoadModule('/src/App.tsx');
+  const container = await render(t, App);
+  const prioritySummary = () => container.querySelector('.priority-summary');
+  const calendarSummary = () => container.querySelector('.calendar-summary');
+
+  assert.match(prioritySummary().textContent, /1 of 2 complete · 1 open/);
+  assert.match(calendarSummary().textContent, /13:00.*Sample planning.*Sample calendar/);
+  assert.equal(container.querySelector('[role="timer"]').textContent, '25:00');
+
+  priorities = [];
+  calendarStatus = 'empty';
+  const navigate = label => act(() => Array.from(container.querySelectorAll('nav[aria-label="Dashboard"] button'))
+    .find(button => button.textContent === label).click());
+  await navigate('Home');
+  assert.match(prioritySummary().textContent, /No priorities today/);
+  assert.match(calendarSummary().textContent, /Sample planning/);
+  // Home and Focus share the existing calendar poller. Enter a different page to restart it.
+  await navigate('Spotify');
+  await navigate('Productivity');
+  assert.match(calendarSummary().textContent, /No upcoming events/);
+  assert.match(prioritySummary().textContent, /No priorities today/);
+
+  priorities = null;
+  calendarStatus = 'unavailable';
+  await navigate('Spotify');
+  await navigate('Productivity');
+  assert.match(prioritySummary().textContent, /Daily priorities are unavailable/);
+  assert.match(calendarSummary().textContent, /Calendar unavailable/);
+  assert.ok(calendarSummary().querySelector('time'));
+  assert.equal(container.querySelector('[role="timer"]').textContent, '25:00');
 });
 
 async function renderProductivity(t, initialView = 'focus') {
@@ -1248,6 +1313,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === playbackPath) return Response.json(initialPlayback);
     if (url === tasksPath) return Response.json([]);
+    if (url === prioritiesPath) return Response.json(emptyPriorities);
     if (url === focusTimerPath) return Response.json(initialTimer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
@@ -1287,7 +1353,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   const second = DashboardSocket.instances.at(-1);
   await act(() => second.accept(dashboardUpdate('productivity', false, 3)));
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'No priorities today.', 'Hardware: unavailable']);
 
   await act(() => {
     first.receive(dashboardUpdate('spotify', true, 8));
@@ -1295,7 +1361,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
     delayedTouch.resolve(navigationResponse('home'));
   });
   assert.equal(active(), 'Productivity');
-  assert.deepEqual(status(), ['Ready', 'Hardware: unavailable']);
+  assert.deepEqual(status(), ['Ready', 'No priorities today.', 'Hardware: unavailable']);
   await act(() => second.receive(dashboardUpdate('device-settings', true, 4)));
   assert.equal(active(), 'Device Settings');
   assert.deepEqual(status(), ['Connected', 'Disconnected']);

@@ -139,9 +139,28 @@ class HarnessTests(unittest.TestCase):
         ))
         harness.validate_features(actual)
         self.assertEqual(before[:41], actual[:41])
-        for old, new in zip(before, actual):
-            self.assertEqual({key: new[key] for key in old if key != "status"},
-                             {key: value for key, value in old.items() if key != "status"})
+        design_criteria = {
+            "F047": "Follow design v0.2 docs/design/modules/calendar.md and mockup screens calendar and calendar-week; use the shared semantic tokens and accessible subview navigation.",
+            "F052": "Follow design v0.2 docs/design/modules/weather.md and mockup screens weather and weather-week; use the shared semantic tokens and accessible subview navigation.",
+            "F055": "Follow design v0.2 docs/design/modules/productivity.md and mockup screen priorities; use shared semantic tokens and accessible subview navigation without altering timer restart behavior.",
+            "F059": "Follow design v0.2 docs/design/modules/fitness.md and mockup screens fitness, fitness-nutrition and fitness-training; use shared semantic tokens and accessible subview navigation, with meaningful chart units and date ranges.",
+            "F063": "Follow design v0.2 docs/design/modules/investments.md and mockup screens investments and investment-history; use shared semantic tokens and accessible subview navigation, and test read-only instrument detail and market status.",
+        }
+        actual_by_id = {item["id"]: item for item in actual}
+        for old in before:
+            new = actual_by_id[old["id"]]
+            expected = copy.deepcopy(old)
+            for dependency in (["F081", "F086"] if old["id"] in design_criteria else
+                               ["F092"] if old["id"] == "F075" else
+                               ["F089"] if old["id"] == "F074" else []):
+                if dependency not in expected["dependencies"]:
+                    expected["dependencies"].append(dependency)
+            if old["id"] in design_criteria and design_criteria[old["id"]] not in expected["acceptanceCriteria"]:
+                expected["acceptanceCriteria"].append(design_criteria[old["id"]])
+            self.assertEqual({key: new[key] for key in expected if key != "status"},
+                             {key: value for key, value in expected.items() if key != "status"})
+            if old["status"] == "complete":
+                self.assertEqual(new["status"], "complete")
         harness.validate_features([feature("F001")])
 
     def test_feature_metadata_rejects_commands_and_cross_feature_identifiers(self):
@@ -159,6 +178,38 @@ class HarnessTests(unittest.TestCase):
             with self.subTest(feature=identifier), self.assertRaises(RuntimeError):
                 gates.validate_metadata(without_manual)
 
+    def test_design_owner_gate_cannot_be_omitted(self):
+        definitions = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        item = next(row for row in definitions if row["id"] == "F092")
+        self.assertEqual(item["gates"]["manual"], ["design.visual"])
+        without_manual = {**item, "gates": {key: value for key, value in item["gates"].items() if key != "manual"}}
+        with self.assertRaises(RuntimeError):
+            gates.validate_metadata(without_manual)
+        with self.assertRaises(RuntimeError):
+            gates.validate_metadata({**item, "gates": {**item["gates"], "manual": ["release.software"]}})
+
+    def test_design_acceptance_waits_for_explicit_owner_confirmation(self):
+        item = feature("F092", gates={"manual": ["design.visual"]})
+        self.baseline([feature("F001", status="complete"), item])
+        _, execution = self.session(FakeRunner([self.ready("F092")]), autocommit=True)
+        self.assertFalse(execution["completed"])
+        self.assertEqual(harness.load_features()[1]["status"], "awaiting_manual_verification")
+        with contextlib.redirect_stdout(io.StringIO()):
+            harness.confirm_manual(arguments(feature="F092", confirm_manual="F092", autocommit=True),
+                                   harness.load_features(), self.owner, FakeRunner(), record())
+        self.assertEqual(harness.load_features()[1]["status"], "complete")
+
+    def test_committed_design_is_readable_but_protected_in_disposable_checkout(self):
+        design = self.root / "docs/design/modules"
+        design.mkdir(parents=True)
+        (design / "home.md").write_text("Reviewed fixture design\n")
+        self.baseline([feature("F046")])
+        workspace = self.root.parent / "candidate"
+        isolation.workspace_copy(self.root, workspace)
+        self.assertEqual((workspace / "docs/design/modules/home.md").read_text(), "Reviewed fixture design\n")
+        with self.assertRaisesRegex(RuntimeError, "Protected"):
+            harness.check_paths({"docs/design/modules/home.md"})
+
     def test_dependency_order_and_selection(self):
         plan = [feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}),
                 feature("F043", ["F042"]), feature("F046", milestone="calendar"),
@@ -170,6 +221,45 @@ class HarnessTests(unittest.TestCase):
             rows, _ = harness.assessment(plan, arguments(**selection), self.owner, {}, FakeRunner(),
                                          harness.worktree_entries(self.root))
             self.assertEqual(["F046"], [row["feature"] for row in rows])
+
+    def test_default_order_prioritizes_design_without_blocking_independent_work(self):
+        plan = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        self.baseline(plan)
+        runner = FakeRunner()
+
+        def eligible(**selection):
+            rows, _ = harness.assessment(plan, arguments(**selection), self.owner, {}, runner,
+                                         harness.worktree_entries(self.root))
+            return [row["feature"] for row in rows if row["eligible"]]
+
+        self.assertEqual(eligible()[0], "F081")
+        for identifier in ("F046", "F051", "F058", "F062", "F076"):
+            self.assertIn(identifier, eligible())
+            self.assertEqual(eligible(feature=identifier), [identifier])
+
+        for completed, expected in (("F081", "F056"), ("F056", "F082"),
+                                    ("F082", "F083"), ("F083", "F085"),
+                                    ("F085", "F086"), ("F086", "F084")):
+            next(item for item in plan if item["id"] == completed)["status"] = "complete"
+            self.assertEqual(eligible()[0], expected)
+
+        next(item for item in plan if item["id"] == "F083")["status"] = "blocked"
+        next(item for item in plan if item["id"] == "F085")["status"] = "pending"
+        next(item for item in plan if item["id"] == "F086")["status"] = "pending"
+        self.assertEqual(eligible()[0], "F085")
+        self.assertNotIn("F084", eligible())
+        self.assertIn("F046", eligible())
+        for identifier in ("F081", "F056", "F082", "F083", "F085", "F086", "F084"):
+            next(item for item in plan if item["id"] == identifier)["status"] = "blocked"
+        self.assertEqual(eligible()[0], "F046")
+        self.assertIn("F076", eligible())
+
+    def test_default_session_assigns_reviewed_design_foundation_first(self):
+        plan = json.loads((PROJECT / ".agent/feature_list.json").read_text())
+        self.baseline(plan)
+        _, execution = self.session(FakeRunner([self.ready("F081")]))
+        self.assertEqual(execution["verified"], ["F081"])
+        self.assertEqual(execution["coding_sessions"], 1)
 
     def test_missing_invalid_expired_revoked_and_changed_approval(self):
         item = feature("F042", gates={"approvals": ["spotify.oauth.pkce"]})
@@ -295,7 +385,8 @@ class HarnessTests(unittest.TestCase):
             self.assertTrue(protection.is_allowed_path(name), name)
             self.assertTrue(verification.is_allowed_path(name), name)
         for name in ("scripts/verification.py", "scripts/protection.py", "scripts/runner.Dockerfile",
-                     "tests/harness/test_harness.py", "docs/decisions/x.md", "AGENTS.md",
+                     "tests/harness/test_harness.py", "docs/decisions/x.md", "docs/design/README.md",
+                     "docs/design/mockups/index.html", "AGENTS.md",
                      "frontend/.GITATTRIBUTES", "backend/.gitmodules", ".agent/prompts/coding.md",
                      "requirements.txt"):
             with self.subTest(path=name), self.assertRaisesRegex(RuntimeError, re.escape(name)):

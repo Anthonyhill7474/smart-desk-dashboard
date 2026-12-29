@@ -1595,3 +1595,65 @@ The project is successful when:
 
 Prioritise a working, understandable and reliable product
 over unnecessary complexity or premature visual polish.
+
+## 35. Product design and user experience
+
+The dashboard targets a 1024 × 600 landscape touchscreen.
+
+Visual and interaction requirements are defined in docs/design/.
+
+Every application must follow the approved design system and
+its corresponding module specification.
+
+Applications may contain multiple contextual subviews with
+touch gestures and accessible alternative navigation.
+
+Substantial visual and interaction changes require owner
+approval before implementation.
+
+Design specifications do not override security requirements,
+provider contracts, architecture decisions or approval gates.
+
+The owner approved the overall minimalist, typographic direction, readable
+touch controls and the Paper (warm light), Carbon (warm dark) and Midnight
+(cool dark) palettes. Individual layouts remain subject to owner review.
+Use one shared component system with semantic colour tokens, not separate
+screen implementations per palette.
+
+Planned Settings appearance supports fixed mode using any palette, and
+automatic mode with independently selected daytime and nighttime palettes and
+start times. Defaults are Automatic, Paper at 07:00 and Carbon at 21:00, in
+the configured application timezone or Australia/Melbourne when not configured.
+Changes preview immediately and temporarily; an explicit Apply saves valid
+preferences, while Cancel restores previously saved settings. Reject identical
+day and night start times and direct users to fixed mode for a constant
+appearance. Validated applied preferences persist across application/device
+restarts. Calculate the effective theme at startup and
+update it while running, including overnight and daylight-saving transitions,
+without external services, page reloads or resetting timers, playback, active
+applications or subviews. Invalid preferences are rejected or safely recovered
+using documented defaults. Respect reduced motion.
+Physical brightness, screen sleep and other device capabilities are separately
+approved work.
+
+Global application navigation and existing physical button and encoder meanings remain
+backend-authoritative. Within applications, provide labelled accessible tabs
+and horizontal gestures with active-view indication,
+cancellation and conflict handling for vertical scrolling, sliders, playback
+controls and form inputs. Presentation-only subview state should stay local;
+new subview-specific hardware mappings require an explicit shared contract,
+tests and existing approval gates. Preserve Spotify physical playback controls
+across its subviews.
+
+Planned module scope includes independently available Home summaries; Spotify
+now-playing, devices and a synchronised lyrics subview; read-only calendar day,
+week and upcoming views; current/hourly/extended weather with attribution;
+focus, tasks and daily priorities; read-only fitness trends and nutrition;
+market watchlists and history without trading; and Settings status, appearance,
+ordering and hardware mappings. Module specifications and feature acceptance
+criteria determine supported details. Lyrics UI uses synthetic timed fixtures
+first; F074's separate opt-in, provider and display-rights gates remain
+mandatory for live lyrics. No unauthorised scraping is permitted. Existing
+tasks persist; focus timer state survives navigation but resets on backend
+restart under the existing owner decision. Physical-device acceptance waits
+for hardware.

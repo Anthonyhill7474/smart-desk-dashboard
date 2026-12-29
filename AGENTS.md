@@ -151,3 +151,29 @@ The harness permits application scripts under `scripts/app/` and
 owner-controlled. Root `.gitignore` changes may only append rules that do
 not conceal candidate files or tracked paths. See `docs/AUTONOMOUS_HARNESS.md`
 for inspection, logging and unverified-candidate recovery.
+
+## Product design
+
+For user-facing, navigation, gesture, theme or contextual-control changes,
+read the assigned acceptance criteria, `docs/design/README.md`,
+`docs/design/DESIGN_SYSTEM.md`, `docs/design/INTERACTION_GUIDELINES.md`,
+the relevant module specifications and the cited mockup screen IDs before
+editing. Consult `docs/design/ENCLOSURE.md` only for enclosure work. Backend-only
+work need not read unrelated module designs. The direction is approved; each
+screen remains subject to its recorded approval status. Resolve conflicts with
+functional, architectural or security requirements before changing code.
+
+Preserve global physical mappings, backend-authoritative application
+navigation, existing approval gates and Production simulator restrictions.
+Do not copy proprietary interfaces or infer live-service permission from a
+mockup. Use synthetic data. Changes to protected design documents require
+owner review and are not permitted in autonomous coding sessions.
+
+For applicable frontend work, require independent 1024 × 600 browser checks
+of normal and relevant loading, empty, stale, disconnected and error states,
+long content, clipping, touch targets, keyboard access, gesture conflicts and
+reduced motion. Record the design version, documents and screen IDs consulted,
+deviations, visual and interaction checks, and outstanding owner/device
+acceptance. Never claim visual inspection when a reference could not be
+rendered; report the limitation and use the structured blocker if a required
+reference or decision is unavailable.

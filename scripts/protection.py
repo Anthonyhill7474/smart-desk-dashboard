@@ -8,7 +8,7 @@ PROTECTED_FILES = {
     "docs/INTEGRATION_SETUP.md", "requirements.txt",
 }
 PROTECTED_PREFIXES = (
-    ".agent/prompts/", "docs/decisions/", "tests/harness/",
+    ".agent/prompts/", "docs/decisions/", "docs/design/", "tests/harness/",
 )
 APPLICATION_SCRIPTS = ("scripts/app/", "scripts/deployment/")
 ALLOWED_FILES = {
@@ -66,7 +66,7 @@ def prompt_policy():
         "manifests, and scripts under scripts/app/ or scripts/deployment/ may be changed. "
         "Only append to .agent/progress.md and update the assigned feature status. "
         "Root .gitignore additions must not hide candidate files or weaken inspection. "
-        "Do not modify AGENTS.md, the project spec, decision documents, agent prompts, "
+        "Do not modify AGENTS.md, the project spec, approved design documents, decision documents, agent prompts, "
         "harness code or tests, root requirements.txt, verification, approval or prerequisite logic, Git metadata, "
         ".gitattributes, .gitmodules, nested .gitignore files, feature definitions or gates. "
         "Do not create credential files. The host independently checks this policy."

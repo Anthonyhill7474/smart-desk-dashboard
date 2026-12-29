@@ -53,6 +53,7 @@ PORTALS = {
 MANUAL = {feature: f"{service}.live" for feature, (service, _) in LIVE.items()}
 MANUAL["F075"] = "release.software"
 MANUAL["F080"] = "oauth.linux-device"
+MANUAL["F092"] = "design.visual"
 CONFIG = {"spotify.local": "spotify client_id and exact redirect_uri", **{
     f"{service}.ready": f"non-secret owner readiness flag for configured {service}"
     for service in ("calendar", "weather", "sheets", "markets")
@@ -62,7 +63,7 @@ VOCAB = {
     "resources": {"sheets.schema", "lyrics.rights"}, "packages": {"frontend.locked", "dotnet.manifests", "browser.playwright", "toolchains"},
     "optIn": {"holdings.opt-in", "lyrics.opt-in"}, "verification": {"fixtures", "production", "linux-arm64", "release-layout"},
 }
-MILESTONES = {"foundations", "spotify", "calendar", "weather", "productivity", "fitness", "investments", "dashboard", "packaging", "release"}
+MILESTONES = {"foundations", "spotify", "calendar", "weather", "productivity", "fitness", "investments", "dashboard", "packaging", "release", "design"}
 DECISIONS = {"framework-dependent", "self-contained"}
 PUBLIC_DECISIONS = {
     "spotify.token-storage", "calendar.oauth.readonly", "weather.provider", "markets.provider",
@@ -86,6 +87,8 @@ def validate_metadata(feature):
         raise RuntimeError("Live features require their registered manual gate.")
     if feature["id"] == "F080" and meta.get("manual") != [MANUAL["F080"]]:
         raise RuntimeError("Linux OAuth storage requires its registered device verification gate.")
+    if feature["id"] == "F092" and meta.get("manual") != [MANUAL["F092"]]:
+        raise RuntimeError("Design acceptance requires its registered owner verification gate.")
     for key, values in meta.items():
         if not isinstance(values, list) or any(not isinstance(value, str) for value in values):
             raise RuntimeError("Gate identifiers must be arrays of strings.")

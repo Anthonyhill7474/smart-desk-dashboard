@@ -27,6 +27,13 @@ Inspect the current Git status and recent commit history.
 
 Understand the existing architecture before making changes.
 
+For any user-facing feature, additionally follow the Product design section
+of AGENTS.md: read the design README, design system, interaction guidelines,
+relevant module specs and referenced screen IDs. Inspect the reference at
+1024 × 600 before modifying code, identify conflicts and approval gaps, and
+stop with the existing structured blocker when required reference access or a
+decision is missing. Backend-only work needs no unrelated module design.
+
 ## Assigned Feature
 
 The autonomous harness will provide the feature ID
@@ -197,6 +204,9 @@ Include:
 - Remaining issues.
 - Blockers.
 - Recommended continuation actions.
+- For applicable design work: design version, documents and screen IDs
+  consulted, deviations, visual and interaction verification, and outstanding
+  manual acceptance. State explicitly if a reference could not be rendered.
 
 Be accurate about what was and was not verified.
 
@@ -211,6 +221,8 @@ Return a concise summary containing:
 - Changes implemented.
 - Tests executed and their results.
 - Any remaining issues.
+- Applicable design version, reference IDs, visual checks and remaining
+  owner or device acceptance.
 
 End the session.
 

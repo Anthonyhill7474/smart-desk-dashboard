@@ -86,6 +86,38 @@ same-origin API requests and WebSocket upgrades. The browser suite supplies
 a temporary host for this check. Raspberry Pi packaging and kiosk startup
 are future deployment work.
 
+## Approved design direction (not yet implemented)
+
+The [v0.2 design pack](design/README.md) defines a single shared component
+system with semantic theme tokens for Paper, Carbon and Midnight. Existing
+screens do not yet implement this system. F081 establishes the tokens; F056
+provides validated non-secret local preferences, which F082 extends for
+appearance. Store appearance preferences, not secrets, using the existing
+preference infrastructure once available. Invalid or corrupted data must
+follow its documented safe recovery policy; do not silently overwrite it.
+
+F083 will calculate an effective palette from a fixed selection or day/night
+wall-clock boundaries in the configured application timezone, defaulting to
+Australia/Melbourne. Recompute at startup, at relevant schedule changes and
+when preferences or timezone change, with deterministic DST/overnight tests;
+avoid relying solely on a one-off elapsed-duration timer. Apply token changes
+through shared presentation state without remounting business modules or
+reloading. Reject identical day/night start times; fixed mode provides a
+constant palette. Settings preview is temporary and presentation-only: Apply
+persists validated preferences, while Cancel restores the saved settings and
+recalculates the effective palette at the current time. Current Home time
+remains browser-local until the relevant planned configuration is implemented.
+
+Global active-page state remains backend-authoritative, with existing touch
+and physical navigation contracts. F085–F086 refine the shared shell and
+presentational subview navigation; tabs, gestures and animation state can
+remain in the frontend. If a future approved physical mapping depends on the
+active subview, define and test a shared backend contract rather than
+maintaining inconsistent independent state. Existing Spotify physical
+playback actions remain active across music subviews. New physical mappings
+continue through their existing owner gate. No implementation or hardware
+verification is implied by this architectural direction.
+
 ## REST and real-time contracts
 
 REST provides snapshots and accepts commands. Successful state changes

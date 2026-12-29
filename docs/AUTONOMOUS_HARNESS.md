@@ -2,12 +2,47 @@
 
 The host harness reads the reviewed backlog and owner state, skips features
 with unresolved prerequisites and assigns one feature per Codex session.
+The default selector chooses the first eligible pending feature in backlog
+order, not the lowest ID or a preferred milestone. The design foundations
+F081, F056, F082–F083, F085–F086 and F084 are ordered first; if a foundation
+is blocked, another eligible feature can proceed. Backend and integration
+features retain their own dependencies and gates. `--feature` and
+`--milestone` explicitly filter this same eligibility evaluation.
 Both execution modes use a disposable coding checkout and a separate
 verification checkout. The harness validates the assignment, protected files,
 candidate diff and unchanged owner baseline before importing verified changes.
 An unexpected coding, verification or handoff failure stops the batch.
 A valid blocker-only handoff is recorded and the batch can continue with other
 eligible features. Git checkpoints are opt-in with `--autocommit`.
+
+## Design-aware workflow
+
+For frontend, navigation, gesture, theme and contextual-control work, the
+coding agent must read AGENTS.md, the assigned acceptance criteria, the
+[design README](design/README.md), [design system](design/DESIGN_SYSTEM.md),
+[interaction guidelines](design/INTERACTION_GUIDELINES.md), relevant module
+specifications and cited mockup screen IDs. The README maps existing features
+to modules. Inspect the reference before editing and surface conflicts with
+functional, architectural, provider or approval contracts. Backend-only work
+does not require unrelated module documents.
+
+Report the design version, documents and screen IDs, deviations, browser
+visual/interaction verification and outstanding manual/device acceptance.
+Do not claim a visual inspection when a reference was unavailable. Applicable
+frontend features require independent 1024 × 600 browser checks, including
+normal and relevant loading, empty, stale, disconnected and error states,
+accessibility, long content, overflow, gestures and reduced motion.
+Automated screenshots are evidence, not owner approval.
+
+`docs/design/`, agent instructions and feature requirements are protected from
+autonomous candidate edits. They remain readable: both execution modes clone
+the committed repository for coding and verification. Untracked or uncommitted
+design files are not included. The owner must review and commit this design
+package before scheduling dependent features. Existing sandbox, credential,
+verification and approval controls remain unchanged. The `design` milestone
+can be previewed with `--dry-run --milestone design`; F092 requires the
+registered `design.visual` manual owner gate after independent evidence.
+Physical-device acceptance remains separate and cannot be inferred from it.
 
 ## Native macOS setup
 
@@ -86,6 +121,11 @@ Run from the repository root with Python 3.9 or later. Status commands use no AI
 | `--output readable\|verbose\|json\|quiet` | Choose terminal presentation; persistent sanitized JSONL events are independent of this choice. |
 
 `--autocommit` is optional for single-feature runs and manual or verification-only operations. Without it, review and commit the resulting work before resuming. When recovering work from an older harness, review and checkpoint the ready implementation first. A manual checkpoint is labelled as awaiting owner evidence. It is incomplete until the explicit owner command succeeds. The material fingerprint covers the full candidate tree except the feature status file and progress log, including tests and docs. Subsequent material changes can require re-verification and re-acceptance, including changes across modules. Review the printed acceptance criteria before confirming. No live result is inferred from automated tests.
+
+Ready or manual-acceptance work is not automatically completed by the default
+selector; use the corresponding verification or owner acceptance command after
+review. Prioritization does not bypass a clean-checkout, runner, package,
+approval or dependency requirement.
 
 ## Optional isolated Linux setup
 

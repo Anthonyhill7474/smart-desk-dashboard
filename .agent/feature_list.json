@@ -705,6 +705,123 @@
     }
   },
   {
+    "id": "F081",
+    "name": "Establish shared semantic design tokens",
+    "description": "Build the shared visual foundation for the approved direction. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md and mockup screens home and settings-display.",
+    "dependencies": ["F008", "F030"],
+    "acceptanceCriteria": [
+      "One shared semantic-token and reusable component foundation supports Paper, Carbon and Midnight without separate screen implementations or remote font dependencies.",
+      "Automated component and browser tests exercise all three palettes, contrast of at least 4.5:1 for normal text and 3:1 for large text and essential controls, visible keyboard focus and at least 48 by 48 CSS-pixel touch targets.",
+      "At 1024 by 600, long labels and existing module controls remain usable without unintended clipping or overlap; changing tokens does not reload the app or reset playback, navigation or timer state.",
+      "Record design version, referenced screens, deviations and fixture-based visual verification; keep individual screen layouts subject to owner review."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F056",
+    "name": "Persist safe dashboard preferences",
+    "description": "Store non-secret location, timezone and supported module preferences locally with explicit validation.",
+    "dependencies": [
+      "F030"
+    ],
+    "acceptanceCriteria": [
+      "Backend tests verify valid preferences survive restart, invalid values are rejected and missing data uses documented defaults.",
+      "A corrupt preferences file is preserved and produces an actionable error without preventing tasks, health or navigation.",
+      "Settings responses exclude tokens and credentials; simulated and Production provider gates remain unchanged."
+    ],
+    "status": "pending",
+    "milestone": "productivity",
+    "gates": {
+      "packages": [
+        "toolchains",
+        "dotnet.manifests",
+        "frontend.locked",
+        "browser.playwright"
+      ],
+      "verification": [
+        "fixtures"
+      ]
+    }
+  },
+  {
+    "id": "F082",
+    "name": "Persist validated appearance preferences",
+    "description": "Extend F056 non-secret preferences for appearance. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, modules/settings.md and mockup settings-display.",
+    "dependencies": ["F056", "F081"],
+    "acceptanceCriteria": [
+      "Persist fixed or automatic mode, fixed palette, independent day and night palettes and local start times using validated non-secret preferences; default to Automatic, Paper 07:00 and Carbon 21:00.",
+      "Use the configured application timezone when available and Australia/Melbourne otherwise; validate palette identifiers, time format and timezone without external services.",
+      "Backend tests cover every fixed palette, valid automatic preferences, rejection of identical day and night start times, restart persistence, rejected invalid values and documented missing or corrupt-data recovery without overwriting preserved corrupt data.",
+      "A failure or invalid preference is reported explicitly without preventing navigation, playback or task access; existing secret handling and F056 behavior remain intact."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F083",
+    "name": "Schedule automatic day and night appearance",
+    "description": "Calculate and update the effective theme from F082 preferences. References: design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md, modules/settings.md and screen settings-display.",
+    "dependencies": ["F082"],
+    "acceptanceCriteria": [
+      "On startup and during runtime, choose the fixed palette or the configured day/night palette using local wall-clock time in the configured timezone, without a network service or reload.",
+      "Deterministic clock and timezone tests cover fixed mode, default 07:00 and 21:00 boundaries, independent palettes, overnight schedules, preference and timezone changes, restart recovery, and skipped and repeated local times at daylight-saving transitions.",
+      "Reject identical day and night start times, direct users who want a constant palette to fixed mode, and cover this validation in automated tests.",
+      "Applying an effective theme to every module preserves active application and subview, running timer and playback state and respects reduced-motion preferences."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F085",
+    "name": "Refine shared layout and global navigation",
+    "description": "Apply the approved visual direction to the shared shell without changing global navigation authority. References: design v0.2 docs/design/DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md and screens home and settings.",
+    "dependencies": ["F081", "F009", "F013", "F032"],
+    "acceptanceCriteria": [
+      "Render registered available applications using shared semantic tokens and accessible active-page indications; do not expose unimplemented pages as working integrations.",
+      "Browser and simulated hardware tests verify touch and global buttons 1 through 3 select the same backend-authoritative page and preserve existing wraparound and Production gates.",
+      "At 1024 by 600 the global navigation and long page labels remain reachable without overlap or unintended clipping in all three palettes and relevant unavailable or disconnected states.",
+      "Do not introduce page ordering before F067 approval or claim physical-device validation."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F086",
+    "name": "Add accessible contextual subview navigation",
+    "description": "Provide reusable presentation-level tabs and conflict-safe horizontal gestures. References: design v0.2 docs/design/INTERACTION_GUIDELINES.md and screens spotify, calendar-week and productivity.",
+    "dependencies": ["F085", "F026", "F032"],
+    "acceptanceCriteria": [
+      "Subviews expose labelled keyboard- and touch-operable tabs or equivalent controls, visible active state and a horizontal gesture alternative with cancellable transitions and reduced-motion behavior.",
+      "Automated browser tests cover left and right gestures, cancellation, insufficient or ambiguous movement, vertical scrolling, sliders, playback controls and form inputs without accidental navigation or lost interactions.",
+      "Presentation-only state remains local; if an approved contextual mapping depends on the active subview, define and test a shared backend contract rather than diverging state.",
+      "Simulated tests confirm global navigation and existing Spotify physical playback controls remain unchanged across subviews; any new contextual mappings retain applicable owner approvals."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F084",
+    "name": "Add appearance settings and preview",
+    "description": "Implement the approved appearance controls without device brightness or sleep changes. References: design v0.2 docs/design/modules/settings.md and mockup settings-display.",
+    "dependencies": ["F081", "F083", "F086"],
+    "acceptanceCriteria": [
+      "Accessible Settings controls select fixed or automatic mode, any fixed palette, independent day/night palettes and start times, and preview the effective choice immediately.",
+      "Preview changes immediately without saving; an explicit Apply persists valid preferences, and Cancel restores the previously saved settings and their effective theme at the current time.",
+      "Automated tests verify preview does not persist, Apply persists across restart, Cancel discards changes including after a schedule boundary, and invalid or failed saves do not replace saved preferences.",
+      "Component and browser tests cover fixed selection, automatic settings, persistence and restart recovery, unavailable storage, reduced motion and keyboard and touch access at 1024 by 600.",
+      "Theme changes do not reload or reset other modules; page ordering retains F067 approval and brightness or sleep controls are not introduced without separate approval."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
     "id": "F045",
     "name": "Verify authorized Spotify integration",
     "description": "OWNER AND LIVE-ACCESS GATE: verify the approved Spotify integration against the owner's authorized account and an existing playback device.",
@@ -777,12 +894,15 @@
     "description": "Add accessible day and week calendar views, Home summary and contextual simulated controls backed by the calendar model.",
     "dependencies": [
       "F046",
-      "F031"
+      "F031",
+      "F081",
+      "F086"
     ],
     "acceptanceCriteria": [
       "Frontend and browser tests cover day and week views, all-day and recurring fixture events, upcoming summary and empty or stale states at 1024 by 600.",
       "Encoder scrolling and page navigation use shared backend actions and preserve global buttons 1 through 3.",
-      "Calendar details are not written to diagnostic logs and no calendar modification action is exposed."
+      "Calendar details are not written to diagnostic logs and no calendar modification action is exposed.",
+      "Follow design v0.2 docs/design/modules/calendar.md and mockup screens calendar and calendar-week; use the shared semantic tokens and accessible subview navigation."
     ],
     "status": "pending",
     "milestone": "calendar",
@@ -927,12 +1047,15 @@
     "description": "Add weather views and a Home summary using the weather model.",
     "dependencies": [
       "F051",
-      "F031"
+      "F031",
+      "F081",
+      "F086"
     ],
     "acceptanceCriteria": [
       "Component and browser tests verify current, hourly and multi-day mock forecasts, high and low, precipitation, location, attribution and stale timestamps.",
       "At 1024 by 600, touch and contextual simulated controls can navigate forecast sections without changing global navigation mappings.",
-      "Empty, loading and unavailable weather do not hide unrelated Home summaries."
+      "Empty, loading and unavailable weather do not hide unrelated Home summaries.",
+      "Follow design v0.2 docs/design/modules/weather.md and mockup screens weather and weather-week; use the shared semantic tokens and accessible subview navigation."
     ],
     "status": "pending",
     "milestone": "weather",
@@ -1024,38 +1147,15 @@
     "dependencies": [
       "F028",
       "F029",
-      "F037"
+      "F037",
+      "F081",
+      "F086"
     ],
     "acceptanceCriteria": [
       "Touch can assign and remove tasks as today's priorities and show their completion status; existing tasks remain readable after restart.",
       "Backend tests cover date rollover, missing or completed tasks and corrupted storage without overwriting user data.",
-      "Frontend tests cover an empty priority list and update failures; existing timer and task controls remain usable."
-    ],
-    "status": "pending",
-    "milestone": "productivity",
-    "gates": {
-      "packages": [
-        "toolchains",
-        "dotnet.manifests",
-        "frontend.locked",
-        "browser.playwright"
-      ],
-      "verification": [
-        "fixtures"
-      ]
-    }
-  },
-  {
-    "id": "F056",
-    "name": "Persist safe dashboard preferences",
-    "description": "Store non-secret location, timezone and supported module preferences locally with explicit validation.",
-    "dependencies": [
-      "F030"
-    ],
-    "acceptanceCriteria": [
-      "Backend tests verify valid preferences survive restart, invalid values are rejected and missing data uses documented defaults.",
-      "A corrupt preferences file is preserved and produces an actionable error without preventing tasks, health or navigation.",
-      "Settings responses exclude tokens and credentials; simulated and Production provider gates remain unchanged."
+      "Frontend tests cover an empty priority list and update failures; existing timer and task controls remain usable.",
+      "Follow design v0.2 docs/design/modules/productivity.md and mockup screen priorities; use shared semantic tokens and accessible subview navigation without altering timer restart behavior."
     ],
     "status": "pending",
     "milestone": "productivity",
@@ -1131,12 +1231,15 @@
     "description": "Add compact read-only fitness views and a Home summary backed by the fitness model.",
     "dependencies": [
       "F058",
-      "F031"
+      "F031",
+      "F081",
+      "F086"
     ],
     "acceptanceCriteria": [
       "Frontend tests cover bodyweight, weekly averages, calories, macros, training and empty or invalid fixture states.",
       "Browser tests verify readable compact historical charts and Home summaries at 1024 by 600 with touch and simulated navigation.",
-      "Fitness content and spreadsheet identifiers are not written to logs."
+      "Fitness content and spreadsheet identifiers are not written to logs.",
+      "Follow design v0.2 docs/design/modules/fitness.md and mockup screens fitness, fitness-nutrition and fitness-training; use shared semantic tokens and accessible subview navigation, with meaningful chart units and date ranges."
     ],
     "status": "pending",
     "milestone": "fitness",
@@ -1258,12 +1361,15 @@
     "description": "Add a read-only investment dashboard and Home summary backed by mock market data.",
     "dependencies": [
       "F062",
-      "F031"
+      "F031",
+      "F081",
+      "F086"
     ],
     "acceptanceCriteria": [
       "Frontend tests cover watchlist, currency, timestamp, delayed-data label, daily changes, empty and stale states.",
       "Browser tests verify historical charts and contextual navigation at 1024 by 600.",
-      "No account, brokerage integration or transaction control appears in the UI."
+      "No account, brokerage integration or transaction control appears in the UI.",
+      "Follow design v0.2 docs/design/modules/investments.md and mockup screens investments and investment-history; use shared semantic tokens and accessible subview navigation, and test read-only instrument detail and market status."
     ],
     "status": "pending",
     "milestone": "investments",
@@ -1598,7 +1704,8 @@
     "name": "Research optional authorized lyrics",
     "description": "OPTIONAL OWNER GATE: assess authorized synchronized lyrics access separately from playback.",
     "dependencies": [
-      "F043"
+      "F043",
+      "F089"
     ],
     "acceptanceCriteria": [
       "Document the owner's decision and any authorized provider's availability, cost, data rights and display terms before implementation.",
@@ -1647,7 +1754,8 @@
       "F070",
       "F071",
       "F072",
-      "F073"
+      "F073",
+      "F092"
     ],
     "acceptanceCriteria": [
       "The independent verifier passes backend and frontend builds and tests, HTTP health, and the complete Playwright suite including simulated controls, RGB, reconnect, task and settings persistence, offline fixtures and Production gates.",
@@ -1745,5 +1853,94 @@
     "status": "pending",
     "milestone": "packaging",
     "gates": {"verification": ["fixtures", "linux-arm64"], "approvals": ["linux.oauth-storage"], "manual": ["oauth.linux-device"]}
+  },
+  {
+    "id": "F087",
+    "name": "Refine Home using the shared design",
+    "description": "Refine existing Home content without requiring unfinished integrations. References: design v0.2 docs/design/modules/home.md and mockup home.",
+    "dependencies": ["F085", "F031"],
+    "acceptanceCriteria": [
+      "Show prominent readable time and date, registered-app shortcuts and available playback, task and focus summaries using shared tokens; leave unavailable weather or calendar data explicitly unavailable until their features supply it.",
+      "Fixture browser tests independently exercise loading, stale, unavailable and error summaries so one failure does not hide other summaries or navigation.",
+      "Verify all palettes, long content, keyboard and touch access and no unintended overlap or clipping at 1024 by 600 without fabricating live data.",
+      "Preserve existing application behavior and let F047, F052 and F057 add their own future summaries without duplicate integration implementations."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F088",
+    "name": "Refine Spotify now playing and devices",
+    "description": "Refine existing Spotify views and reuse F044 device support. References: design v0.2 docs/design/modules/spotify.md and mockup screens spotify and devices.",
+    "dependencies": ["F086", "F044"],
+    "acceptanceCriteria": [
+      "Present artwork, track metadata, progress, existing playback actions and available-device selection using the shared design without reimplementing provider behavior.",
+      "Fixture tests cover paused, disconnected, unavailable artwork, long metadata, no device and device action failure; unrelated global navigation remains usable.",
+      "Browser and simulated hardware tests preserve existing playback mappings across now-playing and device subviews and verify accessible touch and keyboard controls at 1024 by 600.",
+      "Do not enable additional live services or treat playback authorization as lyrics authorization."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F089",
+    "name": "Build synthetic synchronized lyrics interface",
+    "description": "Build only a timed synthetic lyrics subview. References: design v0.2 docs/design/modules/spotify.md and mockup lyrics. F074 remains separately gated for authorised provider and display rights.",
+    "dependencies": ["F088"],
+    "acceptanceCriteria": [
+      "Use original synthetic timed fixtures only; show the current line distinctly, automatically scroll when appropriate and offer a clear unavailable fallback and a way to return after manual scrolling.",
+      "Deterministic tests cover playback progress, pause, resume, seeking, track changes and stale or missing timing; synchronize against playback snapshots without copying protected lyrics or scraping.",
+      "Browser and simulated hardware tests cover swipe and tab navigation, reduced motion, long lines and existing physical playback controls across all music subviews at 1024 by 600.",
+      "Do not connect a live lyrics provider or remove F074 opt-in, provider authorization and display-rights gates."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F090",
+    "name": "Refine Productivity views",
+    "description": "Refine existing focus and task views alongside F055 priorities. References: design v0.2 docs/design/modules/productivity.md and mockup screens productivity, tasks and priorities.",
+    "dependencies": ["F086", "F025", "F029", "F055"],
+    "acceptanceCriteria": [
+      "Present focus status and existing timer actions, task list and daily priorities using the shared design and accessible contextual subviews.",
+      "Automated browser and simulated hardware tests preserve the current encoder controls, timer RGB feedback and active focus session across application and subview navigation.",
+      "Task and priority persistence remain intact, and backend restart retains the documented timer reset behavior; do not add persistent timer sessions.",
+      "At 1024 by 600 test empty, unavailable and long-content states, all palettes, touch targets, keyboard access and no unintended clipping."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F091",
+    "name": "Independently verify cross-module design",
+    "description": "Verify shared appearance and module consistency against design v0.2 docs/design/README.md, DESIGN_SYSTEM.md, INTERACTION_GUIDELINES.md, all module specs and their listed mockup screens.",
+    "dependencies": ["F084", "F087", "F089", "F090", "F047", "F052", "F059", "F063", "F068", "F069"],
+    "acceptanceCriteria": [
+      "Independent browser verification at 1024 by 600 covers all available modules and palettes with synthetic normal and relevant loading, empty, stale, disconnected and error states.",
+      "Automated cross-module checks cover semantic theme consistency, fixed and automatic switching, accessible names and focus, keyboard and touch access, gesture conflicts, reduced motion and long content; assert viewport and component bounds have no unintended overflow or clipping, excluding intentional scroll regions.",
+      "Record fixture screenshots, design version, screen IDs, deviations and actual visual comparisons, or explicitly report references that could not be rendered; never claim an unperformed inspection.",
+      "Preserve simulation versus physical-device evidence and all live-service, privacy, security and owner approval gates; automated visual checks do not constitute owner approval."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"]}
+  },
+  {
+    "id": "F092",
+    "name": "Obtain owner software visual acceptance",
+    "description": "OWNER MANUAL-ACCEPTANCE GATE: review the independently verified software against design v0.2 docs/design/README.md, module specifications and referenced mockup screens.",
+    "dependencies": ["F091"],
+    "acceptanceCriteria": [
+      "Independent software verification and the fixture screenshot report cover the approved direction, appearance modes and all planned available module views at 1024 by 600.",
+      "The owner reviews the actual software, design references, deviations and outstanding decisions and explicitly accepts each available module's visual layout or documented exceptions; automated checks alone cannot satisfy this gate.",
+      "Identify unapproved individual layouts and distinguish software-only acceptance from future Raspberry Pi touchscreen, physical controls, enclosure, lighting and on-device performance verification."
+    ],
+    "status": "pending",
+    "milestone": "design",
+    "gates": {"packages": ["toolchains", "dotnet.manifests", "frontend.locked", "browser.playwright"], "verification": ["fixtures"], "manual": ["design.visual"]}
   }
 ]

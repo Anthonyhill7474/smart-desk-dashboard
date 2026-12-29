@@ -802,7 +802,31 @@ The initializer will also generate:
 
 ## Project Status
 
-Early development. The backend host and React entry page are available for local development.
+The simulated software MVP (F001–F034) and F035–F044 are complete. Later
+integration, appearance, design and deployment work remains in the backlog.
 Hardware procurement is complete and physical assembly is pending.
 
 This is a personal engineering and learning project.
+
+## Product design
+
+The [product design directory](docs/design/README.md) records the approved
+general visual direction, current version, remaining screen approvals,
+[appearance preferences](docs/design/modules/settings.md) and
+[module specifications](docs/design/modules/). The mockups are visual
+references with synthetic data, not a functional dashboard.
+
+Open the screen mockup gallery:
+
+    open docs/design/mockups/index.html
+
+Select a screen and theme in the gallery, or open
+`docs/design/mockups/index.html?screen=settings-display`. For a user-facing
+feature, agents first consult the design README, system, interaction
+guidelines, applicable module and screen references, then record deviations
+and independent 1024 × 600 checks. The overall direction is approved, not
+every screen layout. Appearance scheduling and preferences are planned, not
+yet implemented. See the [design-aware harness workflow](docs/AUTONOMOUS_HARNESS.md#design-aware-workflow).
+
+Review and commit the design package before a future autonomous run: disposable
+checkouts use committed files only. This planning session does not commit it.

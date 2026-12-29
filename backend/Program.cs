@@ -16,6 +16,8 @@ internal partial class Program
             Args = args,
             ApplicationName = typeof(Program).Assembly.GetName().Name
         });
+        // Hosting request logs include query strings, even for callbacks received after authorization is disabled.
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
         builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
         builder.Services.AddSingleton<DashboardNavigation>();
         builder.Services.AddSingleton<GlobalNavigationControls>();
@@ -30,6 +32,9 @@ internal partial class Program
                 : new UnavailablePlaybackProvider());
         builder.Services.AddSingleton<Playback>();
         builder.Services.AddSingleton<SpotifyIntegrationStatus>();
+        var useSpotifyAuthorization = SpotifyAuthorizationEndpoints.IsSelected(builder.Configuration);
+        if (useSpotifyAuthorization)
+            builder.AddSpotifyAuthorization();
         builder.Services.AddSingleton(_ => new FocusTimer(TimeProvider.System));
         var taskDataDirectory = builder.Configuration["Tasks:DataDirectory"] ??
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmartDeskDashboard");
@@ -109,6 +114,8 @@ internal partial class Program
             return state.GetSnapshot();
         });
         app.MapHub<DashboardHub>("/api/dashboard/updates");
+        if (useSpotifyAuthorization)
+            app.MapSpotifyAuthorization();
         app.MapPlayback();
         app.MapFocusTimer();
         app.MapLocalTasks();

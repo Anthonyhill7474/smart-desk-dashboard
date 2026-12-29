@@ -72,6 +72,7 @@ simulator work.
 | `Hardware__Provider=Simulated` | Selects simulated hardware only in Development. Any other selection, a missing value, or Production uses the unavailable fallback. |
 | `Hardware__EventHistoryCapacity` | Sets the Development history limit, default 100. Zero disables retention. |
 | `Playback__Provider` or `--Playback:Provider` | Omit or select `Mock` for local playback in both environments. `Unavailable` and unrecognized values select the fallback that returns HTTP 503 for playback operations. |
+| `Integrations__Spotify__Provider=Spotify` | Selects the backend OAuth lifecycle, which requires a client ID and the exact registered loopback callback. |
 | `Spotify__Enabled=true` or `--Spotify:Enabled true` | Enables Spotify connection status in Device Settings. With no status source, it reports configured. The default reports disconnected. |
 | `Tasks__DataDirectory` or `--Tasks:DataDirectory` | Selects the directory for `tasks.json`. Relative paths resolve from the backend content root. See the [storage and reset procedure](../README.md#local-task-api). |
 | `BACKEND_URL` | Sets the Vite development proxy target. The default is `http://127.0.0.1:5080`. The proxy forwards same-origin HTTP and WebSocket traffic under `/api`. |
@@ -102,7 +103,18 @@ Spotify status reads a local snapshot through the service-specific
 `ISpotifyStatusSource` when one is registered. The settings path performs no
 provider I/O and serializes only the allowlisted state. A failed source read
 logs a fixed warning and returns `error`. The browser fetches integration and
-hardware settings independently.
+hardware settings independently. With Spotify authorization selected,
+the snapshot reports `disconnected` before authorization, `available` with an
+unexpired access token and `stale` while an expired access token can be
+refreshed. A rejected refresh grant clears the session.
+
+The loopback management page under `/api/integrations/spotify` starts PKCE,
+accepts the callback and clears local authorization on disconnect. The
+backend serializes exchanges, refreshes and disconnects to keep token
+rotation consistent. Authorization data lives in process memory, and a
+backend consumer requests a valid access token on demand. Hosting request
+diagnostics that include query strings are disabled to protect callback codes.
+[Spotify integration setup](SPOTIFY_AUTHORIZATION.md)
 
 SignalR publishes JSON messages over same-origin WebSockets. The official
 JavaScript client manages the handshake, framing, keepalive and inactivity

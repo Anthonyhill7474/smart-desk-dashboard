@@ -631,7 +631,7 @@
       "Fake OAuth endpoint tests cover callback validation, token exchange, expiry, refresh, revocation and reauthorization; credentials and tokens never appear in frontend responses, bundles or logs.",
       "Missing configuration and authorization yield an explicit disconnected state while the host and mock playback remain available."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "spotify",
     "gates": {
       "packages": [

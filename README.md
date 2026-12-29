@@ -639,7 +639,8 @@ with one of these values, using `Cache-Control: no-store`.
 Spotify status defaults to **Disconnected**. For local status testing, set
 `Spotify__Enabled=true` or pass `--Spotify:Enabled true` at startup to see
 **Configured**. This switch controls the status surface only. Mock playback
-continues to use its own provider selection.
+continues to use its own provider selection. To enable the backend PKCE
+authorization flow, see the [Spotify integration setup](docs/SPOTIFY_AUTHORIZATION.md).
 
 ### API errors
 

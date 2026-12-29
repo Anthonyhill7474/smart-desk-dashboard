@@ -13,7 +13,8 @@ internal sealed record IntegrationStatusSnapshot(string Spotify);
 internal sealed class SpotifyIntegrationStatus(
     IConfiguration configuration, ILogger<SpotifyIntegrationStatus> logger, ISpotifyStatusSource? source = null)
 {
-    private readonly bool enabled = bool.TryParse(configuration["Spotify:Enabled"], out var value) && value;
+    private readonly bool enabled = SpotifyAuthorizationEndpoints.IsSelected(configuration) ||
+        (bool.TryParse(configuration["Spotify:Enabled"], out var value) && value);
 
     public IntegrationStatusSnapshot GetSnapshot()
     {

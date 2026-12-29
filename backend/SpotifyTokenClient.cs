@@ -1,0 +1,79 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace SmartDeskDashboard.Api;
+
+internal sealed class SpotifyTokenClient(HttpClient http)
+{
+    internal static readonly Uri Endpoint = new("https://accounts.spotify.com/api/token");
+
+    public Task<TokenResult> ExchangeAsync(string clientId, string code, string verifier) => RequestAsync(new()
+    {
+        ["grant_type"] = "authorization_code",
+        ["client_id"] = clientId,
+        ["code"] = code,
+        ["redirect_uri"] = SpotifyAuthorization.RedirectUri,
+        ["code_verifier"] = verifier
+    });
+
+    public Task<TokenResult> RefreshAsync(string clientId, string refreshToken) => RequestAsync(new()
+    {
+        ["grant_type"] = "refresh_token",
+        ["client_id"] = clientId,
+        ["refresh_token"] = refreshToken
+    });
+
+    private async Task<TokenResult> RequestAsync(Dictionary<string, string> form)
+    {
+        try
+        {
+            using var content = new FormUrlEncodedContent(form);
+            using var response = await http.PostAsync(Endpoint, content);
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                var error = await response.Content.ReadFromJsonAsync<OAuthError>();
+                return new(null, error?.Error == "invalid_grant");
+            }
+
+            if (!response.IsSuccessStatusCode)
+                return default;
+
+            var token = await response.Content.ReadFromJsonAsync<TokenResponse>();
+            return token is { ExpiresIn: > 0 }
+                && string.Equals(token.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(token.AccessToken)
+                ? new(token, false)
+                : default;
+        }
+        catch (Exception exception) when (
+            exception is HttpRequestException or OperationCanceledException or JsonException or IOException
+                or InvalidOperationException)
+        {
+            return default;
+        }
+    }
+
+    internal readonly record struct TokenResult(TokenResponse? Token, bool InvalidGrant);
+
+    internal sealed class TokenResponse
+    {
+        [JsonPropertyName("access_token")]
+        public string? AccessToken { get; init; }
+
+        [JsonPropertyName("refresh_token")]
+        public string? RefreshToken { get; init; }
+
+        [JsonPropertyName("token_type")]
+        public string? TokenType { get; init; }
+
+        [JsonPropertyName("expires_in")]
+        public int ExpiresIn { get; init; }
+    }
+
+    private sealed class OAuthError
+    {
+        public string? Error { get; init; }
+    }
+}

@@ -405,6 +405,7 @@ type PlaybackTrack = {
   artworkUrl: string | null;
   durationMs: number;
   spotifyUrl?: string;
+  lyricsFixtureId?: string;
 };
 
 export type PlaybackSnapshot = {
@@ -434,6 +435,7 @@ function isPlaybackTrack(track: unknown): track is PlaybackTrack {
     && 'artworkUrl' in track && (track.artworkUrl === null || typeof track.artworkUrl === 'string')
     && (!('spotifyUrl' in track) || (typeof track.spotifyUrl === 'string'
       && /^https:\/\/open\.spotify\.com\/track\/[a-zA-Z0-9]{22}$/.test(track.spotifyUrl)))
+    && (!('lyricsFixtureId' in track) || typeof track.lyricsFixtureId === 'string')
     && 'durationMs' in track && isNonnegativeInteger(track.durationMs) && track.durationMs > 0;
 }
 

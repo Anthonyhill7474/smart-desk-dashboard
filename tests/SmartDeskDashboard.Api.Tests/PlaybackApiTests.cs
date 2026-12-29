@@ -210,6 +210,7 @@ public class PlaybackApiTests
         Assert.Equal("Window Signal", first.Title);
         Assert.Equal("Copper Meridian", first.Artist);
         Assert.Equal("Quiet Orbit", first.Album);
+        Assert.Equal("window-signal", first.LyricsFixtureId);
         Assert.Equal(184_000, first.DurationMs);
         Assert.Equal("Demo Desk Speaker", initial.Device);
         Assert.False(initial.IsPlaying);
@@ -229,6 +230,7 @@ public class PlaybackApiTests
         Assert.True(next.IsPlaying);
         Assert.Equal("Paper Antenna", Assert.IsType<PlaybackTrack>(next.Track).Title);
         Assert.Null(next.Track.ArtworkUrl);
+        Assert.Null(next.Track.LyricsFixtureId);
         var paused = await Act("pause");
         Assert.Equal(next.Track, paused.Track);
         Assert.False(paused.IsPlaying);

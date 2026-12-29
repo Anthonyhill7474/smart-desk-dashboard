@@ -7,11 +7,12 @@ import {
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 import { SubviewNavigation } from './SubviewNavigation';
 import { SpotifyConnection } from './SpotifyConnection';
+import { getLyricsFixture, lyricsRefreshMs, lyricsTimingMaxAgeMs, LyricsUnavailable, SpotifyLyrics } from './SpotifyLyrics';
 import { useControlRefresh } from './useControlRefresh';
 import { useIntegrationStatus } from './useIntegrationStatus';
 
 type PlaybackRequest = { action: PlaybackAction } | { volume: number } | { deviceId: string } | null;
-export type SpotifySubview = 'playing' | 'devices';
+export type SpotifySubview = 'playing' | 'lyrics' | 'devices';
 
 type SpotifyPageProps = {
   refreshVersion?: number;
@@ -114,7 +115,7 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [readError, setReadError] = useState<string>();
   const [actionError, setActionError] = useState<string>();
-  const [progress, setProgress] = useState({ position: 0, sampledAt: 0 });
+  const [progress, setProgress] = useState({ position: 0, sampledAt: 0, observedAt: 0 });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,7 +129,8 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
     result.then(playback => {
       if (signal.aborted) return;
       setSnapshot(playback);
-      setProgress({ position: playback.progressMs, sampledAt: performance.now() });
+      const sampledAt = performance.now();
+      setProgress({ position: playback.progressMs, sampledAt, observedAt: sampledAt });
       setStatus('ready');
       setReadError(undefined);
       if (command && 'deviceId' in command) onSelectSubview('playing');
@@ -155,19 +157,34 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
   const duration = snapshot?.track?.durationMs ?? 0;
   const isPlaying = Boolean(snapshot?.isPlaying && progress.position < duration);
   const canPause = snapshot?.isSpotify ? snapshot.isPlaying : isPlaying;
+  const lyrics = getLyricsFixture(snapshot);
+  const lyricsOpen = subview === 'lyrics' && Boolean(lyrics);
+  const staleLyrics = progress.observedAt - progress.sampledAt >= lyricsTimingMaxAgeMs;
 
   useEffect(() => {
-    if (!isPlaying || !snapshot) return;
+    if ((!isPlaying && !lyricsOpen) || !snapshot) return;
 
     const interval = setInterval(() => {
+      const observedAt = performance.now();
       setProgress(current => ({
-        ...current,
-        position: Math.min(duration, snapshot.progressMs + performance.now() - current.sampledAt),
+        ...current, observedAt,
+        position: snapshot.isPlaying
+          ? Math.min(duration, snapshot.progressMs + Math.max(0, observedAt - current.sampledAt))
+          : current.position,
       }));
     }, 250);
 
     return () => clearInterval(interval);
-  }, [isPlaying, snapshot, duration]);
+  }, [isPlaying, lyricsOpen, snapshot, duration]);
+
+  useEffect(() => {
+    if (!lyricsOpen || status !== 'ready') return;
+    const timer = setTimeout(() => {
+      setStatus('loading');
+      setRequest({ command: null });
+    }, lyricsRefreshMs);
+    return () => clearTimeout(timer);
+  }, [lyricsOpen, status, snapshot]);
 
   function requestPlayback(command: PlaybackRequest = null, clearError = true) {
     if (clearError) setActionError(undefined);
@@ -191,6 +208,12 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
             onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
         </div>;
   const authorizationRequired = connection && error === 'Spotify is disconnected.';
+  const togglePlayback = (
+    <button className="playback__toggle" type="button" disabled={controlsDisabled}
+      onClick={() => requestPlayback({ action: canPause ? 'pause' : 'play' })}>
+      {canPause ? 'Pause' : 'Play'}
+    </button>
+  );
 
   const playback = snapshot && (
     <div className="playback">
@@ -216,10 +239,7 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
           <div className="playback__controls" role="group" aria-label="Playback controls">
             <button type="button" disabled={controlsDisabled}
               onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
-            <button className="playback__toggle" type="button" disabled={controlsDisabled}
-              onClick={() => requestPlayback({ action: canPause ? 'pause' : 'play' })}>
-              {canPause ? 'Pause' : 'Play'}
-            </button>
+            {togglePlayback}
             <button type="button" disabled={controlsDisabled}
               onClick={() => requestPlayback({ action: 'next' })}>Next</button>
           </div>
@@ -235,10 +255,32 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
     </div>
   );
 
+  const lyricsContent = (() => {
+    if (status === 'unavailable') return <LyricsUnavailable timing="missing" />;
+    if (!snapshot) return null;
+    if (!lyrics || !snapshot.track) return <LyricsUnavailable />;
+    if (staleLyrics) return <>
+      <LyricsUnavailable timing="stale" />
+      <button type="button" onClick={() => requestPlayback()}>Refresh playback</button>
+    </>;
+    return (
+      <SpotifyLyrics key={snapshot.track.lyricsFixtureId} lines={lyrics} position={progress.position} playback={
+        <>
+          <PlaybackArtwork url={snapshot.track.artworkUrl} />
+          <h2>{snapshot.track.title}</h2>
+          <p>{snapshot.track.artist}</p>
+          <progress aria-label="Playback progress" value={progress.position} max={duration} />
+          <p className="playback__times">{formatPosition(progress.position)} / {formatPosition(duration)}</p>
+          {!snapshot.isReadOnly && togglePlayback}
+        </>
+      } />
+    );
+  })();
+
   return (
     <section className="spotify-view" aria-labelledby="spotify-title">
       <SubviewNavigation
-        heading={<h1 id="spotify-title">{subview === 'playing' ? 'Spotify' : 'Playback devices'}</h1>}
+        heading={<h1 id="spotify-title">{subview === 'playing' ? 'Spotify' : subview === 'lyrics' ? 'Lyrics' : 'Playback devices'}</h1>}
         label="Spotify views"
         activeId={subview}
         onSelect={onSelectSubview}
@@ -252,6 +294,7 @@ function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connect
         </>}
         views={[
           { id: 'playing', label: 'Playing', content: playback },
+          { id: 'lyrics', label: 'Lyrics', content: lyricsContent },
           {
             id: 'devices', label: 'Devices', content: snapshot && (
               <div className="spotify-devices">

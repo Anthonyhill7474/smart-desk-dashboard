@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 namespace SmartDeskDashboard.Api;
 
 internal sealed record PlaybackTrack(string Title, string Artist, string Album, string? ArtworkUrl, long DurationMs,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpotifyUrl = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SpotifyUrl = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LyricsFixtureId = null);
 
 internal sealed record PlaybackSnapshot(PlaybackTrack? Track, long ProgressMs, bool IsPlaying, int? Volume, string? Device,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsReadOnly = false,

@@ -1908,3 +1908,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-30 — F089 Build synthetic synchronized lyrics interface
+
+- Status **ready** for independent fixture verification. F088 and all transitive dependencies are complete. No new prerequisite or F089 manual gate applies.
+- Criterion 1 passed. The default mock tags Window Signal with a fixture ID that selects original timed lines bundled with React. The Lyrics tab highlights the current line, follows playback within the scroll region, holds the reading position after manual scrolling, and offers a touch and keyboard action to return. Tracks without a fixture and missing or stale timing have visible fallbacks.
+- Criterion 2 passed. Lyrics share the authoritative playback snapshot and use the browser's monotonic clock. The active synthetic subview refreshes its local snapshot every five seconds and expires timing after fifteen seconds without a fresh sample. Deterministic tests cover advancement, pause, resume, forward and backward seeks from replacement snapshots, track changes, stale timing and missing progress. No seek control is added.
+- Criterion 3 passed in the 1024 × 600 browser suite. Checks cover loading, disconnected, unavailable and stale states, stale recovery, long-line wrapping, rail clearance, contrast, keyboard focus, touch targets, vertical scrolling, horizontal swipes, and reduced motion. The simulated hardware checks exercised previous and next, both directions of volume adjustment, and encoder play and pause across Playing, Lyrics and Devices.
+- Criterion 4 passed. F089 used synthetic data and simulated hardware. The optional F074 opt-in, provider authorization and display-rights gates remain in place.
+- Reviewed design v0.2 in `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/spotify.md`. Viewed the committed 1024 × 600 Paper and Carbon PNGs for `spotify`, `lyrics` and `devices` under `docs/design/references/{paper,carbon}/`. The Lyrics view uses the common three-tab header, with track metadata next to the artwork and a labelled return control below the list. Current and surrounding lines use a consistent size to preserve reading position, and auto-follow scrolls immediately in either motion setting. The implemented UI was not visually inspected in the sandbox. Owner layout review under F092 and physical display and touch acceptance remain outstanding.
+- Files changed are `backend/{MockPlayback,Playback}.cs`, `frontend/src/{SpotifyLyrics.tsx,SpotifyPage.tsx,api.ts,dashboard.css}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/PlaybackApiTests.cs`, `tests/browser/{dashboard_scenarios,subview_scenarios}.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and this entry. No configuration changes are required.
+- In-session `test_backend` with no arguments passed the build, startup and all 283 tests. `test_frontend` with no arguments passed `npm run build` and all 72 tests in `npm test` on the second run after correcting the missing-element assertion for the test DOM. `test_browser` with no arguments passed `npm run test:e2e` on the second run after updating the existing browser helper to recognize the Lyrics heading. `.venv/bin/python -m py_compile tests/browser/subview_scenarios.py tests/browser/dashboard_scenarios.py` and `git diff --check` passed.
+- No implementation blockers remain. The host harness still needs to run independent verification.
+
+### Independent verification: F089
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

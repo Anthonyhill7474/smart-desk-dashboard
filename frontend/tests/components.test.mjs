@@ -738,6 +738,83 @@ test('Spotify renders playback and updates it through the touch controls', async
   assert.deepEqual(expectedActions, []);
 });
 
+test('Lyrics follow authoritative samples through play, pause, resume, seeks and track changes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const demoTrack = { ...trackWithArtwork, lyricsFixtureId: 'window-signal' };
+  let playback = { ...initialPlayback, track: demoTrack };
+  let holdRead = false;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === integrationsPath) return Response.json(initialIntegrations);
+    if (url === playbackPath) {
+      if (holdRead) await new Promise(resolve => options.signal.addEventListener('abort', resolve, { once: true }));
+      return Response.json(playback);
+    }
+    assert.ok(url === playbackPath + '/play' || url === playbackPath + '/pause');
+    return Response.json(playback);
+  });
+  const container = await renderSpotify(t);
+  const tap = label => act(() => Array.from(container.querySelectorAll('button'))
+    .find(node => node.textContent === label).click());
+  const tick = async elapsed => {
+    now += elapsed;
+    await act(() => t.mock.timers.tick(elapsed));
+  };
+  const line = () => container.querySelector('[aria-current="true"]')?.textContent;
+  await tap('Lyrics');
+  assert.equal(line(), 'The copper latch is warm');
+
+  playback = { ...playback, isPlaying: true };
+  await tap('Play');
+  await tick(2_000);
+  assert.equal(line(), 'One window borrows daylight');
+  playback = { ...playback, isPlaying: false, progressMs: 2_500 };
+  await tap('Pause');
+  await tick(4_600);
+  assert.equal(line(), 'One window borrows daylight');
+
+  playback = { ...playback, isPlaying: true };
+  await tap('Play');
+  await tick(4_500);
+  assert.match(line(), /^A paper compass/);
+  playback = { ...playback, isPlaying: false, progressMs: 95_000 };
+  await tick(500);
+  assert.equal(line(), 'The window holds a square of blue');
+  playback = { ...playback, progressMs: 0 };
+  await tick(5_000);
+  assert.equal(line(), 'The copper latch is warm');
+
+  holdRead = true;
+  await tick(5_000);
+  await tick(10_000);
+  assert.equal(line(), undefined);
+  assert.match(container.textContent, /Lyrics timing is stale/);
+  holdRead = false;
+  playback = { ...playback, track: trackWithoutArtwork };
+  await tap('Refresh playback');
+  assert.equal(line(), undefined);
+  assert.match(container.textContent, /Lyrics are unavailable for this track/);
+
+  playback = { ...playback, track: demoTrack, isSpotify: true };
+  await tap('Playing');
+  await tap('Play');
+  await tap('Lyrics');
+  assert.equal(line(), undefined);
+});
+
+test('Lyrics show a fallback when the playback response is missing timing', async (t) => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === integrationsPath) return Response.json(initialIntegrations);
+    return Response.json({ ...initialPlayback, progressMs: undefined });
+  });
+  const container = await renderSpotify(t);
+  const lyrics = Array.from(container.querySelectorAll('[role="tab"]')).find(node => node.textContent === 'Lyrics');
+  await act(() => lyrics.click());
+  assert.match(container.textContent, /Lyrics timing is unavailable/);
+  assert.equal(container.querySelectorAll('[aria-current="true"]').length, 0);
+});
+
 test('Spotify reports a failed action, supports retry, and keeps the other pages accessible', async (t) => {
   let idle = false;
   t.mock.method(globalThis, 'fetch', async (url, options) => {

@@ -10,7 +10,8 @@ internal sealed class MockPlayback(TimeProvider clock, params PlaybackTrack[] tr
     private int _volume = 50;
 
     internal static MockPlayback CreateDefault(TimeProvider clock) => new(clock,
-        new PlaybackTrack("Window Signal", "Copper Meridian", "Quiet Orbit", PlaybackEndpoints.ArtworkPath, 184_000),
+        new PlaybackTrack("Window Signal", "Copper Meridian", "Quiet Orbit", PlaybackEndpoints.ArtworkPath, 184_000,
+            LyricsFixtureId: "window-signal"),
         new PlaybackTrack("Paper Antenna", "Marble Current", "Late Reflections", null, 212_000));
 
     public ValueTask<PlaybackResult<PlaybackSnapshot>> GetSnapshotAsync(CancellationToken token) =>

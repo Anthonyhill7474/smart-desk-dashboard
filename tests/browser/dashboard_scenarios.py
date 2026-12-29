@@ -3,7 +3,7 @@
 from playwright.sync_api import expect
 
 from design_tokens_scenarios import verify_design_tokens
-from subview_scenarios import verify_subviews
+from subview_scenarios import verify_lyrics, verify_subviews
 
 
 VIEWPORT = {"width": 1024, "height": 600}
@@ -25,7 +25,8 @@ def expect_active(page, name):
         expect(main.get_by_role("tablist", name=f"{name} views")).to_be_visible()
     elif name == "Spotify":
         expect(main.get_by_role("heading", name="Spotify", exact=True).or_(
-            main.get_by_role("heading", name="Playback devices", exact=True))).to_be_visible()
+            main.get_by_role("heading", name="Playback devices", exact=True)).or_(
+            main.get_by_role("heading", name="Lyrics", exact=True))).to_be_visible()
     else:
         heading = "Smart Desk Dashboard" if name == "Home" else name
         expect(main.get_by_role("heading", name=heading, exact=True)).to_be_visible()
@@ -105,14 +106,14 @@ def verify_controls(page, url):
     devices.tap()
     expect(main.get_by_text("Device selection is unavailable.", exact=True)).to_be_visible()
 
-    def expect_playback_input(control, expected):
+    def expect_playback_input(control, expected, tab=devices):
         with page.expect_response(f"{url}/api/playback") as refresh:
             press(control)
         assert refresh.value.ok
         playback = refresh.value.json()
         for field, value in expected.items():
             assert (playback["track"]["title"] if field == "title" else playback[field]) == value
-        expect(devices).to_have_attribute("aria-selected", "true")
+        expect(tab).to_have_attribute("aria-selected", "true")
         expect_backend_page("spotify", "Spotify")
 
     expect_playback_input("Button 5", {"title": "Paper Antenna"})
@@ -121,6 +122,20 @@ def verify_controls(page, url):
     expect_playback_input("Rotate counter-clockwise", {"volume": 50})
     expect_playback_input("Press encoder", {"isPlaying": True})
     expect_playback_input("Press encoder", {"isPlaying": False})
+
+    lyrics = main.get_by_role("tab", name="Lyrics", exact=True)
+    lyrics.tap()
+    expect(main.get_by_role("list", name="Timed lyrics")).to_be_visible()
+    expect_playback_input("Button 5", {"title": "Paper Antenna"}, lyrics)
+    expect(main.get_by_text("Lyrics are unavailable for this track.")).to_be_visible()
+    expect_playback_input("Button 4", {"title": "Window Signal"}, lyrics)
+    expect(main.get_by_role("list", name="Timed lyrics")).to_be_visible()
+    expect_playback_input("Rotate clockwise", {"volume": 55}, lyrics)
+    expect_playback_input("Rotate counter-clockwise", {"volume": 50}, lyrics)
+    expect_playback_input("Press encoder", {"isPlaying": True}, lyrics)
+    expect(main.get_by_role("button", name="Pause", exact=True)).to_be_visible()
+    expect_playback_input("Press encoder", {"isPlaying": False}, lyrics)
+    devices.tap()
 
     press("Button 2")
     expect_backend_page("calendar", "Calendar")
@@ -212,6 +227,12 @@ def verify_controls(page, url):
     try:
         verify_subviews(fixture_page, url)
         print("PASS: Spotify subview access, gestures, and playback states", flush=True)
+    finally:
+        fixture_page.close()
+    fixture_page = page.context.new_page()
+    try:
+        verify_lyrics(fixture_page, url)
+        print("PASS: Synthetic lyrics timing, scrolling, and accessibility", flush=True)
     finally:
         fixture_page.close()
 

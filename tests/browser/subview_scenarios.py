@@ -4,6 +4,8 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect
 
+from design_tokens_scenarios import expect_contrast
+
 
 def touch_drag(cdp, x, y, dx, dy=0, *, cancel=False):
     def send(event, points):
@@ -82,14 +84,16 @@ def verify_subviews(page, url):
     nav = page.get_by_role("navigation", name="Dashboard", exact=True)
     tablist = main.get_by_role("tablist", name="Spotify views")
     playing = tablist.get_by_role("tab", name="Playing", exact=True)
+    lyrics = tablist.get_by_role("tab", name="Lyrics", exact=True)
     devices = tablist.get_by_role("tab", name="Devices", exact=True)
     playing_panel = main.get_by_role("tabpanel", name="Playing", exact=True)
+    lyrics_panel = main.get_by_role("tabpanel", name="Lyrics", exact=True)
     devices_panel = main.get_by_role("tabpanel", name="Devices", exact=True)
 
     def expect_selected(tab, panel):
         expect(tab).to_have_attribute("aria-selected", "true")
         expect(tab).to_have_attribute("tabindex", "0")
-        expect(tablist.locator('[aria-selected="false"]')).to_have_attribute("tabindex", "-1")
+        expect(tablist.locator('[aria-selected="false"][tabindex="-1"]')).to_have_count(2)
         expect(panel).to_have_attribute("id", tab.get_attribute("aria-controls"))
         expect(panel).to_have_attribute("aria-labelledby", tab.get_attribute("id"))
         expect(panel).to_be_visible()
@@ -97,6 +101,8 @@ def verify_subviews(page, url):
 
     expect_selected(playing, playing_panel)
     expect(playing_panel.get_by_text("Loading playback…")).to_be_visible()
+    lyrics.tap()
+    expect(lyrics_panel.get_by_text("Loading playback…")).to_be_visible()
     devices.tap()
     expect_selected(devices, devices_panel)
     expect(devices_panel.get_by_text("Loading playback…")).to_be_visible()
@@ -107,6 +113,8 @@ def verify_subviews(page, url):
     expect_selected(playing, playing_panel)
 
     expect(playing_panel.get_by_text("Spotify is disconnected.")).to_be_visible()
+    lyrics.tap()
+    expect(lyrics_panel.get_by_text("Spotify is disconnected.")).to_be_visible()
     devices.tap()
     expect(devices_panel.get_by_text("Spotify is disconnected.")).to_be_visible()
     assert not device_reads
@@ -130,7 +138,9 @@ def verify_subviews(page, url):
     device = devices_panel.get_by_label("Playback device", exact=True)
     expect(device).to_be_enabled()
 
-    devices.focus()
+    lyrics.tap()
+    expect(lyrics_panel.get_by_text("Lyrics are unavailable for this track.")).to_be_visible()
+    lyrics.focus()
     page.keyboard.press("ArrowLeft")
     expect_selected(playing, playing_panel)
     expect(playing).to_be_focused()
@@ -141,6 +151,8 @@ def verify_subviews(page, url):
     expect_selected(devices, devices_panel)
     page.keyboard.press("Home")
     expect_selected(playing, playing_panel)
+    page.keyboard.press("ArrowRight")
+    expect_selected(lyrics, lyrics_panel)
     page.keyboard.press("ArrowRight")
     expect_selected(devices, devices_panel)
     page.keyboard.press("Tab")
@@ -168,16 +180,23 @@ def verify_subviews(page, url):
     pointer_drag(art, x, y, -100, cancel="lostpointercapture")
     expect_selected(playing, playing_panel)
     touch_drag(cdp, x, y, -100)
+    expect_selected(lyrics, lyrics_panel)
+    touch_drag(cdp, x, y, -100)
     expect_selected(devices, devices_panel)
     box = devices_panel.bounding_box()
     dx, dy = box["x"] + box["width"] / 2, box["y"] + 130
     touch_drag(cdp, dx, dy, -100)  # Last view does not wrap.
     expect_selected(devices, devices_panel)
     touch_drag(cdp, dx, dy, 100)
+    expect_selected(lyrics, lyrics_panel)
+    touch_drag(cdp, dx, dy, 100)
     expect_selected(playing, playing_panel)
 
     page.emulate_media(reduced_motion="reduce")
     pointer_drag(art, x, y, -60)
+    expect_selected(lyrics, lyrics_panel)
+    expect(lyrics_panel).to_have_css("animation-name", "none")
+    devices.tap()
     expect_selected(devices, devices_panel)
     expect(devices_panel).to_have_css("animation-name", "none")
     box = device.bounding_box()
@@ -258,3 +277,94 @@ def verify_subviews(page, url):
     }))
     expect(main.get_by_text("forward that loopback port", exact=False)).to_be_visible()
     expect(main.get_by_role("link", name="Connect Spotify")).to_have_count(0)
+
+
+def verify_lyrics(page, url):
+    page.emulate_media(reduced_motion="reduce")
+    page.clock.install()
+    cdp = page.context.new_cdp_session(page)
+    playback = {
+        "track": {
+            "title": "Window Signal", "artist": "Copper Meridian", "album": "Quiet Orbit",
+            "artworkUrl": None, "durationMs": 184_000, "lyricsFixtureId": "window-signal",
+        },
+        "progressMs": 7_000, "isPlaying": False, "volume": 50, "device": "Demo Desk Speaker",
+    }
+    stall_refresh = False
+
+    def fixture(route):
+        path = urlsplit(route.request.url).path
+        if path == "/api/navigation":
+            route.fulfill(json={"activePageId": "spotify", "pages": [{"id": "spotify", "label": "Spotify"}]})
+        elif path == "/api/playback":
+            if not stall_refresh:
+                route.fulfill(json=playback)
+        elif path == "/api/playback/play":
+            route.fulfill(json={**playback, "progressMs": 70_000, "isPlaying": True})
+        elif path == "/api/playback/pause":
+            route.fulfill(json={**playback, "progressMs": 72_000})
+        else:
+            route.fulfill(status=404)
+
+    page.route("**/api/**", fixture)
+    page.route_web_socket("**/api/dashboard/updates", lambda socket: None)
+    page.goto(url, wait_until="domcontentloaded")
+    main = page.get_by_role("main")
+    lyrics = main.get_by_role("tab", name="Lyrics", exact=True)
+    lyrics.tap()
+    panel = main.get_by_role("tabpanel", name="Lyrics", exact=True)
+    reading = panel.get_by_role("list", name="Timed lyrics")
+    current = reading.locator('[aria-current="true"]')
+    expect(current).to_contain_text("narrow strip of afternoon beneath the door")
+    expect(panel.get_by_text("Synthetic lyrics", exact=True)).to_be_visible()
+    expect(panel).to_have_css("animation-name", "none")
+    expect_contrast(current, "color", 4.5)
+    expect_contrast(reading.get_by_text("One window borrows daylight"), "color", 4.5)
+    assert current.evaluate("""line => {
+        const list = line.parentElement;
+        const bounds = line.getBoundingClientRect();
+        const rail = document.querySelector('.dashboard__nav').getBoundingClientRect();
+        const follow = document.querySelector('.spotify-lyrics__follow').getBoundingClientRect();
+        return line.clientHeight > parseFloat(getComputedStyle(line).lineHeight)
+            && line.scrollWidth <= line.clientWidth && list.scrollWidth <= list.clientWidth
+            && bounds.bottom <= list.getBoundingClientRect().bottom && follow.bottom < rail.top;
+    }""")
+
+    box = reading.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    touch_drag(cdp, x, y, 5, -120)
+    expect(lyrics).to_have_attribute("aria-selected", "true")
+    return_to_line = panel.get_by_role("button", name="Return to current line")
+    expect(return_to_line).to_be_visible()
+    size = return_to_line.bounding_box()
+    assert size["width"] >= 48 and size["height"] >= 48
+    panel.get_by_role("button", name="Play", exact=True).tap()
+    expect(current).to_have_text("I fold the corners inward")
+    expect(return_to_line).to_be_visible()
+    panel.get_by_role("button", name="Pause", exact=True).tap()
+    reading.focus()
+    page.keyboard.press("Tab")
+    expect(return_to_line).to_be_focused()
+    expect(return_to_line).to_have_css("outline-style", "solid")
+    page.keyboard.press("Enter")
+    expect(panel.get_by_role("button", name="Following playback")).to_be_focused()
+    expect(current).to_be_in_viewport(ratio=1)
+    reading.focus()
+    page.keyboard.press("Home")
+    expect(return_to_line).to_be_visible()
+    return_to_line.tap()
+    expect(current).to_be_in_viewport(ratio=1)
+
+    touch_drag(cdp, x, y, -110)
+    expect(main.get_by_role("tab", name="Devices")).to_have_attribute("aria-selected", "true")
+    devices_box = main.get_by_role("tabpanel", name="Devices").bounding_box()
+    touch_drag(cdp, x, devices_box["y"] + devices_box["height"] / 2, 110)
+    expect(lyrics).to_have_attribute("aria-selected", "true")
+
+    stall_refresh = True
+    page.clock.run_for(16_000)
+    expect(panel.get_by_text("Lyrics timing is stale.", exact=False)).to_be_visible()
+    expect(current).to_have_count(0)
+    stall_refresh = False
+    panel.get_by_role("button", name="Refresh playback").tap()
+    expect(current).to_contain_text("narrow strip of afternoon")

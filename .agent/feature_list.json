@@ -2065,7 +2065,7 @@
       "Browser and simulated hardware tests cover swipe and tab navigation, reduced motion, long lines and existing physical playback controls across all music subviews at 1024 by 600.",
       "Do not connect a live lyrics provider or remove F074 opt-in, provider authorization and display-rights gates."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

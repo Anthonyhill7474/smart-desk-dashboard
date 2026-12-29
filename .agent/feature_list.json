@@ -2005,7 +2005,7 @@
       "Verify all palettes, long content, keyboard and touch access and no unintended overlap or clipping at 1024 by 600 without fabricating live data.",
       "Preserve existing application behavior and let F047, F052 and F057 add their own future summaries without duplicate integration implementations."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

@@ -478,6 +478,7 @@ test('Home shows live hardware availability and opens each module by touch while
 
 test('Home shows the latest playback state and task counts when returning from a module', async (t) => {
   let playback = initialPlayback;
+  let timer = initialTimer;
   let tasks = [
     { id: '1', title: 'Read the spec', isCompleted: true },
     { id: '2', title: 'Take notes', isCompleted: false },
@@ -486,6 +487,8 @@ test('Home shows the latest playback state and task counts when returning from a
     if (url === simulatorPath) return new Response(null, { status: 404 });
     if (url === playbackPath) return Response.json(playback);
     if (url === tasksPath) return Response.json(tasks);
+    if (url === prioritiesPath) return Response.json(emptyPriorities);
+    if (url === focusTimerPath) return Response.json(timer);
     if (url === '/api/health') return Response.json({ status: 'healthy' });
     assert.equal(url, '/api/navigation');
     return navigationResponse(options.method === 'PUT' ? JSON.parse(options.body).pageId : 'home');
@@ -497,15 +500,19 @@ test('Home shows the latest playback state and task counts when returning from a
 
   assert.match(shortcuts().textContent, /Window Signal.*Copper Meridian.*Paused/);
   assert.match(shortcuts().textContent, /1 open task · 1 completed/);
+  assert.match(shortcuts().textContent, /25:00 · Ready/);
+  assert.match(container.textContent, /Calendar unavailable\..*Weather unavailable\./);
   await act(() => shortcuts().querySelector('button').click());
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
 
   playback = { ...initialPlayback, track: trackWithoutArtwork, isPlaying: true };
   tasks = tasks.map(task => ({ ...task, isCompleted: true }));
+  timer = { ...initialTimer, status: 'Paused', remainingMs: 900_000 };
   await act(() => homeButton.click());
 
   assert.match(shortcuts().textContent, /Paper Antenna.*Marble Current.*Playing/);
   assert.match(shortcuts().textContent, /0 open tasks · 2 completed/);
+  assert.match(shortcuts().textContent, /15:00 · Paused/);
 });
 
 test('Home refreshes playback at the end of the current track', async (t) => {
@@ -540,6 +547,7 @@ test('Home keeps clock, status and shortcuts visible when a summary is empty or 
           throw new TypeError('Network error');
         }
         if (url === prioritiesPath) return Response.json(emptyPriorities);
+        if (url === focusTimerPath) return new Response(null, { status: 503 });
         assert.equal(url, '/api/health');
         return Response.json({ status: 'healthy' });
       });
@@ -550,6 +558,7 @@ test('Home keeps clock, status and shortcuts visible when a summary is empty or 
       const modules = container.querySelector('nav[aria-label="Modules"]');
       assert.match(modules.textContent, playbackFails ? /Playback unavailable\./ : /No track is playing\./);
       assert.match(modules.textContent, playbackFails ? /No tasks yet\./ : /Tasks unavailable\./);
+      assert.match(modules.textContent, /Focus timer unavailable\./);
       assert.ok(container.querySelector('time[datetime]')?.textContent);
       assert.match(container.querySelector('.home__status').textContent, /Backend: healthy.*Hardware: unavailable/);
       const buttons = Array.from(modules.querySelectorAll('button'));

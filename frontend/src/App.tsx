@@ -126,6 +126,7 @@ export function App() {
         onSelectPage={requestNavigation}
         isHardwareAvailable={isHardwareAvailable}
         refreshVersion={dashboard.playbackRefreshVersion}
+        focusRefreshVersion={dashboard.refreshVersion}
         calendar={calendar}
         weather={weather}
         fitness={fitness}

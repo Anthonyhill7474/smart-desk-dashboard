@@ -9,7 +9,7 @@ handles touch input and supplies the locale and timezone for the Home clock.
 
 | Area | Responsibility |
 | --- | --- |
-| Home | Composes the clock, backend and hardware status, navigation shortcuts, and playback and task summaries from the existing APIs. |
+| Home | Composes the browser-local clock, backend and hardware status, registered shortcuts, and independent module summaries from existing APIs. |
 | Spotify | The playback API and page controls use the same injected `IPlaybackProvider`. The default `MockPlayback` fixtures need no account. |
 | Calendar API | `CalendarSchedule` reads expanded occurrences through `ICalendarProvider`. The mock uses synthetic data and requires no account. |
 | Weather API | `WeatherForecastCache` reads and caches forecasts through `IWeatherProvider`. The mock uses synthetic data and requires no account or network. |

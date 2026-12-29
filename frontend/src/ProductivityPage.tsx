@@ -35,6 +35,41 @@ function formatRemaining(milliseconds: number) {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${remainder}`;
 }
 
+export function FocusSummary({ refreshVersion }: { refreshVersion: number }) {
+  const [timer, setTimer] = useState<FocusTimerSnapshot | 'unavailable'>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let refresh: ReturnType<typeof setTimeout> | undefined;
+
+    async function readTimer() {
+      try {
+        const snapshot = await getFocusTimer(controller.signal);
+        if (controller.signal.aborted) return;
+        setTimer(snapshot);
+        if (snapshot.status === 'Running') refresh = setTimeout(readTimer, 1000);
+      } catch {
+        if (!controller.signal.aborted) setTimer('unavailable');
+      }
+    }
+
+    void readTimer();
+    return () => {
+      controller.abort();
+      clearTimeout(refresh);
+    };
+  }, [refreshVersion]);
+
+  if (!timer) return <LoadingState message="Loading focus timer…" />;
+  if (timer === 'unavailable') return <ErrorState message="Focus timer unavailable." />;
+
+  return (
+    <p className="home__focus">
+      Focus <strong>{formatRemaining(timer.remainingMs)}</strong> · {statusMessage[timer.status]}
+    </p>
+  );
+}
+
 export type ProductivitySubview = 'focus' | 'tasks' | 'priorities';
 
 export function ProductivityPage({

@@ -1859,3 +1859,25 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F087 Refine Home using the shared design
+
+- Status **ready** for independent fixture verification. F085, F031 and their transitive dependencies are complete. No new prerequisite or F087 manual gate applies.
+- Criterion 1 passed. Home uses a prominent browser-local clock and full date, shared palette tokens, and shortcuts in backend-registered order. The read-only Focus summary uses the existing timer API and shows session status and remaining time. Playback identifies sample content, task counts remain visible, and missing Calendar or Weather modules or readings have explicit unavailable states.
+- Criterion 2 passed. The Home browser fixture keeps playback, task counts, stale weather with its original timestamp, a calendar request error, navigation and the clock usable while Focus loads. It then checks Focus completion, a failed playback refresh, and disconnected task reads independently. Existing browser workflows also cover empty and unavailable integration responses.
+- Criterion 3 passed in the automated 1024 × 600 checks. These cover Paper, Carbon and Midnight, contrast, long playback titles, card and rail bounds, keyboard focus and activation, touch targets and shortcut activation, a drag starting on a shortcut, and reduced motion. The existing Fitness summary viewport check exposed lower-row clipping during the first browser run. The clock and status layout and card spacing were compacted, and the full suite passed on the second run.
+- Criterion 4 passed. Home reuses the existing Calendar, Weather, priority, Fitness and Investments summaries and the existing navigation flow. Focus stays backend-authoritative and shares the Productivity timer's display formatting. Existing playback error behavior is preserved, including clearing the last title after a failed refresh. No configuration change is required.
+- Reviewed design v0.2 in `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/home.md`. Viewed the committed 1024 × 600 `docs/design/references/paper/home.png` and `docs/design/references/carbon/home.png`. The implementation puts the date beside the hero clock and groups summaries with their registered shortcuts, including the modules implemented after the reference was drawn. The playback card is read-only, with the existing Spotify shortcut for controls. The implemented UI was not visually inspected in the sandbox. Owner layout acceptance under F092 and physical display and touch verification remain outstanding.
+- Files changed are `frontend/src/{App.tsx,HomePage.tsx,ProductivityPage.tsx,dashboard.css}`, `frontend/tests/components.test.mjs`, `tests/browser/{home_scenarios,run_smoke}.py`, `docs/ARCHITECTURE.md`, `.agent/feature_list.json` and this entry.
+- In-session `test_backend` with no arguments passed the backend build, startup and all 283 tests. `test_frontend` with no arguments passed `npm run build` and all 70 tests in `npm test` on the final run. The first run exposed a change to playback failure behavior, which was removed. `test_browser` with no arguments passed the full `npm run test:e2e` suite on the final run. `.venv/bin/python -m py_compile tests/browser/home_scenarios.py tests/browser/run_smoke.py` and `git diff --check` passed.
+- The host harness still needs to run independent verification. Feature checks used synthetic data and simulated hardware. No live provider or physical-device checks ran.
+
+### Independent verification: F087
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

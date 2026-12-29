@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 from appearance_scenarios import verify_appearance, verify_appearance_after_restart
 from calendar_scenarios import verify_calendar
 from fitness_scenarios import verify_fitness
+from home_scenarios import verify_home
 from investment_scenarios import verify_investments
 from dashboard_scenarios import (
     VIEWPORT, create_tasks, expect_active, expect_live_interruption, pause_focus_session_before_restart, touch_page,
@@ -197,6 +198,9 @@ def main():
                 print("PASS: Focus completion and independent RGB output", flush=True)
                 verify_transport_recovery(page, url)
                 print("PASS: REST touch and live snapshot recovery during a transport interruption", flush=True)
+                with browser.new_context(viewport=VIEWPORT, has_touch=True) as home_context:
+                    verify_home(home_context.new_page(), url)
+                    print("PASS: Independent Home summaries, palette layout and accessible shortcuts", flush=True)
                 with browser.new_context(viewport=VIEWPORT, has_touch=True) as appearance_context:
                     verify_appearance(appearance_context.new_page(), url)
                     print("PASS: Appearance preview, invalid and failed saves, Apply, Cancel, and accessible controls",

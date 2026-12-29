@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getHealth, getPlayback, getTasks, playbackErrorMessage, type DashboardPage, type LocalTask, type PlaybackSnapshot } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
+import { FocusSummary } from './ProductivityPage';
 import { CalendarSummary } from './CalendarPage';
 import { PrioritySummary } from './DailyPriorities';
 import { type CalendarView } from './useCalendar';
@@ -20,6 +21,7 @@ type HomePageProps = {
   onSelectPage: (pageId: string) => void;
   isHardwareAvailable?: boolean;
   refreshVersion?: number;
+  focusRefreshVersion?: number;
   calendar?: CalendarView;
   weather?: WeatherView;
   fitness?: FitnessView;
@@ -76,12 +78,12 @@ function PlaybackSummary({ refreshVersion }: { refreshVersion: number }) {
   if (typeof playback === 'string') return <ErrorState message={playback} />;
   if (!playback.track) return <EmptyState message="No track is playing." />;
 
-  const { track, isPlaying } = playback;
+  const { track, isPlaying, isSpotify } = playback;
   return (
     <>
-      <p>{track.title}</p>
+      <p className="home__track">{track.title}</p>
       <p>{track.artist}</p>
-      <p>{isPlaying ? 'Playing' : 'Paused'}</p>
+      <p>{isPlaying ? 'Playing' : 'Paused'}{!isSpotify && ' · Sample playback'}</p>
     </>
   );
 }
@@ -109,7 +111,8 @@ function TaskSummary() {
 }
 
 export function HomePage({
-  pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0, calendar, weather, fitness, investments,
+  pages, navigationPending, onSelectPage, isHardwareAvailable, refreshVersion = 0, focusRefreshVersion = 0,
+  calendar, weather, fitness, investments,
 }: HomePageProps) {
   const [health, setHealth] = useState<HealthState>('loading');
 
@@ -135,32 +138,46 @@ export function HomePage({
 
   return (
     <div className="home">
-      <h1>Smart Desk Dashboard</h1>
-      <HomeClock />
+      <header className="home__header">
+        <h1>Smart Desk Dashboard</h1>
+        <div className="home__status">
+          {health === 'loading' && <LoadingState message="Checking backend health…" />}
+          {health === 'unavailable' && (
+            <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />
+          )}
+          {health === 'healthy' && <p role="status">Backend: {health}</p>}
+          <p role="status">
+            Hardware: {isHardwareAvailable === undefined ? 'unknown' : isHardwareAvailable ? 'available' : 'unavailable'}
+          </p>
+        </div>
+        <HomeClock />
+      </header>
       <nav className="home__modules" aria-label="Modules">
         {pages.filter(page => page.id !== 'home').map(({ id, label }) => (
-          <div key={id} className="home__module">
+          <div key={id} className="dashboard-panel home__module">
             <button type="button" disabled={navigationPending} onClick={() => onSelectPage(id)}>
               {label}
             </button>
             {id === 'spotify' && <PlaybackSummary refreshVersion={refreshVersion} />}
-            {id === 'calendar' && calendar && <CalendarSummary calendar={calendar} />}
-            {id === 'weather' && weather && <WeatherSummary weather={weather} />}
+            {id === 'calendar' && (calendar ? <CalendarSummary calendar={calendar} />
+              : <EmptyState message="Calendar unavailable." />)}
+            {id === 'weather' && (weather ? <WeatherSummary weather={weather} />
+              : <EmptyState message="Weather unavailable." />)}
             {id === 'fitness' && fitness && <FitnessSummary fitness={fitness} />}
             {id === 'investments' && investments && <InvestmentSummary investments={investments} />}
-            {id === 'productivity' && <><TaskSummary /><PrioritySummary /></>}
+            {id === 'productivity' && (
+              <>
+                <FocusSummary refreshVersion={focusRefreshVersion} />
+                <TaskSummary />
+                <PrioritySummary />
+              </>
+            )}
           </div>
         ))}
       </nav>
-      <div className="dashboard-panel home__status">
-        {health === 'loading' && <LoadingState message="Checking backend health…" />}
-        {health === 'unavailable' && (
-          <ErrorState message="Backend health unavailable." onRetry={() => setHealth('loading')} />
-        )}
-        {health === 'healthy' && <p role="status">Backend: {health}</p>}
-        <p role="status">
-          Hardware: {isHardwareAvailable === undefined ? 'unknown' : isHardwareAvailable ? 'available' : 'unavailable'}
-        </p>
+      <div className="home__availability">
+        {!pages.some(page => page.id === 'calendar') && <EmptyState message="Calendar unavailable." />}
+        {!pages.some(page => page.id === 'weather') && <EmptyState message="Weather unavailable." />}
       </div>
     </div>
   );

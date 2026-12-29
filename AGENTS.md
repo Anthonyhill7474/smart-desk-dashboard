@@ -145,3 +145,9 @@ end the session with the structured blocker file described in
 `.agent/prompts/coding.md`. Keep the working tree unchanged apart from
 that report. Owner approvals, live checks and manual acceptance are host-side
 operations and cannot be performed by a coding agent.
+
+The harness permits application scripts under `scripts/app/` and
+`scripts/deployment/`. Harness, verification and governance files remain
+owner-controlled. Root `.gitignore` changes may only append rules that do
+not conceal candidate files or tracked paths. See `docs/AUTONOMOUS_HARNESS.md`
+for inspection, logging and unverified-candidate recovery.

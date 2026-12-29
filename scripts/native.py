@@ -55,7 +55,7 @@ class NativeRunner:
         })
         return env
 
-    def execute(self, workspace, policy, command, timeout, *, coding=False, capture=False):
+    def execute(self, workspace, policy, command, timeout, *, coding=False, capture=False, observer=None):
         if not self.available():
             raise RuntimeError(f"Native runner unavailable. {SETUP}")
         with tempfile.TemporaryDirectory(prefix="native-home-", dir=workspace.parent) as temporary:
@@ -75,7 +75,7 @@ class NativeRunner:
                 command = [sys.executable, "-I", str(policy / "isolated_checks.py"),
                            "--native", str(workspace), str(self.root), command[-1]]
             return run_process(command, workspace, timeout, capture, self.environment(home, agent=agent),
-                               interrupt_first=True)
+                               interrupt_first=True, observer=observer)
 
     def shell_environment(self, home):
         env = self.environment(home)

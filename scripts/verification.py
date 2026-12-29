@@ -13,6 +13,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 from pathlib import Path
+from protection import is_allowed_path
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -395,43 +396,6 @@ def changed_paths():
         for path in (tracked + untracked).split("\0")
         if path
     }
-
-
-def is_allowed_path(path):
-    allowed_files = {
-        "README.md",
-        ".gitignore",
-        ".agent/feature_list.json",
-        ".agent/progress.md"
-    }
-
-    allowed_directories = (
-        "backend/",
-        "frontend/",
-        "tests/",
-        "docs/"
-    )
-
-    if (
-        path not in allowed_files
-        and not path.startswith(allowed_directories)
-    ):
-        return False
-
-    filename = Path(path).name.lower()
-
-    if (
-        filename.startswith(".env")
-        and filename != ".env.example"
-    ):
-        return False
-
-    if Path(path).suffix.lower() in {
-        ".pem", ".key", ".pfx", ".p12"
-    }:
-        return False
-
-    return True
 
 
 def commit_feature(feature, expected_head):

@@ -292,6 +292,8 @@ verified work or continue across multiple features.
 python3 scripts/autonomous_agent.py --mode native --status
 python3 scripts/autonomous_agent.py --mode native --dry-run --milestone calendar
 python3 scripts/autonomous_agent.py --mode native --feature F046
+# Retain a private, unverified candidate if a run fails
+python3 scripts/autonomous_agent.py --mode native --feature F046 --retain-failed-candidate
 # Optional Docker runner for isolated verification and Linux ARM64 checks
 python3 scripts/autonomous_agent.py --mode isolated --check-isolation
 ```
@@ -303,6 +305,10 @@ separate protected owner execution. Live acceptance requires owner evidence
 and independent regressions from the probed isolated runner. See the setup,
 commands and security limits in the [harness reference](docs/AUTONOMOUS_HARNESS.md)
 and [integration guide](docs/INTEGRATION_SETUP.md).
+
+Coding and verification stream sanitized lifecycle events and heartbeats;
+raw model and command output is intentionally omitted. Failed candidates are
+retained only when explicitly requested and are never automatically imported.
 
 ## Running the Application
 

@@ -9,11 +9,13 @@ import stat
 import tempfile
 import hashlib
 from collections import defaultdict
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from uuid import uuid4
 from pathlib import Path
 from verification import commit_feature, is_allowed_path
+from protection import inspect_even_if_ignored, path_reason, prompt_policy
+from observability import SessionLog
 from isolation import Runner, SETUP, controlled_env, policy_copy, stable_worktree_digest, workspace_copy
 from native import NativeRunner, LIMITATION, SETUP as NATIVE_SETUP
 from prerequisites import (
@@ -198,10 +200,6 @@ def validate_dependency_graph(features):
             del remaining[feature_id]
 
 
-PROTECTED = {
-    "AGENTS.md", "docs/PROJECT_SPEC.md", "docs/AUTONOMOUS_HARNESS.md",
-    "docs/INTEGRATION_SETUP.md", ".gitignore", ".gitattributes", "requirements.txt",
-}
 REPORT = ".agent/blocker.json"
 PACKAGE_ACTIONS = {
     "toolchains": ("Required toolchain missing", SETUP),
@@ -258,33 +256,50 @@ def owner_lock(owner):
 def safe_path(root, name):
     relative = Path(name)
     if relative.is_absolute() or not relative.parts or any(
-        part in {".git", ".."} or any(ord(char) < 32 for char in part) for part in relative.parts
+        part.lower() in {".git", ".."} or any(ord(char) < 32 for char in part) for part in relative.parts
     ):
-        raise RuntimeError("Unsafe path in candidate checkout.")
+        raise RuntimeError(f"Unsafe path in candidate checkout: {name!r}.")
     path = root
     for part in relative.parts[:-1]:
         path /= part
         if path.is_symlink() or (path.exists() and not path.is_dir()):
-            raise RuntimeError("Unsafe parent path in candidate checkout.")
+            raise RuntimeError(f"Unsafe parent path in candidate checkout: {name!r}.")
     return root / relative
 
 
 def worktree_entries(root, extra=False):
-    # Inspect regular tracked and nonignored candidate files only.
-    options = ["--cached", "--others", "--exclude-standard"] if extra else ["--cached"]
-    result = subprocess.run(["git", "-c", "core.fsmonitor=false", "ls-files", "-z", *options],
+    result = subprocess.run(["git", "-c", "core.fsmonitor=false", "ls-files", "-z", "--cached"],
                             cwd=root, env=controlled_env(), capture_output=True, check=True)
+    names = set(os.fsdecode(result.stdout).split("\0")) - {""}
+    if extra:
+        # Enumerate independently of candidate ignore rules; only the owner's
+        # committed ignore policy may exclude generated dependencies and outputs.
+        untracked = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "ls-files", "-z", "--others"],
+            cwd=root, env=controlled_env(), capture_output=True, check=True,
+        ).stdout
+        if untracked:
+            ignored = subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "check-ignore", "--no-index", "-z", "--stdin"],
+                cwd=ROOT, env=controlled_env(), input=untracked, capture_output=True,
+            )
+            if ignored.returncode not in (0, 1):
+                raise RuntimeError("Could not evaluate baseline ignore rules.")
+            all_names = set(os.fsdecode(untracked).split("\0")) - {""}
+            ignored_names = set(os.fsdecode(ignored.stdout).split("\0")) - {""}
+            names.update(all_names - ignored_names - {".venv"})
+            names.update(name for name in ignored_names if inspect_even_if_ignored(name))
     entries = {}
-    for name in set(os.fsdecode(result.stdout).split("\0")) - {""}:
+    for name in names:
         path = safe_path(root, name)
         try:
             info = path.lstat()
         except FileNotFoundError:
             continue
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise RuntimeError("Non-regular or linked file in candidate checkout.")
+            raise RuntimeError(f"Non-regular or linked file in candidate checkout: {name!r}.")
         if info.st_size > 64 * 1024 * 1024:
-            raise RuntimeError("Oversized file in candidate checkout.")
+            raise RuntimeError(f"Oversized file in candidate checkout: {name!r}.")
         entries[name] = (0o755 if info.st_mode & stat.S_IXUSR else 0o644,
                          hashlib.sha256(path.read_bytes()).hexdigest())
     return entries
@@ -293,14 +308,29 @@ def worktree_entries(root, extra=False):
 def git_metadata(workspace):
     directory = workspace / ".git"
     if directory.is_symlink() or not directory.is_dir():
-        raise RuntimeError("Candidate Git directory changed.")
+        raise RuntimeError("Protected-file modification detected: '.git' (unsafe Git directory).")
     snapshot = []
-    for name in ("HEAD", "index", "config"):
-        path = directory / name
-        if path.is_symlink() or not path.is_file():
-            raise RuntimeError("Candidate Git metadata is unsafe.")
-        snapshot.append(hashlib.sha256(path.read_bytes()).digest())
+    for path in sorted(directory.rglob("*")):
+        info = path.lstat()
+        if stat.S_ISDIR(info.st_mode):
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise RuntimeError(f"Protected-file modification detected: "
+                               f"{str(path.relative_to(workspace))!r} (unsafe Git metadata).")
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        snapshot.append((str(path.relative_to(directory)), digest.digest()))
     return snapshot
+
+
+def check_git_metadata(workspace, expected):
+    actual = git_metadata(workspace)
+    if expected != actual:
+        before, after = dict(expected), dict(actual)
+        name = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))[0]
+        raise RuntimeError(f"Protected-file modification detected: {('.git/' + name)!r} (Git metadata).")
 
 
 def changed_entries(before, after):
@@ -308,14 +338,179 @@ def changed_entries(before, after):
 
 
 def check_paths(paths, *, initialise=False):
-    for name in paths:
+    for name in sorted(paths):
         if initialise and name not in {".agent/feature_list.json", ".agent/progress.md"}:
-            raise RuntimeError("Initializer changed a path outside its assignment.")
-        if (name in PROTECTED or Path(name).name in {".gitattributes", ".gitmodules", ".gitignore"}
-                or name.startswith(("scripts/", ".agent/prompts/", "docs/decisions/"))):
-            raise RuntimeError("Protected-file modification detected.")
-        if name != REPORT and not is_allowed_path(name):
-            raise RuntimeError("Unexpected path in candidate checkout.")
+            raise RuntimeError(f"Initializer changed a path outside its assignment: {name!r}.")
+        reason = None if name == REPORT else path_reason(name)
+        if reason:
+            raise RuntimeError(f"Protected-file modification detected: {name!r} ({reason}).")
+
+
+def check_ignore_integrity(workspace, before, after):
+    if before.get(".gitignore") == after.get(".gitignore"):
+        return
+    if ".gitignore" not in after:
+        raise RuntimeError("Protected-file modification detected: '.gitignore' (existing rules must be preserved).")
+    old = (subprocess.run(["git", "show", "HEAD:.gitignore"], cwd=workspace, env=controlled_env(),
+                          capture_output=True, check=True).stdout if ".gitignore" in before else b"")
+    new = safe_path(workspace, ".gitignore").read_bytes()
+    if not new.startswith(old) or (old and not old.endswith(b"\n")):
+        raise RuntimeError("Protected-file modification detected: '.gitignore' (existing rules must be preserved).")
+    candidates = sorted(before.keys() | after.keys())
+    if candidates:
+        input_data = b"".join(os.fsencode(name) + b"\0" for name in candidates)
+
+        def ignored_in(root):
+            result = subprocess.run(
+                ["git", "-c", "core.fsmonitor=false", "check-ignore", "--no-index", "-z", "--stdin"],
+                cwd=root, env=controlled_env(), input=input_data, capture_output=True,
+            )
+            if result.returncode not in (0, 1):
+                raise RuntimeError("Could not evaluate candidate ignore rules.")
+            return set(os.fsdecode(result.stdout).split("\0")) - {""}
+        hidden = sorted(ignored_in(workspace) - ignored_in(ROOT))
+        if hidden:
+            raise RuntimeError(f"Protected-file modification detected: {hidden[0]!r} "
+                               "(new ignore rule conceals a candidate file).")
+
+
+@contextmanager
+def candidate_checkout(owner, args, record, head, before):
+    with tempfile.TemporaryDirectory(prefix="smart-desk-run-") as directory:
+        attempts = record["coding_sessions"]
+        try:
+            yield directory
+        except BaseException:
+            if getattr(args, "retain_failed_candidate", False) and record["coding_sessions"] > attempts:
+                destination = None
+                try:
+                    workspace = Path(directory) / "checkout"
+                    after = worktree_entries(workspace, extra=True)
+                    changes = changed_entries(before, after)
+                    if changes:
+                        if len(changes) > 10000 or sum(
+                            safe_path(workspace, name).stat().st_size for name in changes if name in after
+                        ) > 256 * 1024 * 1024:
+                            raise RuntimeError("Candidate exceeds retention limits.")
+                        destination = owner.directory / "candidates" / uuid4().hex
+                        destination.mkdir(mode=0o700, parents=True)
+                        manifest = {"feature": record.get("current_feature"), "base": head, "changes": []}
+                        for name in sorted(changes):
+                            entry = {"path": name, "deleted": name not in after}
+                            if name in after:
+                                source = safe_path(workspace, name)
+                                target = safe_path(destination / "files", name)
+                                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                                fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                                with os.fdopen(fd, "wb") as output, source.open("rb") as content:
+                                    for block in iter(lambda: content.read(1024 * 1024), b""):
+                                        output.write(block)
+                                entry.update({"mode": after[name][0], "sha256": after[name][1]})
+                            manifest["changes"].append(entry)
+                        fd = os.open(destination / "manifest.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                        with os.fdopen(fd, "w") as output:
+                            json.dump(manifest, output, indent=2)
+                        record.setdefault("retained_candidates", []).append(str(destination))
+                        print(f"Unverified candidate retained: {destination}", flush=True)
+                        print("Review without executing; do not promote before independent verification.", flush=True)
+                except (OSError, RuntimeError, subprocess.SubprocessError):
+                    print("Candidate retention failed; no candidate was promoted.", flush=True)
+                    if destination and destination.exists():
+                        record.setdefault("partial_candidates", []).append(str(destination))
+                        print(f"Incomplete private retention requires manual review: {destination}", flush=True)
+            raise
+
+
+def verify_retained(args, owner, runner, record):
+    require_clean_repository()
+    if not re.fullmatch(r"[0-9a-f]{32}", args.verify_retained_candidate):
+        raise RuntimeError("Invalid retained candidate identifier.")
+    directory = owner.directory / "candidates" / args.verify_retained_candidate
+    manifest_path = directory / "manifest.json"
+    if (directory.is_symlink() or (directory / "files").is_symlink() or manifest_path.is_symlink()
+            or not manifest_path.is_file() or manifest_path.stat().st_size > 1024 * 1024):
+        raise RuntimeError("Retained candidate manifest is unavailable or unsafe.")
+    manifest = json.loads(manifest_path.read_text())
+    if not isinstance(manifest, dict) or set(manifest) != {"feature", "base", "changes"}:
+        raise RuntimeError("Invalid retained candidate manifest.")
+    identifier = manifest["feature"]
+    if not isinstance(identifier, str) or not re.fullmatch(r"F\d{3}", identifier):
+        raise RuntimeError("Invalid retained candidate feature.")
+    head = run_git("rev-parse", "HEAD")
+    branch = run_git("symbolic-ref", "--short", "HEAD")
+    if manifest["base"] != head:
+        raise RuntimeError("Retained candidate baseline differs from HEAD; review and reconcile it manually.")
+    features = load_features()
+    feature = next((item for item in features if item["id"] == identifier), None)
+    if not feature or feature["status"] != "pending":
+        raise RuntimeError("Retained candidate requires its original pending feature.")
+    before = worktree_entries(ROOT)
+    entries = manifest["changes"]
+    if not isinstance(entries, list) or not entries or len(entries) > 10000:
+        raise RuntimeError("Invalid retained candidate changes.")
+    after = dict(before)
+    paths = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or type(entry.get("deleted")) is not bool:
+            raise RuntimeError("Invalid retained candidate entry.")
+        name = entry["path"]
+        if name in paths:
+            raise RuntimeError("Duplicate retained candidate path.")
+        paths.add(name)
+        if entry["deleted"]:
+            if set(entry) != {"path", "deleted"} or name not in before:
+                raise RuntimeError("Invalid retained candidate deletion.")
+            after.pop(name)
+        else:
+            if (set(entry) != {"path", "deleted", "mode", "sha256"} or entry["mode"] not in (0o644, 0o755)
+                    or not isinstance(entry["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", entry["sha256"])):
+                raise RuntimeError("Invalid retained candidate content.")
+            source = safe_path(directory / "files", name)
+            info = source.lstat()
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 64 * 1024 * 1024:
+                raise RuntimeError("Unsafe retained candidate content.")
+            if hashlib.sha256(source.read_bytes()).hexdigest() != entry["sha256"]:
+                raise RuntimeError("Retained candidate content changed after retention.")
+            after[name] = (entry["mode"], entry["sha256"])
+    check_paths(paths)
+    if REPORT in paths:
+        raise RuntimeError("A blocker report is not a verifiable implementation.")
+    with tempfile.TemporaryDirectory(prefix="smart-desk-retained-verify-") as temp:
+        workspace, policy = prepare_checkout(Path(temp))
+        if not runner.available():
+            raise RuntimeError("Requested runner is unavailable.")
+        if runner.mode == "isolated":
+            runner.check(workspace, policy)
+        packages = preflight(runner, workspace, policy)
+        selected = argparse.Namespace(**vars(args))
+        selected.feature, selected.milestone = identifier, None
+        rows, _ = assessment(features, selected, owner, packages, runner, before)
+        if not rows or not rows[0]["eligible"]:
+            raise RuntimeError("Retained candidate prerequisites are not satisfied; check --status.")
+        import_candidate(directory / "files", workspace, paths, after)
+        check_ignore_integrity(workspace, before, after)
+        updated = load_candidate(workspace)
+        validate_session_changes(features, updated, identifier)
+        feature = next(item for item in updated if item["id"] == identifier)
+        if feature["status"] != "ready":
+            raise RuntimeError("Retained candidate does not contain a ready handoff.")
+        old_progress = PROGRESS_FILE.read_text()
+        new_progress = (workspace / ".agent/progress.md").read_text()
+        if not new_progress.startswith(old_progress) or len(new_progress) <= len(old_progress):
+            raise RuntimeError("Retained candidate does not contain an appended progress entry.")
+        validate_candidate_diff(workspace, before, after)
+        metadata = git_metadata(workspace)
+        snapshot = worktree_entries(workspace, extra=True)
+        if snapshot != after:
+            raise RuntimeError("Retained candidate differs from its manifest.")
+        checks = automated_verify(runner, workspace, policy, updated, feature, owner, record)
+        check_git_metadata(workspace, metadata)
+        if snapshot != worktree_entries(workspace, extra=True):
+            raise RuntimeError("Verification changed candidate source files.")
+        ensure_baseline(head, branch)
+        record["verified"].append(identifier)
+        record.setdefault("checks", {})[identifier] = checks
+    return "retained candidate checks passed; no changes imported or status updated"
 
 
 def import_candidate(source, dest, paths, after):
@@ -381,29 +576,43 @@ def load_candidate(workspace):
         raise RuntimeError("Candidate feature plan is invalid.") from None
 
 
-def launch_agent(runner, workspace, policy, prompt, args, record):
-    code, _ = runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "prepare"],
-                             90, coding=True)
+def launch_agent(runner, workspace, policy, prompt, args, record, owner=None, feature="initializer"):
+    observer = SessionLog(owner.directory, feature, 90, phase="preparation") if owner else None
+    if observer:
+        record.setdefault("session_logs", []).append(str(observer.path))
+    try:
+        code, _ = runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "prepare"],
+                                 90, coding=True, observer=observer)
+        if code:
+            raise RuntimeError("Could not prepare the disposable coding checkout.")
+        command = [
+            "codex", "exec", "--json", "-m", args.model, "--effort", args.effort, "--sandbox", "workspace-write",
+            "--ignore-user-config", "--ephemeral", "--web-search", "disabled", "--no-subagents",
+            "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=false",
+            "-c", "features.shell_snapshot=false", "-c", "features.apps=false", prompt,
+        ]
+        if runner.mode == "isolated":
+            command.insert(-1, "--ignore-rules")
+        metadata = git_metadata(workspace)
+        record["coding_sessions"] += 1
+        if observer:
+            observer.set_phase("coding", args.timeout)
+        code, _ = runner.execute(workspace, policy, command, args.timeout, coding=True, observer=observer)
+        if observer:
+            observer.emit("finished" if code == 0 else "failed", exit_code=code)
+    except BaseException:
+        if observer:
+            observer.emit("failed or interrupted")
+        raise
+    finally:
+        if observer:
+            observer.close()
     if code:
-        raise RuntimeError("Could not prepare the disposable coding checkout.")
-    command = [
-        "codex", "exec", "-m", args.model, "--effort", args.effort, "--sandbox", "workspace-write",
-        "--ignore-user-config", "--ephemeral", "--web-search", "disabled", "--no-subagents",
-        "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=false",
-        "-c", "features.shell_snapshot=false", "-c", "features.apps=false", prompt,
-    ]
-    if runner.mode == "isolated":
-        command.insert(-1, "--ignore-rules")
-    metadata = git_metadata(workspace)
-    record["coding_sessions"] += 1
-    code, _ = runner.execute(workspace, policy, command, args.timeout, coding=True)
-    if code:
-        raise RuntimeError(f"Codex execution failed (exit {code}). Coding candidate discarded.")
-    if metadata != git_metadata(workspace):
-        raise RuntimeError("Coding changed candidate Git metadata.")
+        raise RuntimeError(f"Codex execution failed (exit {code}). No changes imported.")
+    check_git_metadata(workspace, metadata)
 
 
-def automated_verify(runner, workspace, policy, features, feature, owner):
+def automated_verify(runner, workspace, policy, features, feature, owner, record=None):
     if any(item["category"] == "execution" for item in execution_issues(feature, runner.mode)):
         raise RuntimeError("This feature requires isolated software verification.")
     checks = feature.get("gates", {}).get("verification", [])
@@ -417,8 +626,19 @@ def automated_verify(runner, workspace, policy, features, feature, owner):
         "features": [{"id": item["id"], "status": item["status"]} for item in prospective],
         "checks": checks, "self_contained": mode == "self-contained",
     }))
-    code, _ = runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "verify"],
-                             5400)
+    previous_log = record.get("session_logs", [])[-1] if record and record.get("session_logs") else None
+    observer = SessionLog(owner.directory, feature["id"], 5400, phase="verification", path=previous_log)
+    if record is not None and not previous_log:
+        record.setdefault("session_logs", []).append(str(observer.path))
+    try:
+        code, _ = runner.execute(workspace, policy, ["python3", "-I", "/policy/isolated_checks.py", "verify"],
+                                 5400, observer=observer)
+        observer.emit("finished" if code == 0 else "failed", exit_code=code)
+    except BaseException:
+        observer.emit("interrupted or timed out")
+        raise
+    finally:
+        observer.close()
     if code:
         raise RuntimeError("Independent software verification failed. No changes imported.")
     enabled = {item["id"] for item in prospective if item["status"] == "complete"}
@@ -429,7 +649,7 @@ def automated_verify(runner, workspace, policy, features, feature, owner):
 def revision(entries, feature, owner):
     # Use the complete material tree conservatively. State/progress changes alone never invalidate evidence.
     policy = [(name, hashlib.sha256((ROOT / "scripts" / name).read_bytes()).hexdigest())
-              for name in ("autonomous_agent.py", "isolation.py", "verification.py", "isolated_checks.py", "prerequisites.py", "native.py")]
+              for name in ("autonomous_agent.py", "isolation.py", "verification.py", "isolated_checks.py", "prerequisites.py", "native.py", "protection.py", "observability.py")]
     records = owner.read("approvals") if feature.get("gates") else {}
     gate_ids = [name for key in ("approvals", "authorization", "resources", "optIn")
                 for name in feature.get("gates", {}).get(key, [])]
@@ -499,8 +719,9 @@ def materialize_verified(runner, workspace, policy, before, after, features, fea
         validate_candidate_diff(candidate, before, after)
         metadata = git_metadata(candidate)
         candidate_before = worktree_entries(candidate, extra=True)
-        checks = automated_verify(runner, candidate, policy, features, feature, owner)
-        if metadata != git_metadata(candidate) or candidate_before != worktree_entries(candidate, extra=True):
+        checks = automated_verify(runner, candidate, policy, features, feature, owner, record)
+        check_git_metadata(candidate, metadata)
+        if candidate_before != worktree_entries(candidate, extra=True):
             raise RuntimeError("Verification changed candidate source files.")
     ensure_baseline(head, branch)
     if changes and after != worktree_entries(workspace, extra=True):
@@ -565,7 +786,7 @@ def run_sessions(args, owner, runner, record):
         entries = worktree_entries(ROOT)
         head = run_git("rev-parse", "HEAD")
         branch = run_git("symbolic-ref", "--short", "HEAD")
-        with tempfile.TemporaryDirectory(prefix="smart-desk-run-") as directory:
+        with candidate_checkout(owner, args, record, head, entries) as directory:
             workspace, policy = prepare_checkout(Path(directory).resolve())
             if not (args.init or args.resume_verification or args.check_isolation):
                 rows, _ = assessment(features, args, owner, {}, runner, entries)
@@ -584,7 +805,7 @@ def run_sessions(args, owner, runner, record):
             if args.check_isolation:
                 return "isolation probes passed"
             if args.init:
-                launch_agent(runner, workspace, policy, INITIALIZER_PROMPT.read_text(), args, record)
+                launch_agent(runner, workspace, policy, INITIALIZER_PROMPT.read_text(), args, record, owner)
                 after = worktree_entries(workspace, extra=True)
                 paths = changed_entries(entries, after)
                 check_paths(paths, initialise=True)
@@ -612,8 +833,9 @@ def run_sessions(args, owner, runner, record):
                     return "verification prerequisites unavailable"
                 if feature["status"] == "complete" and not feature.get("gates", {}).get("manual"):
                     metadata = git_metadata(workspace)
-                    checks = automated_verify(runner, workspace, policy, features, feature, owner)
-                    if metadata != git_metadata(workspace) or entries != worktree_entries(workspace, extra=True):
+                    checks = automated_verify(runner, workspace, policy, features, feature, owner, record)
+                    check_git_metadata(workspace, metadata)
+                    if entries != worktree_entries(workspace, extra=True):
                         raise RuntimeError("Verification changed candidate source files.")
                     record["verified"].append(feature["id"])
                     record.setdefault("checks", {})[feature["id"]] = checks
@@ -625,17 +847,19 @@ def run_sessions(args, owner, runner, record):
             if next_row is None:
                 return "no eligible work"
             identifier = next_row["feature"]
+            record["current_feature"] = identifier
             feature = next(item for item in features if item["id"] == identifier)
             print(f"Assigning {identifier} ({record['coding_sessions'] + 1}/{args.max_iterations})", flush=True)
             prompt = (CODING_PROMPT.read_text() + f"\n\nImplement {identifier} only. "
                       "Set only its status to ready when done. Use synthetic data."
-                      " If blocked, follow the structured blocker protocol.")
+                      " If blocked, follow the structured blocker protocol." + prompt_policy())
             if identifier == "F071":
                 prompt += "\nApproved publish mode: " + owner.read("approvals")["linux.publish-mode"]["decision"]
-            launch_agent(runner, workspace, policy, prompt, args, record)
+            launch_agent(runner, workspace, policy, prompt, args, record, owner, identifier)
             after = worktree_entries(workspace, extra=True)
             changes = changed_entries(entries, after)
             check_paths(changes)
+            check_ignore_integrity(workspace, entries, after)
             ensure_baseline(head, branch)
             if REPORT in changes:
                 if changes != {REPORT} or REPORT not in after:
@@ -729,6 +953,14 @@ def summary(record):
         print(f"{identifier}: {state}")
     for failure in record["failures"]:
         print(f"Unexpected failure: {failure}")
+    for path in record.get("session_logs", []):
+        print(f"Sanitized session log: {path}")
+    for path in record.get("retained_candidates", []):
+        print(f"Unverified retained candidate: {path}")
+    for path in record.get("partial_candidates", []):
+        print(f"Incomplete retained data (not verifiable): {path}")
+    if record["failures"]:
+        print("Review the failure and retained candidate, if any; then check --status before retrying.")
     if record.get("environment"):
         print(f"Runner: {record['environment']}")
     if grouped or record.get("environment"):
@@ -740,7 +972,7 @@ def main(argv=None):
     modes = parser.add_mutually_exclusive_group()
     for mode in ("init", "status", "dry-run", "list-blocked", "list-approvals", "check-isolation"):
         modes.add_argument("--" + mode, action="store_true")
-    for mode in ("approve", "revoke", "resume-verification", "confirm-manual", "clear-blocker"):
+    for mode in ("approve", "revoke", "resume-verification", "confirm-manual", "clear-blocker", "verify-retained-candidate"):
         modes.add_argument("--" + mode)
     parser.add_argument("--mode", choices=("native", "isolated"), help="Default: native; --check-isolation selects isolated.")
     parser.add_argument("--feature")
@@ -753,6 +985,8 @@ def main(argv=None):
     parser.add_argument("--effort", default="medium", choices=("low", "medium", "high", "xhigh"))
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--autocommit", action="store_true")
+    parser.add_argument("--retain-failed-candidate", action="store_true",
+                        help="Privately retain unverified candidate changes after failure.")
     args = parser.parse_args(argv)
     if args.mode is None:
         args.mode = "isolated" if args.check_isolation else "native"
@@ -772,6 +1006,8 @@ def main(argv=None):
         if args.feature or args.milestone:
             parser.error("Recovery and manual acceptance already select a specific feature.")
         args.feature = args.resume_verification or args.confirm_manual
+    if args.verify_retained_candidate and (args.feature or args.milestone):
+        parser.error("Retained candidate verification selects its own feature.")
     passive = args.status or args.dry_run or args.list_blocked
     owner_mode = args.list_approvals or args.approve or args.revoke or args.clear_blocker
     if args.max_iterations > 1 and not (args.autocommit or passive or owner_mode):
@@ -815,6 +1051,8 @@ def main(argv=None):
                 record["termination"] = "dry run" if args.dry_run else "status only"
             elif args.confirm_manual:
                 record["termination"] = confirm_manual(args, features, owner, runner, record)
+            elif args.verify_retained_candidate:
+                record["termination"] = verify_retained(args, owner, runner, record)
             else:
                 record["termination"] = run_sessions(args, owner, runner, record)
             if not passive:

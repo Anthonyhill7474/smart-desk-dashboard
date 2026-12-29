@@ -3,10 +3,12 @@
 import json
 import os
 import re
+import selectors
 import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -61,13 +63,42 @@ def controlled_env():
     return env
 
 
-def run_process(command, cwd, timeout, capture=False, env=None, *, interrupt_first=False):
+def run_process(command, cwd, timeout, capture=False, env=None, *, interrupt_first=False, observer=None):
     process = subprocess.Popen(
         command, cwd=cwd, env=controlled_env() if env is None else env,
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if capture or observer else subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, start_new_session=True,
     )
     try:
+        if observer:
+            deadline = time.monotonic() + timeout
+            buffer = b""
+            dropping = False
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    observer.heartbeat()
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(command, timeout)
+                    for key, _ in selector.select(min(1, remaining)):
+                        chunk = os.read(key.fd, 65536)
+                        if not chunk:
+                            selector.unregister(key.fileobj)
+                            continue
+                        for part in chunk.splitlines(keepends=True):
+                            if not dropping:
+                                buffer += part
+                                if len(buffer) > 1024 * 1024:
+                                    buffer, dropping = b"", True
+                            if part.endswith(b"\n"):
+                                if not dropping:
+                                    observer.line(buffer)
+                                buffer, dropping = b"", False
+                    if process.poll() is not None and not selector.get_map():
+                        if buffer and not dropping:
+                            observer.line(buffer)
+                        return process.returncode, None
         output, _ = process.communicate(timeout=timeout)
         return process.returncode, output
     except (KeyboardInterrupt, subprocess.TimeoutExpired):
@@ -101,10 +132,10 @@ class Runner:
         if self.image is not None and (not isinstance(self.image, str) or not IMAGE.fullmatch(self.image)):
             raise RuntimeError("Invalid runner.json image. Use a reviewed local image ID.")
 
-    def docker(self, arguments, timeout=15, capture=False):
+    def docker(self, arguments, timeout=15, capture=False, *, observer=None):
         # Explicit local socket prevents DOCKER_HOST/context redirects or accidental remote bind mounts.
         return run_process(["docker", "--host", "unix:///var/run/docker.sock", *arguments],
-                           self.root, timeout, capture)
+                           self.root, timeout, capture, observer=observer)
 
     def available(self):
         if not self.image or not shutil.which("docker"):
@@ -115,7 +146,7 @@ class Runner:
         except (OSError, subprocess.TimeoutExpired):
             return False
 
-    def execute(self, workspace, policy, command, timeout, *, coding=False, capture=False):
+    def execute(self, workspace, policy, command, timeout, *, coding=False, capture=False, observer=None):
         name = "smart-desk-" + uuid4().hex
         arguments = [
             "run", "--pull=never", "--rm", "--name", name, "--read-only",
@@ -147,7 +178,7 @@ class Runner:
             env["HARNESS_OFFLINE"] = "1"
         arguments.extend([self.image, "-i", *(f"{k}={v}" for k, v in env.items()), *command])
         try:
-            return self.docker(arguments, timeout, capture)
+            return self.docker(arguments, timeout, capture, observer=observer) if observer else self.docker(arguments, timeout, capture)
         finally:
             # Killing the Docker CLI alone does not kill the container.
             cleanup, _ = self.docker(["rm", "-f", name])
@@ -184,12 +215,13 @@ def workspace_copy(root, destination):
     config = destination / ".git" / "config"
     config.write_text("[core]\n\trepositoryformatversion = 0\n\tbare = false\n")
     # .gitignore's directory-only rule does not cover the provisioned venv symlink.
+    (destination / ".git/info").mkdir(exist_ok=True)
     (destination / ".git/info/exclude").write_text("/.venv\n")
 
 
 def policy_copy(root, destination):
     destination.mkdir()
-    for name in ("verification.py", "isolated_checks.py"):
+    for name in ("verification.py", "isolated_checks.py", "protection.py"):
         shutil.copyfile(root / "scripts" / name, destination / name)
     (destination / "marker").write_text("trusted")
 

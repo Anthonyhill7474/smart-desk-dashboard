@@ -67,6 +67,8 @@ Run from the repository root with Python 3.9 or later. Status commands use no AI
 | `--list-approvals`, `--approve ID`, `--revoke ID` | Display reviewed scope, grant or revoke a host approval. `--expires-in-days N` adds a deadline. |
 | `--mode isolated --check-isolation` | Probe protected-file and synthetic credential access with no model invocation. The standalone flag also selects isolated mode. |
 | `--resume-verification Fxxx` | Independently rerun checks for a committed implementation. In isolated mode, also start software verification for a pending live-only acceptance row after its owner gates are satisfied. |
+| `--retain-failed-candidate` | Opt in to private, unverified changed-file retention on a coding or verification failure. |
+| `--verify-retained-candidate ID` | After owner review, run gate-checked independent verification in a disposable checkout, without importing or completing the candidate. |
 | `--confirm-manual Fxxx [--attest-live]` | Record owner acceptance after checking the committed implementation and current automated evidence. Live gates require `--attest-live`. |
 | `--clear-blocker Fxxx` | Clear a persisted structured blocker after reviewing the resolution. |
 | `--init` | Create the initial plan when no plan exists. |
@@ -126,7 +128,70 @@ a provider request or independently authenticate the caller. If the host
 cannot protect the live operation or the isolated probes fail, leave the live
 row pending and continue eligible native work. See [Integration setup](INTEGRATION_SETUP.md).
 
-The verifier runs existing .NET build, VSTest, HTTP smoke, TypeScript/Vite, Node and Playwright checks based on established foundation features. Fixture-specific assertions belong in those suites. Production and ARM64 handlers add same-origin HTTP and SignalR checks, publishing and artifact inspection. Tests and build code can influence their results, so owner review remains necessary for correctness and any live use. Subprocess output is withheld in both modes. Verification failures stop the batch without importing the failed candidate. The summary records checked stages and safe failure categories. A failed container result never becomes acceptance evidence. The standalone verification script remains available for explicitly owner-reviewed local execution.
+The verifier runs existing .NET build, VSTest, HTTP smoke, TypeScript/Vite, Node and Playwright checks based on established foundation features. Fixture-specific assertions belong in those suites. Production and ARM64 handlers add same-origin HTTP and SignalR checks, publishing and artifact inspection. Tests and build code can influence their results, so owner review remains necessary for correctness and any live use. Verification failures stop the batch without importing the failed candidate. The summary records checked stages and safe failure categories. A failed container result never becomes acceptance evidence. The standalone verification script remains available for explicitly owner-reviewed local execution.
+
+## Candidate protection and observability
+
+The shared policy in `scripts/protection.py` is used for candidate inspection,
+checkpoints and the generated coding prompt. Application code and tests,
+`README.md`, implementation documentation, frontend/backend manifests and
+application scripts under `scripts/app/` and `scripts/deployment/` are allowed.
+The root `requirements.txt` remains protected because it provisions the
+independent Playwright verifier; an application-specific manifest belongs in
+an application directory. Governance, decisions, prompts, harness code and
+tests, verifier and approval logic, Git metadata, `.gitattributes` and
+`.gitmodules` are protected. Feature definitions and gates remain unchanged;
+only the assigned status and appended progress are accepted.
+
+Root `.gitignore` changes must append to existing rules. The harness enumerates
+candidate files independently of the candidate's ignore rules, using the
+owner baseline ignore policy to exclude existing generated outputs and
+provisioned dependencies. It rejects additions that newly ignore a tracked or
+candidate file. Protected and potential credential paths are inspected even
+when previously ignored, apart from known generated directories and caches.
+Existing ignored output directories are not inspected as
+source and must not be used to hold candidate changes. Nested ignore files
+are protected. Path checks are workflow safeguards, not an operating-system
+security boundary against same-user code.
+
+Codex runs with structured output. Only allowlisted lifecycle and activity
+types, numeric usage counts, feature, stage, elapsed time and timeout are
+streamed; arbitrary model messages, commands, tool output and errors are never
+copied into the log. Preparation, coding and independent verification emit
+30-second heartbeats while their subprocesses run. Sanitized JSONL logs are
+created with owner-only permissions under `~/.config/smart-desk-dashboard/session-logs/`.
+The summary identifies the log and reports protected paths and reasons. Paths
+are displayed literally: never put credentials or sensitive configuration in
+filenames. Token counts are shown only when the CLI supplies them.
+
+## Failed candidate recovery
+
+Without `--retain-failed-candidate`, disposable checkouts are deleted on failure.
+With that flag, changed regular files and a manifest of paths, deletions, modes,
+hashes, feature and baseline commit are saved under an owner-only
+`~/.config/smart-desk-dashboard/candidates/<ID>/` directory. Retained files
+are untrusted and may themselves contain sensitive data; they are not logs.
+They are stored without executable permissions. No retained code is executed,
+applied, committed or marked verified as part of retention. Unsafe files may
+prevent retention; the failure is reported rather than silently promoted.
+
+Review the manifest and files as text or with suitable non-executing tools.
+After reviewing the candidate and all test/build scripts, run the following
+explicit command only if you accept that verification executes candidate code:
+
+```sh
+python3 scripts/autonomous_agent.py --mode native --verify-retained-candidate ID
+```
+
+The original base must still be HEAD and the checkout clean. The harness
+rechecks paths, hashes, feature handoff, dependencies and owner gates, then
+runs the normal independent checks in a disposable checkout. Success records
+no acceptance evidence, changes no feature status and imports nothing. If
+appropriate, the owner can separately review and apply the changes, checkpoint
+a `ready` implementation, and use `--resume-verification Fxxx` to establish
+normal evidence. A failed or protected-path candidate must first be reconciled
+and reviewed; the verification command will not bypass policy. Delete retained
+data manually after review according to your local retention practices.
 
 ## Schema
 

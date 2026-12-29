@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,9 @@ import autonomous_agent as harness
 import isolated_checks
 import isolation
 import native
+import observability
 import prerequisites as gates
+import protection
 import verification
 
 
@@ -89,7 +92,7 @@ class HarnessTests(unittest.TestCase):
         self.prompt.write_text("Implement a fixture.\n")
         (self.root / "README.md").write_text("Baseline\n")
         (self.root / "scripts").mkdir()
-        for name in ("autonomous_agent.py", "verification.py", "isolated_checks.py", "isolation.py", "prerequisites.py", "native.py"):
+        for name in ("autonomous_agent.py", "verification.py", "isolated_checks.py", "isolation.py", "prerequisites.py", "native.py", "protection.py", "observability.py"):
             (self.root / "scripts" / name).write_text("trusted policy\n")
         self.git("init", "-q")
         self.git("config", "user.name", "Harness fixture")
@@ -271,6 +274,165 @@ class HarnessTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "Protected"):
             self.session(FakeRunner([protected]))
         self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_application_scripts_and_policy_are_shared_with_checkpoint(self):
+        for name in ("scripts/app/start.sh", "scripts/deployment/package.sh", "backend/app.cs",
+                     "tests/app.test.ts", "README.md", "requirements-app.txt"):
+            if name == "requirements-app.txt":
+                self.assertFalse(protection.is_allowed_path(name))
+                continue
+            self.assertTrue(protection.is_allowed_path(name), name)
+            self.assertTrue(verification.is_allowed_path(name), name)
+        for name in ("scripts/verification.py", "scripts/protection.py", "scripts/runner.Dockerfile",
+                     "tests/harness/test_harness.py", "docs/decisions/x.md", "AGENTS.md",
+                     "frontend/.GITATTRIBUTES", "backend/.gitmodules", ".agent/prompts/coding.md",
+                     "requirements.txt"):
+            with self.subTest(path=name), self.assertRaisesRegex(RuntimeError, re.escape(name)):
+                harness.check_paths({name})
+            self.assertFalse(verification.is_allowed_path(name))
+        self.assertIn("scripts/deployment/", protection.prompt_policy())
+
+    def test_application_script_is_verified_and_checkpointed(self):
+        self.baseline([feature("F046")])
+
+        def action(workspace):
+            self.ready("F046")(workspace)
+            script = workspace / "scripts/deployment/start.sh"
+            script.parent.mkdir(parents=True)
+            script.write_text("#!/bin/sh\nexit 0\n")
+
+        _, execution = self.session(FakeRunner([action]), autocommit=True)
+        self.assertEqual(execution["completed"], ["F046"])
+        self.assertEqual((self.root / "scripts/deployment/start.sh").read_text(), "#!/bin/sh\nexit 0\n")
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_git_metadata_diagnostic_identifies_changed_path(self):
+        self.baseline([feature("F046")])
+
+        def action(workspace):
+            self.ready("F046")(workspace)
+            (workspace / ".git/info/exclude").write_text("*\n")
+
+        with self.assertRaisesRegex(RuntimeError, r"\.git/info/exclude.*Git metadata"):
+            self.session(FakeRunner([action]))
+        self.assertFalse(self.git("status", "--porcelain"))
+
+    def test_ignore_additions_do_not_hide_tracked_or_candidate_files(self):
+        (self.root / ".gitignore").write_text("*.log\n")
+        (self.root / "backend").mkdir()
+        (self.root / "backend/app.cs").write_text("fixture\n")
+        self.baseline([feature("F046")])
+        workspace, _ = harness.prepare_checkout(self.root.parent)
+        before = harness.worktree_entries(self.root)
+        ignore = workspace / ".gitignore"
+        ignore.write_text("*.log\n*.cache\n")
+        after = harness.worktree_entries(workspace, extra=True)
+        harness.check_ignore_integrity(workspace, before, after)
+        ignore.write_text("*.log\nbackend/\n")
+        (workspace / "backend/hidden.cs").write_text("new file\n")
+        after = harness.worktree_entries(workspace, extra=True)
+        self.assertIn("backend/hidden.cs", after)
+        with self.assertRaisesRegex(RuntimeError, "backend/"):
+            harness.check_ignore_integrity(workspace, before, after)
+        ignore.write_text("*.log\nscripts/verification.py\n")
+        after = harness.worktree_entries(workspace, extra=True)
+        with self.assertRaisesRegex(RuntimeError, "scripts/verification.py"):
+            harness.check_ignore_integrity(workspace, before, after)
+        ignore.write_text("*.cache\n")
+        after = harness.worktree_entries(workspace, extra=True)
+        with self.assertRaisesRegex(RuntimeError, "existing rules"):
+            harness.check_ignore_integrity(workspace, before, after)
+
+    def test_existing_ignore_rules_do_not_hide_protected_or_credential_files(self):
+        (self.root / ".gitignore").write_text("*.log\n.env\n")
+        self.baseline([feature("F046")])
+        workspace, _ = harness.prepare_checkout(self.root.parent)
+        (workspace / ".agent/prompts").mkdir()
+        (workspace / ".agent/prompts/hidden.log").write_text("fixture")
+        (workspace / "scripts/hidden.log").write_text("fixture")
+        (workspace / ".env").write_text("synthetic")
+        entries = harness.worktree_entries(workspace, extra=True)
+        for name in (".agent/prompts/hidden.log", "scripts/hidden.log", ".env"):
+            self.assertIn(name, entries)
+            with self.assertRaisesRegex(RuntimeError, re.escape(name)):
+                harness.check_paths({name})
+
+    def test_retention_and_explicit_reverification_do_not_import(self):
+        self.baseline([feature("F046")])
+        runner = FakeRunner([self.ready("F046")], verification_exit=1)
+        execution = record()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "verification failed"):
+            harness.run_sessions(arguments(retain_failed_candidate=True), self.owner, runner, execution)
+        destination = Path(execution["retained_candidates"][0])
+        log = Path(execution["session_logs"][0]).read_text()
+        self.assertIn("coding: started", log)
+        self.assertIn("verification: failed", log)
+        self.assertEqual(destination.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((destination / "files/README.md").stat().st_mode & 0o777, 0o600)
+        self.assertEqual((self.root / "README.md").read_text(), "Baseline\n")
+        options = arguments(verify_retained_candidate=destination.name)
+        result = record()
+        with contextlib.redirect_stdout(io.StringIO()):
+            outcome = harness.verify_retained(options, self.owner, FakeRunner(), result)
+        self.assertIn("no changes imported", outcome)
+        self.assertEqual(result["verified"], ["F046"])
+        self.assertEqual(harness.load_features()[0]["status"], "pending")
+        self.assertFalse(self.git("status", "--porcelain"))
+        (destination / "files/README.md").write_text("tampered")
+        with self.assertRaisesRegex(RuntimeError, "changed after retention"):
+            harness.verify_retained(options, self.owner, FakeRunner(), record())
+
+    def test_retained_verification_enforces_approval_and_dependencies(self):
+        plan = [feature("F042", gates={"approvals": ["spotify.oauth.pkce"]}),
+                feature("F046", ["F042"])]
+        self.baseline(plan)
+        self.owner.write("approvals", {"spotify.oauth.pkce": gates.grant_approval(
+            "spotify.oauth.pkce", plan[0], None, None)})
+        execution = record()
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "verification failed"):
+            harness.run_sessions(arguments(retain_failed_candidate=True), self.owner,
+                                 FakeRunner([self.ready("F042")], verification_exit=1), execution)
+        candidate = Path(execution["retained_candidates"][0])
+        self.owner.write("approvals", {})
+        with self.assertRaisesRegex(RuntimeError, "prerequisites"):
+            harness.verify_retained(arguments(verify_retained_candidate=candidate.name),
+                                    self.owner, FakeRunner(), record())
+        self.assertEqual(harness.load_features()[1]["status"], "pending")
+
+    def test_codex_output_is_allowlisted_and_heartbeat_is_private(self):
+        now = [0]
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            log = observability.SessionLog(self.owner.directory, "F042", 90, clock=lambda: now[0])
+            log.line(b'{"type":"item.completed","item":{"type":"agent_message","text":"access_token=secret"}}')
+            log.line(b'{"type":"turn.completed","usage":{"input_tokens":42,"output_tokens":5},"token":"secret"}')
+            log.line(b'{"type":["synthetic-secret"]}')
+            log.line(b'not-json-secret')
+            now[0] = 30
+            log.heartbeat()
+            log.close()
+        saved = log.path.read_text()
+        self.assertEqual(log.path.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn("secret", saved + output.getvalue())
+        self.assertIn('"input_tokens": 42', saved)
+        self.assertIn('"elapsed_seconds": 30', saved)
+        self.assertIn("coding: heartbeat", saved)
+
+    def test_streaming_process_redacts_and_keeps_timeout_cleanup(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            log = observability.SessionLog(self.owner.directory, "F046", 10)
+            code, _ = isolation.run_process(
+                [sys.executable, "-c", "print('{\"type\":\"turn.started\",\"secret\":\"abc\"}')"],
+                self.root, 10, observer=log)
+            log.close()
+        self.assertEqual(code, 0)
+        self.assertIn("turn started", log.path.read_text())
+        self.assertNotIn("abc", log.path.read_text())
+        with contextlib.redirect_stdout(io.StringIO()):
+            log = observability.SessionLog(self.owner.directory, "F046", 1)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                isolation.run_process([sys.executable, "-c", "import time; time.sleep(2)"],
+                                      self.root, .1, observer=log)
+            log.close()
 
     def test_offline_evidence_requires_manual_acceptance_and_detects_stale_source(self):
         item = feature("F075", gates={"manual": ["release.software"]})

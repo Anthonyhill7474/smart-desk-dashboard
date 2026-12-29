@@ -14,15 +14,26 @@ from the registered URI leaves the connection disconnected. Local mock
 playback uses its own provider setting.
 
 In a separately protected, owner-reviewed session, bind the backend to
-`http://127.0.0.1:5080` and open
-`http://127.0.0.1:5080/api/integrations/spotify` directly in a browser.
+`http://127.0.0.1:5080`. **Connect Spotify** on the disconnected playback
+screen and **Connect Spotify** or **Disconnect Spotify** in Device Settings
+open the backend confirmation page at
+`http://127.0.0.1:5080/api/integrations/spotify`. The owner confirms the action
+on that page. The links are available from the dashboard on the supported
+loopback origins, including the local development dashboard on port 5173.
+Other origins show setup guidance. On the Pi, the owner can forward MacBook
+loopback port 5080 over SSH to the Pi's loopback port 5080 and open the
+confirmation page from the MacBook.
+
 **Authorize Spotify** starts Authorization Code with PKCE (S256) and requests
 the two playback scopes above. The backend gives the browser a
 short-lived HTTP-only cookie to bind the callback to the browser that started
 the flow. After Spotify returns the authorization code, the backend validates
 the single-use state and exchanges the code for tokens. The browser redirect
 to Spotify includes OAuth's public client identifier and PKCE challenge.
-Device Settings receives only the connection state.
+The playback screen and Device Settings refresh local status while open.
+The status response includes the connection state, authorization configuration
+state, whether Spotify playback is selected, and whether the request reaches
+the configured backend's loopback port.
 
 Access tokens remain in backend memory. In launcher Spotify mode, the
 refresh credential is stored as a versioned macOS Keychain generic-password

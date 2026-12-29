@@ -472,9 +472,9 @@ body {
 
 .playback {
   display: grid;
-  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(36.5%, 21.625rem)) minmax(0, 1fr);
   align-items: start;
-  gap: 1.5rem;
+  gap: clamp(1.25rem, 4vw, 2.625rem);
 }
 
 .playback__artwork {
@@ -493,10 +493,6 @@ body {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-}
-
-.playback__artwork--spotify {
-  border-radius: 0;
 }
 
 .playback__artwork--spotify img {
@@ -523,7 +519,18 @@ body {
 }
 
 .playback__details h2 {
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: clamp(1.75rem, 5vw, 3.25rem);
+  line-height: 1.1;
+}
+
+.playback__status,
+.playback__album,
+.playback__times {
+  color: var(--text-secondary);
+}
+
+.playback__artist {
+  font-size: 1.5rem;
 }
 
 .playback__details progress {
@@ -562,6 +569,77 @@ body {
 
 .playback__controls {
   flex-wrap: wrap;
+}
+
+.dashboard .playback__toggle:not(:disabled),
+.spotify-connection__action {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 1px solid var(--accent);
+  border-radius: 2rem;
+  font-weight: 700;
+}
+
+.spotify-connection__action {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  padding: 0.5rem 1rem;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.spotify-devices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+
+.spotify-panel {
+  min-inline-size: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.spotify-panel h2 {
+  margin-block: 0 0.75rem;
+  font-size: 1.25rem;
+}
+
+.spotify-devices__name {
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.spotify-devices .playback__controls:has(select) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  margin-block-end: 0.75rem;
+}
+
+.spotify-devices select {
+  inline-size: 100%;
+}
+
+.spotify-feedback,
+.integration-status__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.spotify-feedback {
+  margin-block-end: 0.75rem;
+}
+
+.integration-status__actions p {
+  flex-basis: 100%;
+  margin-block: 0;
 }
 
 .dashboard :is(button, input, select):disabled {

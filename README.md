@@ -695,12 +695,16 @@ With the simulator running, use **Disconnect simulated hardware** and
 **Reconnect simulated hardware** while the page is open. The connection
 state updates live and the provider remains **Simulated**.
 
-The **Integrations** panel shows Spotify connection status separately from
-hardware and local mock playback. It reads status when Device Settings opens
-and when you tap **Refresh integration status**.
+The **Integrations** panel refreshes Spotify connection status while Device
+Settings is open. **Refresh integration status** triggers an immediate read.
+When configured, **Connect Spotify** or **Disconnect Spotify** opens the
+loopback confirmation page.
 
-`GET /api/settings/integrations` is read-only and returns only `spotify`
-with one of these values, using `Cache-Control: no-store`.
+`GET /api/settings/integrations` is read-only and uses
+`Cache-Control: no-store`. The response includes `spotifyAuthorization`
+(`disabled`, `not-configured`, or `configured`), `spotifyPlaybackSelected`
+(boolean), and `spotifyLoopbackAvailable` (boolean). The `spotify` field
+reports the connection state.
 
 | Value | Meaning |
 | --- | --- |

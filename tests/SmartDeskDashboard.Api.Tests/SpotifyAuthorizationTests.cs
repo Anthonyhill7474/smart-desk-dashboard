@@ -136,9 +136,12 @@ public sealed class SpotifyAuthorizationTests
             Assert.Equal(7, fixture.Requests.Count);
 
             var verifier = Assert.IsType<string>(Assert.Single(fixture.Requests[1]["code_verifier"]));
-            using var page = await client.GetAsync(Root, cancellation);
+            using var page = await client.GetAsync(Root + "?returnUrl=https://example.test", cancellation);
             page.EnsureSuccessStatusCode();
             var html = await page.Content.ReadAsStringAsync(cancellation);
+            Assert.Contains("""href="/">Back to dashboard""", html);
+            Assert.Contains("SSH", html);
+            Assert.DoesNotContain("example.test", html);
             foreach (var value in new[] { ClientId, Code, FirstAccess, FirstRefresh, SecondAccess, RotatedRefresh,
                 PrivateError, verifier, attempt.State })
             {
@@ -157,7 +160,7 @@ public sealed class SpotifyAuthorizationTests
     {
         await WithHost(async (client, fixture, _, _, logs, cancellation) =>
         {
-            await AssertStatus(client, "disconnected", cancellation);
+            await AssertStatus(client, "disconnected", cancellation, provider is null ? "disabled" : "not-configured");
             using var connect = await Post(client, "/connect", cancellation);
             Assert.Equal(HttpStatusCode.NotFound, connect.StatusCode);
             using var callback = await client.GetAsync($"{Root}/callback?code={Code}", cancellation);
@@ -245,14 +248,18 @@ public sealed class SpotifyAuthorizationTests
         return await client.SendAsync(request, cancellation);
     }
 
-    private static async Task AssertStatus(HttpClient client, string expected, CancellationToken cancellation)
+    private static async Task AssertStatus(HttpClient client, string expected, CancellationToken cancellation,
+        string mode = "configured")
     {
         using var response = await client.GetAsync("/api/settings/integrations", cancellation);
         Assert.True(response.Headers.CacheControl?.NoStore);
         using var body = await response.Content.ReadFromJsonAsync<JsonDocument>(cancellation);
-        var field = Assert.Single(Assert.IsType<JsonDocument>(body).RootElement.EnumerateObject());
-        Assert.Equal("spotify", field.Name);
-        Assert.Equal(expected, field.Value.GetString());
+        var fields = Assert.IsType<JsonDocument>(body).RootElement;
+        Assert.Equal(4, fields.EnumerateObject().Count());
+        Assert.Equal(expected, fields.GetProperty("spotify").GetString());
+        Assert.Equal(mode, fields.GetProperty("spotifyAuthorization").GetString());
+        Assert.False(fields.GetProperty("spotifyPlaybackSelected").GetBoolean());
+        Assert.False(fields.GetProperty("spotifyLoopbackAvailable").GetBoolean());
     }
 
     private static object Tokens(string access, string? refresh) =>

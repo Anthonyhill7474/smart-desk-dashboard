@@ -671,6 +671,7 @@ test('Spotify renders playback and updates it through the touch controls', async
     ['previous', { track: trackWithArtwork }],
   ];
   const fetch = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === integrationsPath) return Response.json(initialIntegrations);
     if (url === playbackPath) return Response.json(playback);
     if (url === playbackPath + '/volume') {
       assert.equal(options.method, 'PUT');
@@ -694,7 +695,9 @@ test('Spotify renders playback and updates it through the touch controls', async
     await act(() => button(label).click());
   };
 
-  assert.match(messages(), /Window Signal.*Copper Meridian.*Quiet Orbit.*Paused.*Demo Desk Speaker/);
+  for (const label of ['Window Signal', 'Copper Meridian', 'Quiet Orbit', 'Paused · Demo Desk Speaker']) {
+    assert.ok(messages().includes(label));
+  }
   assert.match(messages(), /Volume 50%/);
   assert.equal(artwork(), trackWithArtwork.artworkUrl);
   assert.deepEqual(times(), ['0:00', '3:04']);
@@ -1349,7 +1352,7 @@ test('App follows live dashboard updates and replaces stale state once on reconn
   assert.equal(container.querySelector('main h1').textContent, 'Spotify');
   assert.equal(container.querySelector('main h2').textContent, trackWithArtwork.title);
   assert.deepEqual(fetch.mock.calls.slice(initialFetchCount).map(({ arguments: [url] }) => url),
-    [playbackPath, playbackPath]);
+    [playbackPath, integrationsPath, playbackPath, integrationsPath]);
 
   await act(() => container.querySelector('nav button').click());
   await act(() => first.disconnect());

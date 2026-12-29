@@ -342,16 +342,29 @@ export async function getDeviceSettings(signal: AbortSignal): Promise<DeviceSett
 
 const spotifyConnectionStates = ['disconnected', 'configured', 'loading', 'available', 'stale', 'error'] as const;
 type SpotifyConnectionState = typeof spotifyConnectionStates[number];
-export type IntegrationStatusSnapshot = { spotify: SpotifyConnectionState };
+const spotifyAuthorizationModes = ['disabled', 'not-configured', 'configured'] as const;
+export type IntegrationStatusSnapshot = {
+  spotify: SpotifyConnectionState;
+  spotifyAuthorization: typeof spotifyAuthorizationModes[number];
+  spotifyPlaybackSelected: boolean;
+  spotifyLoopbackAvailable: boolean;
+};
 
 export async function getIntegrationStatus(signal: AbortSignal): Promise<IntegrationStatusSnapshot> {
   const body = await getJson('/api/settings/integrations', 'Integration status', { signal });
   const spotify = typeof body === 'object' && body !== null && 'spotify' in body
     ? spotifyConnectionStates.find(state => state === body.spotify) : undefined;
-  if (spotify === undefined) {
+  if (spotify === undefined || typeof body !== 'object' || body === null) {
     throw new ApiError('invalid-response', 'The backend returned an invalid integration status response.');
   }
-  return { spotify };
+  const authorization = 'spotifyAuthorization' in body
+    ? spotifyAuthorizationModes.find(mode => mode === body.spotifyAuthorization) : undefined;
+  return {
+    spotify,
+    spotifyAuthorization: authorization ?? 'disabled',
+    spotifyPlaybackSelected: 'spotifyPlaybackSelected' in body && body.spotifyPlaybackSelected === true,
+    spotifyLoopbackAvailable: 'spotifyLoopbackAvailable' in body && body.spotifyLoopbackAvailable === true,
+  };
 }
 
 function isDashboardPage(page: unknown): page is DashboardPage {

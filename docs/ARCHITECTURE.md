@@ -301,7 +301,7 @@ be supplied.
 | REST surface | Contract |
 | --- | --- |
 | `GET /api/health`, `GET /api/settings` | Health reports host liveness. Settings separately reports `hardwareProvider` and `isHardwareAvailable`. |
-| `GET /api/settings/integrations` | Returns an uncached snapshot with one allowlisted `spotify` state in Development and Production. |
+| `GET /api/settings/integrations` | Returns uncached, allowlisted Spotify connection, configuration and loopback availability fields in Development and Production. |
 | `GET /api/settings/preferences`, `PUT /api/settings/preferences` | Read or replace validated non-secret preferences. Storage failures are reported only on this route. |
 | `GET /api/navigation`, `PUT /api/navigation` | List pages and select a page by `pageId`. Returns the selected page and ordered page list. |
 | `GET /api/dashboard/state` | Reads the current dashboard snapshot, with the same shape as the dashboard hub. |
@@ -310,9 +310,10 @@ be supplied.
 
 Spotify status reads a local snapshot through the service-specific
 `ISpotifyStatusSource` when one is registered. The settings path performs no
-provider I/O and serializes only the allowlisted state. A failed source read
-logs a fixed warning and returns `error`. The browser fetches integration and
-hardware settings independently. With Spotify authorization selected,
+provider I/O. A failed source read logs a fixed warning and returns `error`.
+Spotify and Settings poll this local endpoint while open so actions taken in a
+different browser become visible. The browser fetches integration and hardware
+settings independently. With Spotify authorization selected,
 the snapshot reports `disconnected` before authorization, `available` with an
 unexpired access token and `stale` while an expired access token can be
 refreshed. A rejected refresh grant clears the session.

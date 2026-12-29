@@ -130,7 +130,7 @@ internal partial class Program
         app.MapGet("/api/settings/integrations", (SpotifyIntegrationStatus spotify, HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return spotify.GetSnapshot();
+            return spotify.GetSnapshot(context);
         });
         app.MapGet("/api/navigation", (DashboardNavigation navigation, HttpContext context) =>
         {

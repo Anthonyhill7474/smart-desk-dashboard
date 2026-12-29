@@ -1881,3 +1881,30 @@ F045, F050, F054, F061 and F065 require actual authorized services and cannot pa
 - Passed: Frontend automated tests
 - Passed: Playwright browser suite
 - Passed: fixtures
+
+### 2026-12-29 — F088 Refine Spotify now playing and devices
+
+- Status **ready** for independent fixture verification. F086, F044 and all transitive dependencies are complete. No new prerequisite or F088-specific manual gate applies.
+- Criterion 1 passed. Playing uses prominent uncropped Spotify artwork, dedicated track metadata and playback progress. Devices separates the current device and volume from available-device selection. It uses the existing playback, volume and transfer APIs.
+- Criterion 2 passed. The browser exercised paused playback, failed artwork, long track, artist and album metadata, no current device, a failed transfer, and navigation while disconnected. Fixture reads also cover playback and device loading, an empty list, a failed list request and retry.
+- Criterion 3 passed. The 1024 × 600 browser suite checked touch targets, keyboard focus and activation, rail bounds, theme contrast, swipes starting on interactive controls, and reduced motion. The simulator exercised previous and next, volume in both directions, and encoder play and pause across the existing Spotify navigation and its Devices subview.
+- Criterion 4 passed. The Spotify scope list is unchanged. The session used synthetic fixtures and simulated hardware throughout.
+- Criterion 5 passed. Spotify shows authorization-required content for disconnected or expired sessions. Settings offers Connect when authorization is required and Disconnect when connected. The backend fixture covers revocation through a rejected refresh grant.
+- Criterion 6 passed. Both actions are links to the local confirmation page, whose forms use POST. React reads only allowlisted status fields. Existing backend and browser security checks passed for Host, Origin, state, PKCE, cookies and redirects. The authorization endpoint eligibility and CORS rules are unchanged.
+- Criterion 7 passed. The status API reports whether authorization is configured. Settings and Spotify show guidance for missing configuration or an unsupported origin. Mock playback tests passed.
+- Criterion 8 passed. The authorization page links back to a fixed destination for Development or Production and describes SSH forwarding from a MacBook. Spotify and Settings poll local status every three seconds while open. The browser fixture checks updates in place and exercises a separate browser context posting to the real disconnect route.
+- Criterion 9 passed. Browser fixtures covered connected, disconnected, missing configuration and credential-storage failure, touch and keyboard access, and continued use of Home, Calendar, Weather, Productivity, Fitness, Investments and Device Settings without Spotify authorization.
+- Reviewed design v0.2 in `docs/design/{README,DESIGN_SYSTEM,INTERACTION_GUIDELINES}.md` and `docs/design/modules/{spotify,settings}.md`. Viewed the committed 1024 × 600 Paper and Carbon PNGs for `spotify`, `devices`, `lyrics`, `settings`, `settings-display` and `settings-controls` in `docs/design/references/{paper,carbon}/`. Devices keeps the existing native chooser and explicit Switch device action. Playing keeps labelled controls, and the connection states use shared design tokens. The implemented UI was not visually inspected in the sandbox. Owner layout review under F092 and physical display readability and touch acceptance remain outstanding.
+- Files changed are `backend/{Program,SpotifyAuthorizationEndpoints,SpotifyIntegrationStatus}.cs`, `frontend/src/{IntegrationStatusPanel.tsx,SpotifyConnection.tsx,SpotifyPage.tsx,api.ts,dashboard.css,useIntegrationStatus.ts}`, `frontend/tests/components.test.mjs`, `tests/SmartDeskDashboard.Api.Tests/{IntegrationStatusApiTests,SpotifyAuthorizationTests}.cs`, `tests/browser/{dashboard_scenarios,run_smoke,spotify_scenarios,subview_scenarios}.py`, `README.md`, `docs/{ARCHITECTURE,SPOTIFY_AUTHORIZATION}.md`, `.agent/feature_list.json` and this entry. No configuration changes are required.
+- In-session `test_backend` with no arguments passed build, startup and all 283 tests. The first `test_frontend` run exposed two fixture expectations for the new status read. After updating those expectations, `test_frontend` passed `npm run build` and all 70 tests in `npm test`. `test_browser` with no arguments passed the full `npm run test:e2e` suite, including the final unsupported-origin check. `.venv/bin/python -m py_compile tests/browser/spotify_scenarios.py tests/browser/run_smoke.py tests/browser/dashboard_scenarios.py tests/browser/subview_scenarios.py` and `git diff --check` passed.
+- The host harness still needs to run independent verification. Live Spotify and physical-device validation remain owner-side under the existing gates.
+
+### Independent verification: F088
+- Result: PASSED (native, software checks)
+- Passed: .NET build
+- Passed: Backend automated tests
+- Passed: Backend HTTP smoke
+- Passed: TypeScript compilation and frontend build
+- Passed: Frontend automated tests
+- Passed: Playwright browser suite
+- Passed: fixtures

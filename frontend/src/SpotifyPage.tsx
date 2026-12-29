@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   ApiError, getPlayback, getPlaybackDevices, playbackErrorMessage, selectPlaybackDevice, sendPlaybackAction,
   setPlaybackVolume, type PlaybackAction, type PlaybackDevice, type PlaybackSnapshot,
+  type IntegrationStatusSnapshot,
 } from './api';
 import { EmptyState, ErrorState, LoadingState } from './DashboardStates';
 import { SubviewNavigation } from './SubviewNavigation';
+import { SpotifyConnection } from './SpotifyConnection';
 import { useControlRefresh } from './useControlRefresh';
+import { useIntegrationStatus } from './useIntegrationStatus';
 
 type PlaybackRequest = { action: PlaybackAction } | { volume: number } | { deviceId: string } | null;
 export type SpotifySubview = 'playing' | 'devices';
@@ -82,7 +85,30 @@ function DeviceChooser({ disabled, onSelect }: { disabled: boolean; onSelect: (i
   );
 }
 
-export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: SpotifyPageProps) {
+export function SpotifyPage(props: SpotifyPageProps) {
+  const { status } = useIntegrationStatus();
+  const connection = typeof status === 'object' && status.spotifyPlaybackSelected ? status : undefined;
+  if (connection && (connection.spotifyAuthorization !== 'configured' || connection.spotify !== 'available')) {
+    return (
+      <section aria-labelledby="spotify-title">
+        <h1 id="spotify-title">Spotify</h1>
+        <div className="spotify-panel">
+          {connection.spotify === 'loading' ? <LoadingState message="Checking Spotify authorization…" /> : (
+            <>
+              <h2>Spotify is disconnected</h2>
+              <p role="status">Authorization is required to use Spotify playback.</p>
+              <SpotifyConnection status={connection} />
+            </>
+          )}
+        </div>
+      </section>
+    );
+  }
+  return <SpotifyPlayback {...props} connection={connection} />;
+}
+
+function SpotifyPlayback({ refreshVersion = 0, subview, onSelectSubview, connection }:
+  SpotifyPageProps & { connection?: IntegrationStatusSnapshot }) {
   const [request, setRequest] = useState<{ command: PlaybackRequest }>({ command: null });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
@@ -154,6 +180,18 @@ export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: Sp
   const error = readError ?? actionError;
   useControlRefresh(refreshVersion, status === 'loading', () => requestPlayback(null, false));
 
+  const volumeControls = volume === null ? null
+    : snapshot?.isReadOnly || (snapshot?.isSpotify && !snapshot.canChangeVolume)
+      ? <p>Volume {volume}%</p>
+      : <div className="playback__controls" role="group" aria-label="Volume controls">
+          <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
+            onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
+          <span>Volume {volume}%</span>
+          <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
+            onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
+        </div>;
+  const authorizationRequired = connection && error === 'Spotify is disconnected.';
+
   const playback = snapshot && (
     <div className="playback">
       <PlaybackArtwork key={snapshot.track?.artworkUrl} url={snapshot.track?.artworkUrl ?? null}
@@ -161,11 +199,12 @@ export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: Sp
       <div className="playback__details">
         {snapshot.track ? (
           <>
+            <p className="playback__status">{isPlaying ? 'Playing' : 'Paused'} · {snapshot.device ?? 'No playback device'}</p>
             <h2>{snapshot.track.spotifyUrl
               ? <a href={snapshot.track.spotifyUrl} target="_blank" rel="noreferrer">{snapshot.track.title}</a>
               : snapshot.track.title}</h2>
-            <p>{snapshot.track.artist} · {snapshot.track.album}</p>
-            <p>{isPlaying ? 'Playing' : 'Paused'} · {snapshot.device ?? 'No playback device'}</p>
+            <p className="playback__artist">{snapshot.track.artist}</p>
+            <p className="playback__album">{snapshot.track.album}</p>
             <progress aria-label="Playback progress" value={progress.position} max={duration} />
             <div className="playback__times">
               <span>{formatPosition(progress.position)}</span>
@@ -177,7 +216,7 @@ export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: Sp
           <div className="playback__controls" role="group" aria-label="Playback controls">
             <button type="button" disabled={controlsDisabled}
               onClick={() => requestPlayback({ action: 'previous' })}>Previous</button>
-            <button type="button" disabled={controlsDisabled}
+            <button className="playback__toggle" type="button" disabled={controlsDisabled}
               onClick={() => requestPlayback({ action: canPause ? 'pause' : 'play' })}>
               {canPause ? 'Pause' : 'Play'}
             </button>
@@ -185,17 +224,7 @@ export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: Sp
               onClick={() => requestPlayback({ action: 'next' })}>Next</button>
           </div>
         )}
-        {(snapshot.track || snapshot.isSpotify) && volume !== null && (
-          snapshot.isReadOnly || (snapshot.isSpotify && !snapshot.canChangeVolume)
-            ? <p>Volume {volume}%</p>
-            : <div className="playback__controls" role="group" aria-label="Volume controls">
-              <button type="button" aria-label="Lower volume" disabled={controlsDisabled || volume === 0}
-                onClick={() => requestPlayback({ volume: Math.max(0, volume - 5) })}>−</button>
-              <span>Volume {volume}%</span>
-              <button type="button" aria-label="Raise volume" disabled={controlsDisabled || volume === 100}
-                onClick={() => requestPlayback({ volume: Math.min(100, volume + 5) })}>+</button>
-            </div>
-        )}
+        {(snapshot.track || snapshot.isSpotify) && volumeControls}
         {snapshot.isSpotify && (
           <>
             {!snapshot.track && <p>{snapshot.device ?? 'No playback device'}</p>}
@@ -207,23 +236,37 @@ export function SpotifyPage({ refreshVersion = 0, subview, onSelectSubview }: Sp
   );
 
   return (
-    <section aria-labelledby="spotify-title">
+    <section className="spotify-view" aria-labelledby="spotify-title">
       <SubviewNavigation
-        heading={<h1 id="spotify-title">Spotify</h1>}
+        heading={<h1 id="spotify-title">{subview === 'playing' ? 'Spotify' : 'Playback devices'}</h1>}
         label="Spotify views"
         activeId={subview}
         onSelect={onSelectSubview}
         feedback={<>
           {status === 'loading' && !snapshot && <LoadingState message="Loading playback…" />}
-          {error && <ErrorState message={error} onRetry={() => requestPlayback()} />}
+          {error && <div className="spotify-feedback"><ErrorState message={error} onRetry={() => requestPlayback()} /></div>}
+          {authorizationRequired && <div className="spotify-panel">
+            <p>Authorization is required to use Spotify playback.</p>
+            <SpotifyConnection status={connection} />
+          </div>}
         </>}
         views={[
           { id: 'playing', label: 'Playing', content: playback },
           {
             id: 'devices', label: 'Devices', content: snapshot && (
-              snapshot.isSpotify
-                ? <DeviceChooser disabled={controlsDisabled} onSelect={deviceId => requestPlayback({ deviceId })} />
-                : <EmptyState message={deviceSelectionUnavailable} />
+              <div className="spotify-devices">
+                <section className="spotify-panel" aria-labelledby="spotify-current-device">
+                  <h2 id="spotify-current-device">Current device</h2>
+                  <p className="spotify-devices__name">{snapshot.device ?? 'No playback device'}</p>
+                  {snapshot.isSpotify && volumeControls}
+                </section>
+                <section className="spotify-panel" aria-labelledby="spotify-available-devices">
+                  <h2 id="spotify-available-devices">Available devices</h2>
+                  {snapshot.isSpotify
+                    ? <DeviceChooser disabled={controlsDisabled} onSelect={deviceId => requestPlayback({ deviceId })} />
+                    : <EmptyState message={deviceSelectionUnavailable} />}
+                </section>
+              </div>
             ),
           },
         ]}

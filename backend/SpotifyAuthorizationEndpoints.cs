@@ -60,6 +60,7 @@ internal static class SpotifyAuthorizationEndpoints
 
             return await next(invocation);
         });
+        var dashboard = app.Environment.IsDevelopment() ? "http://127.0.0.1:5173/" : "/";
         routes.MapGet("", (SpotifyAuthorization spotify) => Results.Content($$"""
             <!doctype html>
             <html lang="en">
@@ -73,6 +74,8 @@ internal static class SpotifyAuthorizationEndpoints
             <form method="post" action="{{SpotifyAuthorization.Path}}/disconnect">
               <button>Disconnect Spotify</button>
             </form>
+            <p>On a Raspberry Pi, you can authorize from a MacBook by forwarding its local port 5080 to the Pi's loopback port 5080 over SSH. Open this page at the same loopback address on the MacBook.</p>
+            <p><a href="{{dashboard}}">Back to dashboard</a></p>
             </html>
             """, "text/html; charset=utf-8"));
         routes.MapPost("/connect", ConnectAsync);

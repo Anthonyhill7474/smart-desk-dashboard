@@ -23,6 +23,9 @@ def expect_active(page, name):
     main = page.get_by_role("main")
     if name in ("Calendar", "Weather", "Fitness", "Investments"):
         expect(main.get_by_role("tablist", name=f"{name} views")).to_be_visible()
+    elif name == "Spotify":
+        expect(main.get_by_role("heading", name="Spotify", exact=True).or_(
+            main.get_by_role("heading", name="Playback devices", exact=True))).to_be_visible()
     else:
         heading = "Smart Desk Dashboard" if name == "Home" else name
         expect(main.get_by_role("heading", name=heading, exact=True)).to_be_visible()

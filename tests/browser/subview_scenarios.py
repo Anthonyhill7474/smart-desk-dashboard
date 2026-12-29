@@ -105,6 +105,7 @@ def verify_subviews(page, url):
     playback_stage = "disconnected"
     page.reload(wait_until="domcontentloaded")
     expect_selected(playing, playing_panel)
+
     expect(playing_panel.get_by_text("Spotify is disconnected.")).to_be_visible()
     devices.tap()
     expect(devices_panel.get_by_text("Spotify is disconnected.")).to_be_visible()
@@ -249,3 +250,11 @@ def verify_subviews(page, url):
     assert navigation_writes == ["home", "spotify"]
     page.reload(wait_until="domcontentloaded")
     expect_selected(playing, playing_panel)
+
+    # A fixture can report a ready backend while the dashboard itself is on a different origin.
+    page.route("**/api/settings/integrations", lambda route: route.fulfill(json={
+        "spotify": "disconnected", "spotifyAuthorization": "configured",
+        "spotifyPlaybackSelected": True, "spotifyLoopbackAvailable": True,
+    }))
+    expect(main.get_by_text("forward that loopback port", exact=False)).to_be_visible()
+    expect(main.get_by_role("link", name="Connect Spotify")).to_have_count(0)

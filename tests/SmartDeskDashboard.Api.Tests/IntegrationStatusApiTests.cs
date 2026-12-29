@@ -88,9 +88,12 @@ public class IntegrationStatusApiTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         using var body = await response.Content.ReadFromJsonAsync<JsonDocument>(token);
-        var field = Assert.Single(Assert.IsType<JsonDocument>(body).RootElement.EnumerateObject());
-        Assert.Equal("spotify", field.Name);
-        Assert.Equal(expected, field.Value.GetString());
+        var fields = Assert.IsType<JsonDocument>(body).RootElement;
+        Assert.Equal(4, fields.EnumerateObject().Count());
+        Assert.Equal(expected, fields.GetProperty("spotify").GetString());
+        Assert.Equal("disabled", fields.GetProperty("spotifyAuthorization").GetString());
+        Assert.False(fields.GetProperty("spotifyPlaybackSelected").GetBoolean());
+        Assert.False(fields.GetProperty("spotifyLoopbackAvailable").GetBoolean());
     }
 
     private static async Task WithHost(string environment, bool? enabled, ISpotifyStatusSource? source,

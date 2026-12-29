@@ -2038,7 +2038,7 @@
       "The authorization page offers a fixed, non-request-controlled way back to the dashboard and mentions the SSH-forwarded MacBook option; the Spotify page and Settings reflect connection changes made in another browser without a manual reload.",
       "Fixture tests cover the connected, disconnected, not configured and storage error states, keyboard and touch access, and continued use of every other module while Spotify is not authorized."
     ],
-    "status": "pending",
+    "status": "complete",
     "milestone": "design",
     "gates": {
       "packages": [

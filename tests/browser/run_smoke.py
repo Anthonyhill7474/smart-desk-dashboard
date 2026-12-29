@@ -24,6 +24,7 @@ from dashboard_scenarios import (
 )
 from test_simulator_refinements import verify_development, verify_production
 from priority_scenarios import verify_focus_summaries, verify_priorities
+from spotify_scenarios import verify_spotify_connection
 from weather_scenarios import verify_weather
 
 
@@ -167,6 +168,7 @@ def verify_spotify_browser_authorization(env, test_data):
         page.route("**/api/integrations/spotify/connect", intercept_connect)
         response = page.goto("http://127.0.0.1:5080/api/integrations/spotify")
         assert response.status == 200 and response.header_value("referrer-policy") == "same-origin"
+        assert page.get_by_role("link", name="Back to dashboard").get_attribute("href") == "http://127.0.0.1:5173/"
         with page.expect_response(lambda item: item.url.endswith("/connect")) as result:
             page.get_by_role("button", name="Authorize Spotify").click()
         assert result.value.status == 303
@@ -177,6 +179,22 @@ def verify_spotify_browser_authorization(env, test_data):
         invalid = page.goto("http://127.0.0.1:5080/api/integrations/spotify/callback")
         assert invalid.status == 400 and invalid.header_value("referrer-policy") == "no-referrer"
     print("PASS: Synthetic browser authorization form, redirect and callback protections", flush=True)
+
+
+def verify_spotify_dashboard_connection(env, test_data, production_assets):
+    spotify_env = {
+        **env,
+        "Integrations__Spotify__Provider": "Spotify",
+        "Integrations__Spotify__ClientId": "synthetic-browser-client",
+        "Integrations__Spotify__RedirectUri": "http://127.0.0.1:5080/api/integrations/spotify/callback",
+        "Integrations__OAuth__Storage": "Memory",
+        "Playback__Provider": "Spotify",
+    }
+    with dashboard_backend(spotify_env, test_data, "spotify-connection", "http://127.0.0.1:5080",
+                           production_assets=production_assets) as url, launch_browser() as browser:
+        with browser.new_context(viewport=VIEWPORT, has_touch=True) as context:
+            verify_spotify_connection(context.new_page(), url)
+    print("PASS: Spotify playback, device failures and loopback connection controls", flush=True)
 
 
 def main():
@@ -251,6 +269,7 @@ def main():
         }
         subprocess.run(["npm", "run", "build", "--", "--outDir", str(production_assets)],
                        cwd=FRONTEND, env=production_env, check=True)
+        verify_spotify_dashboard_connection(production_env, test_data, production_assets)
         with dashboard_backend(production_env, test_data, "production", "http://127.0.0.1:0",
                                production_assets=production_assets) as url, \
                 launch_browser() as browser:

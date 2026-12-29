@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { getIntegrationStatus, type IntegrationStatusSnapshot } from './api';
+import type { IntegrationStatusSnapshot } from './api';
+import { SpotifyConnection } from './SpotifyConnection';
+import { useIntegrationStatus } from './useIntegrationStatus';
 
 const spotifyLabels: Record<IntegrationStatusSnapshot['spotify'], string> = {
   disconnected: 'Disconnected',
@@ -11,18 +12,14 @@ const spotifyLabels: Record<IntegrationStatusSnapshot['spotify'], string> = {
 };
 
 export function IntegrationStatusPanel() {
-  const [status, setStatus] = useState<IntegrationStatusSnapshot['spotify'] | 'pending' | 'unavailable'>('pending');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getIntegrationStatus(controller.signal).then(snapshot => {
-      if (!controller.signal.aborted) setStatus(snapshot.spotify);
-    }, () => {
-      if (!controller.signal.aborted) setStatus('unavailable');
-    });
-    return () => controller.abort();
-  }, [attempt]);
+  const { status, refresh } = useIntegrationStatus();
+  const showConnection = typeof status === 'object'
+    && (status.spotifyAuthorization !== 'disabled' || status.spotifyPlaybackSelected);
+  const connected = typeof status === 'object' && status.spotify === 'available';
+  const label = status === 'pending' ? 'Loading…' : status === 'unavailable' ? 'Status unavailable'
+    : showConnection && connected ? 'Connected'
+    : showConnection && status.spotify === 'stale' ? 'Authorization required'
+    : spotifyLabels[status.spotify];
 
   return (
     <section aria-labelledby="integration-status-heading">
@@ -31,14 +28,14 @@ export function IntegrationStatusPanel() {
         <dt id="spotify-integration-label">Spotify</dt>
         <dd>
           <span role="status" aria-labelledby="spotify-integration-label">
-            {status === 'pending' ? 'Loading…' : status === 'unavailable' ? 'Status unavailable' : spotifyLabels[status]}
+            {label}
           </span>
         </dd>
       </dl>
-      <button type="button" disabled={status === 'pending'} onClick={() => {
-        setStatus('pending');
-        setAttempt(current => current + 1);
-      }}>Refresh integration status</button>
+      <div className="integration-status__actions">
+        {showConnection && status.spotify !== 'loading' && <SpotifyConnection status={status} disconnect={connected} />}
+        <button type="button" disabled={status === 'pending'} onClick={refresh}>Refresh integration status</button>
+      </div>
     </section>
   );
 }
